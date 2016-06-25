@@ -168,8 +168,8 @@ begin
   out_.MC := out_.MC+trunc ((out_.NATCLANS+out_.CLANS)/100);
   out_.SUP := out_.SUP+trunc ((out_.NATCLANS+out_.CLANS)/100);
     
-  out_.NATCLANS := out_.NATCLANS - trunc ((out_.NATCLANS*0.2)+121);
-  out_.CLANS := out_.CLANS - trunc ((out_.CLANS*0.2)+20);
+  out_.NATCLANS := out_.NATCLANS - trunc ((out_.NATCLANS*0.2)+120.9);
+  out_.CLANS := out_.CLANS - trunc ((out_.CLANS*0.2)+20.9);
   
   if out_.NATCLANS < 0 then begin
     out_.NATCLANS := 0;
@@ -414,8 +414,7 @@ CHAPPY := 10-SQRT (in_.CLANS / 10000.0)
 -ABS (in_.TEMP -TargetTemp )/TempDivisor
 -(in_.M +in_.F )/300
 -in_.CTAX *0.8;
-
-CHappyChange:= CHAPPY ;
+CHappyChange:= trunc(CHAPPY) ;
 end;
 
 function NHappyChange (var in_ :MyPlanet):double;
@@ -439,7 +438,7 @@ NHAPPY := 5.0 + in_.NATGOV/2.0 - SQRT (in_.NATCLANS / 10000.0)
 -(in_.M +in_.F )/200.0
 -in_.NTAX *0.85;
 if (in_.NATTYPE  =  4) then NHAPPY := NHAPPY + 10;
-NHappyChange:= NHAPPY;
+NHappyChange:= trunc(NHAPPY);
 end;
 
 procedure NativesAssimilation (   var out_ ,  in_ :MyPlanet);
@@ -562,10 +561,10 @@ begin
     next.M := MAX (next.M -10,0);
     next.F := MAX (next.F -10,0);
   end;
-
+write(trunc(next.CHAPPY),' P:');
 {Pillage by Quapla 2013 }
   if (now.NOPILL=0) then PILL (Next, Now); 
-
+write(trunc(next.CHAPPY),' R:');
 { RGA }
   if (now.NORGA=0) then begin
     next.MC := trunc (0.7 * next.MC);
@@ -1051,10 +1050,10 @@ begin
         ystep:=8;
         y := 12+8*7;
         x := 21*8;
-
+{Quapla Bug}
         if (nowPlanet.NATTYPE>0) and (trunc(nowPlanet.NATCLANS)<>0) then
         begin
-                temp := trunc((nextPlanet.NATCLANS-nowPlanet.NATCLANS)/nowPlanet.NATCLANS * 100);
+                temp := trunc((nextPlanet.NATCLANS-nowPlanet.NATCLANS){/nowPlanet.NATCLANS * 100});
                 Str(temp:5:2,s1);
                 OutTextXY(x,y,'growth: '+s1+' Clans');
                 inc(y,2*ystep);
@@ -1070,7 +1069,7 @@ begin
 
         inc(y,ystep);
 
-        temp := trunc((nextPlanet.CLANS-nowPlanet.CLANS)/nowPlanet.CLANS * 100);
+        temp := trunc((nextPlanet.CLANS-nowPlanet.CLANS){/nowPlanet.CLANS * 100});
         Str(temp:5:2,s1);
         OutTextXY(x,y,'growth: '+s1+' Clans');
         inc(y,2*ystep);

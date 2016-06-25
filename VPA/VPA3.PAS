@@ -271,7 +271,7 @@ procedure GoTurn;
         Val(s,n_turn,a);
       end;
     end;
-    ClearInfo;	
+    ClearInfo;  
     if (n_turn >= TRoot^.turn) and (n_turn <= today)  then
     begin
       SetTurn(n_turn);
@@ -1161,8 +1161,8 @@ procedure SetMission;
     LockReservedMemory;
     if gmt then
     repeat
-			if (mis<>lship^.mission) and ((mis=9) or (lship^.mission=9)) then GSOP[1]:=0;
-				{Reset GetShipsOverPlanet, Ships will be recalculated}
+            if (mis<>lship^.mission) and ((mis=9) or (lship^.mission=9)) then GSOP[1]:=0;
+                {Reset GetShipsOverPlanet, Ships will be recalculated}
       if mis=7 then
       begin
         Clear(MX0,ListY,639,ListY+7);
@@ -1509,7 +1509,9 @@ procedure BuildStructures (mfd:MFDtype);                        { M.O.T.}
       for mf:=_Mine to _Defense do
       begin
         if colonists<=mfdFNum[mf] then mfd1[mf]:=colonists
-        else mfd1[mf]:=Round(Sqrt(colonists-mfdFNum[mf]))+mfdFNum[mf];
+          else if (Addon.nu) then 
+            mfd1[mf]:=Trunc(Sqrt(colonists-mfdFNum[mf]))+mfdFNum[mf] {NU makes trunc not round}
+            else mfd1[mf]:=Round(Sqrt(colonists-mfdFNum[mf]))+mfdFNum[mf];
         mfd1[mf]:=Max(mfd0[mf],mfd1[mf]); { mfd1 must be >= mfd0 }
       end;
     end;
@@ -2369,8 +2371,8 @@ Direct:
     if a[3,1] or a[3,2] or a[3,3] or a[3,4] or
        a[3,5] or a[3,6] or a[3,7] or a[3,8]<>0 then
     begin
-			if (lship^.mission=9) and ((lship^.fuel=0) or (a[1,1]=0)) then GSOP[1]:=0;
-				{Fuel zero manipulated, Reset GetShipsOverPlanet, Ships will be recalculated}				
+            if (lship^.mission=9) and ((lship^.fuel=0) or (a[1,1]=0)) then GSOP[1]:=0;
+                {Fuel zero manipulated, Reset GetShipsOverPlanet, Ships will be recalculated}               
       TransferShipCargo(a,lship,number,1);
       if t=Sh then
         if (h<>nil) and (h^.owner=player) then TransferShipCargo(a,h,pn,2)
@@ -3142,7 +3144,7 @@ begin
 {      if (i=39) or (i=105) then write(i,' ',TTurn^.data^.mines[i]^.units,' ',m^.units,' ',m^.web,
       ' ',m^.web and 1,' // '); Quapla}
       SetTextJustify(LeftText,TopText);
- 	    if UseSmallFont then SetTextStyle(DefaultFont,HorizDir,1);
+        if UseSmallFont then SetTextStyle(DefaultFont,HorizDir,1);
       SetColor(black);
       if (m1<>NIL) then begin
         if (m^.web and 1=0) then m^.units:=Trunc(m1^.units*(100.0-MineDecayRate)/100.0)

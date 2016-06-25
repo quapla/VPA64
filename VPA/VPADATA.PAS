@@ -15,8 +15,8 @@ Interface
 
 uses    Mouse,AuxF,StrF,Graph, Config; 
 
-const   Version = '3.67';
-        VerNum  = 367;
+const   Version = '3.70';
+        VerNum  = 370;
 
 const   NUM_SHIPS    = 999;
         NUM_PLANETS  = 500;
@@ -697,8 +697,9 @@ const
         MaximumDefenseOnBase      : IArr11 = (200,200,200,200,200,200,200,200,200,200,200);
 
 var Addon : record
-   Unity, SB_Plus, Teleport                : boolean;
+   Unity, SB_Plus, Teleport,Orbiter        : boolean;
    SB_PlusMM                               : int;           {Quapla Starbase+ Max Money }
+   NU										: boolean;		{Quapla changes for vgaplanets.nu Host}
 {  abhost,raceplus   : boolean; more to come later}
 end;                                        { true = Enable Addon Quapla }
 
@@ -1891,7 +1892,9 @@ function MaxPlanetStruct (p:pptr; limit:int) : int;
     with p^ do
     if colonists>0 then
       if colonists<=limit then MaxPlanetStruct:=colonists
-                          else MaxPlanetStruct:=Round(Sqrt(colonists-limit))+limit;
+                          else if (Addon.NU) then 
+							MaxPlanetStruct:=Trunc(Sqrt(colonists-limit))+limit  {NU does math.floor not math.round! Quapla}
+							else MaxPlanetStruct:=Round(Sqrt(colonists-limit))+limit;
   end;
 
 function HissHChange (id:int) : int;
@@ -2526,7 +2529,7 @@ PROCEDURE CalcMove (var sh:SRec; tow_sh:sptr; limit_fuel:boolean);
       end;
       end;  {with p^}
     end;
-
+	
   procedure CalcMoveTim;
     var tdist : long;
     begin
@@ -2540,7 +2543,7 @@ PROCEDURE CalcMove (var sh:SRec; tow_sh:sptr; limit_fuel:boolean);
             { distance = ERnd(max_travel*fuel/fuelusage) transformed for fuel
               _sdist is used because Tim checks a rounded distance-moved
               (0.55 rounded down) against _travel to determin if wp is reached }
-
+			{TODO NU: Math.floor(xv * Math.floor(mass / 10) * ((Math.floor(distance) / turndistance) / 10000)) + this.cloakFuel();}
         end else _fuel:=long(_fuel)*_mass div 10000;
 
         if limit_fuel and (_fuel>fuel) then
@@ -2575,6 +2578,7 @@ PROCEDURE CalcMove (var sh:SRec; tow_sh:sptr; limit_fuel:boolean);
     end;
 
   { Compute movement for one turn.
+	Nu uses the same model as PHOST - I aussumed - Quapla
     Input:  _fuel    EngineFuelConsumption, i.e. 8100 for TWD at Warp 9
             _mass    ship mass, corrected
             _pmass   ship mass, not corrected
@@ -2693,7 +2697,7 @@ PROCEDURE CalcMove (var sh:SRec; tow_sh:sptr; limit_fuel:boolean);
       CorrectShipMass( @sh, _pmass);
       _mass_save := _pmass;
       _mass:=Max(_pmass div 10,1);
-      if not AccurateFuelModel and PHOST then _mass:=Max(ERND(_pmass/10.0),1);
+      if not AccurateFuelModel and (PHOST or Addon.NU) then _mass:=Max(ERND(_pmass/10.0),1);
       i:=IIF(mission=7,tow_ship,0);
       if i>0 then               { tow }
       begin                     { what about self-towing? }
@@ -2705,7 +2709,7 @@ PROCEDURE CalcMove (var sh:SRec; tow_sh:sptr; limit_fuel:boolean);
           {Ship cannot Alchemy and Rafinery at once}
           CorrectShipMass( h1, _pmass);
           if TSh=i then inc(_pmass,TN+TT+TD+TM+TC+TS);
-          if PHOST then { HOST rounds both masses to multiple of 10, PHost rounds just the sum }
+          if (PHOST or Addon.NU) then { HOST rounds both masses to multiple of 10, PHost rounds just the sum }
           begin
             inc(_pmass,_mass_save);
             _mass:=0;
@@ -2715,7 +2719,7 @@ PROCEDURE CalcMove (var sh:SRec; tow_sh:sptr; limit_fuel:boolean);
         end;
       end;
     
-      if PHOST then CalcMovePHOST
+      if (PHOST or Addon.NU) then CalcMovePHOST
                else CalcMoveTim;
       inc(x,dx); dec(wx,dx);
       inc(y,dy); dec(wy,dy);

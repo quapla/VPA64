@@ -923,7 +923,7 @@ function BuildShip : boolean;
         x:=xyplan[baseid,1];
         y:=xyplan[baseid,2];
       end;
-      for k:=1 to 999 do
+      for k:=1 to 999 do begin
         if ShipIsHere(k,x,y) then
         begin
           h:=TTurn^.data^.ship[k];
@@ -933,7 +933,8 @@ function BuildShip : boolean;
             ChangeData(Sh,k);
           end;
         end;
-      lock:=cloneID or LockS;
+	  end;
+      {lock:=cloneID or LockS;}
       chh:=27;
       Exit;
     end;
@@ -3110,11 +3111,11 @@ procedure DrawMark (x,y:int; c:byte; t:MarkType);       { XREF to VPA 3 }
         MarkOffsetY:=3;
       end;
   end;        
-function ShipIsHere (i,x,y,turn_:int) : boolean;
+function ShipIsHere2 (i,x,y,turn_:int) : boolean;
   var   h       : sptr;
   begin
     h:=TempShips[i];
-    ShipIsHere:=(h<>nil) and (h^.when=turn_) and (h^.x=x) and (h^.y=y);
+    ShipIsHere2:=(h<>nil) and (h^.when=turn_) and (h^.x=x) and (h^.y=y);
   end; 
 function UnderTow (id,turn_:int) : int;       { tower's id or 0 }
   var   i       : int;
@@ -3158,7 +3159,7 @@ begin
    FillChar(ShipSortTablePtr^, Sizeof(ShipSortTablePtr^), 0);
    
     for i:=1 to NUM_SHIPS do
-      if ShipIsHere(i,x,y,turn__) then
+      if ShipIsHere2(i,x,y,turn__) then
       begin
         inc(ShipSortTableIndex);
         ShipSortTablePtr^[ShipSortTableIndex].id   := i;

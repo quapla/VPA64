@@ -41,6 +41,7 @@ function GetTeleportDataTX(pl:int; var mineral:byte; var data:int) : int; {retur
 function GetTeleportDataRX(pl:int; var mineral:byte; var data:int) : int; {returns corresponding TX-Data}
 procedure ShowTeleport;
 procedure ShowRules;
+procedure Orbiter;
 
 implementation
 
@@ -52,6 +53,7 @@ uses Screen, Mouse, StrF, Keyboard, VPA2, INI,dos
 {$IFDEF VPACC}
      ,PHostM,VPACC,Hullfunc
 {$ENDIF};
+
 
 procedure WriteMiningRate;
   var   s               : string[3];
@@ -427,6 +429,8 @@ begin
    ini_add(ini_file_addon,'Addon','Starbase+','',ini_size_bool,@Addon.SB_Plus);
    ini_add(ini_file_addon,'Starbase+','MaxMoney','',ini_size_int,@Addon.SB_PlusMM); 
    ini_add(ini_file_addon,'Addon','Teleport','',ini_size_bool,@Addon.Teleport); 
+   ini_add(ini_file_addon,'Addon','Orbiter','',ini_size_bool,@Addon.Orbiter); 
+   ini_add(ini_file_addon,'Host','NU','',ini_size_bool,@Addon.NU);  {VPA reacts to special NU-Options of vgaplanets.nu - host}
 end; { Ini_Init_Addon }
 
 
@@ -470,6 +474,9 @@ begin
    ids[mline]:=-2; inc(mline);
    if (Addon.Teleport) then AddMenuItem('Teleport',Green,No) else AddMenuItem('No Teleport',Red,No) ;
    ids[mline]:=-2; inc(mline);
+   if (Addon.Orbiter) then AddMenuItem('Orbiter',Green,No) else AddMenuItem('No Orbiter',Red,No) ;
+   ids[mline]:=-2; inc(mline);
+
    AddMenuItem('--------------',Green,No);
    ids[mline]:=-1; inc(mline);
    for lo:=1 to 2 do begin
@@ -2316,7 +2323,7 @@ procedure ShowRules;
 const 
       lexist : boolean = FALSE;
 var sr	: SearchRec;
-    a,b : int;
+    a,b : int;		
 begin
   Mouseoff;
 	ini_showmenu(ini_file_vpahelp,true);
@@ -2325,6 +2332,98 @@ begin
 	ForceKey:=13;
   Mouseon; 
 end;
-  
+
+procedure Orbiter;
+type
+  PExtPoint = ^TextPoint;
+  TExtPoint = record
+    X: Extended;
+    Y: Extended;
+  end;
+
+var	number : word;
+		i,j : int;
+		x1,x2,y1,y2 : int;
+		fx1, fx2, fy1, fy2 : int;
+var prev, now, next, view1, view2, Center1, Center2: TExtPoint;
+var Rs : PExtPoint;
+var Dist, Move, Radius1, Radius2 : extended;
+
+var
+   m: Extended; { Steigung der Schnittpunktgeraden }
+   n: Extended; { Y-Achsen-Abschnitt der Schnittpunktgeraden}
+   p: Extended;
+   q: Extended;
+	 R: PExtPoint;
+begin
+		if ltype=LockP then number:=lock and LockLo
+		else number:=PSearchXY(mmx,mmy);			
+    if (number<1) or (number>500) or (not Addon.Orbiter) then Exit;
+		SetLineStyle(UserBitLn,$5B5B,NormWidth);
+		SetColor(yellow);
+		now.x:=TTurn^.data^.xyplan[number,1]; now.y:=TTurn^.data^.xyplan[number,2];
+		Dist:=Distance(2000,2000,round(now.x),round(now.y));
+{		OutTextXY(100,110,' 0: x: '+NStr0(x[1])+' y: '+NStr0(y[1])+' R: '+NStr0(round(dist[1])));
+}		{Abs2Scr(2000,2000,x1,y1);
+		DrawWCircle (x1,y1,round(dist)); }
+	  if (TTurn^.prev^.data=nil) then LoadTurnData(TTurn^.prev);
+		if (TTurn^.prev^.data <> NIL) then begin
+			prev.x:=TTurn^.prev^.data^.xyplan[number,1];
+			prev.y:=TTurn^.prev^.data^.xyplan[number,2];
+		end else exit; {no last Turn}
+		Move:=(Distance(round(now.x),round(now.y),round(prev.x),round(prev.y)));
+{		OutTextXY(100,100+i*10,'-'+Nstr0(i-1)+': x: '+NStr0(x[i])+' y: '+NStr0(y[i])+' R: '+
+		NStr0(round(dist[i]))+' DX: '+Nstr0(x1)+' DY: '+Nstr0(y1)+' D: '+Nstr0(move[i]));
+}		{Abs2Scr(round(now.x),round(now.y),x1,y1);}
+		Abs2Scr(round(prev.x),round(prev.y),x2,y2);
+		{DrawWLine(x1,y1,x2,y2,Yes);}
+		DrawMark (x2,y2, yellow, mrkCross);
+		OutTextXY(x2-82,y2-3,nstr0(round(prev.x))+'/'+nstr0(round(prev.y)));
+{		OutTextXY(100,170,'x1: '+nstr0(x[1])+' y1: '+nstr0(y[1])+' R1:'+nstr0(move[2])+
+						 ' 2000 2000 R2:'+nstr0(dist[1]));}
+		Center2.x := 2000; Center2.Y := 2000;
+		Center1 := now;
+		Radius1 := move; Radius2 := Dist+1;
+  { m senkrecht auf dY / dX => m = -1 / (dY / dX) = - dX / dY}
+	 m := (Center1.X - Center2.X) / (Center2.Y - Center1.Y);
+   {// (X - Xm)² + (Y - Ym)² - r² = 0
+   // n = Y, wenn X = 0 =>
+   // (1) Xm1² + n² - 2 * n * Ym1 + Ym1² - r1² = 0
+   // (2) Xm2² + n² - 2 * n * Ym2 + Ym2² - r2² = 0
+   // (1) - (2) Xm1² - Xm2² + Ym1² - Ym2² - r1² + r2² + 2 * n * (Ym2 - Ym1) = 0
+   // => n = (Xm1² + Ym1² - r1² - Xm2² - Ym2² + r2²) / 2 / (Ym1 - Ym2) }
+   n := (Sqr(Center1.X) + Sqr(Center1.Y) - Sqr(Radius1) - Sqr(Center2.X) -
+      Sqr(Center2.Y) + Sqr(Radius2)) / 2 / (Center1.Y - Center2.Y);
+	 {// Y = m * X + n einsetzen in 0 = (X - Xm)² + (Y - Ym)² - r²:
+   // 0 = (X - Xm)² + (m * X + n - Ym)² - r²
+   // 0 = (m²+1) * X² + 2*(m*n-Xm-Ym*m) * X + Xm²+Ym²-r²+n²-2*Ym*n
+   // 0 = X² + 2*(m*n-Xm-Ym*m)/(m²-1) * X + (Xm²+Ym²-r²+n²-2*Ym*n)/(m²-1)
+   // p = (m*n-Xm-Ym*m)/(m²-1) }
+   p := (m * n - Center1.X - Center1.Y * m) / (Sqr(m) + 1);
+
+   {// 0 = X² + 2 * p * X + (Xm²+Ym²-r²+n²-2*Ym*n)/(m²-1)
+   // 0 = (X + p)² - p² + (Xm²+Ym²-r²+n²-2*Ym*n)/(m²-1)
+   // q = p² - (Xm²+Ym²-r²+n²-2*Ym*n)/(m²-1)}
+   q := Sqr(p) - ((Sqr(Center1.X) + Sqr(Center1.Y) - Sqr(Radius1) + Sqr(n) -
+      2 * Center1.Y * n) / (Sqr(m) + 1));
+
+   {// 0 = (X + p)² - q => X = - p + Sqrt(q)
+   // oder - p - Sqrt(q)}
+   View1.X := - p - Sqrt(q);
+   View2.X := - p + Sqrt(q);
+   {// Y = m * X + n}
+   View1.Y := m * View1.X + n;
+	 View2.Y := m * View2.X + n;
+
+		fx1 := round(View1.x); fy1 := round(View1.y);
+		fx2 := round(View2.x); fy2 := round(View2.y);		
+		Abs2Scr(fx1,fy1,x1,y1);
+		DrawMark (x1,y1, red, mrkSquare);
+		Abs2Scr(fx2,fy2,x2,y2);
+		DrawMark (x2,y2, red, mrkSquare);
+		OutTextXY(x1+5,y1-3,NStr0(fx1)+'/'+NStr0(fy1));
+		OutTextXY(x2+5,y2-3,NStr0(fx2)+'/'+NStr0(fy2));
+end;
+
 end.
 

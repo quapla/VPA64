@@ -3981,7 +3981,8 @@ begin
 {^h}    8       : if KbdFlags and KbdCtrl<>0 then DrawHYPCircles;
 {i}     ord('i'): if RWMode and (turn=today) and (distlock=0) and (ltype=LockS) and (PlanN<>0) and
                      ((lship^.damage>0) or (lship^.crew<>Hulls[lship^.hull].crew)) then
-                    FixOrRecycleShip(PlanN,1,lock and LockLo);
+                    FixOrRecycleShip(PlanN,1,lock and LockLo) else
+									Orbiter; {Add-On: Shows movement of Planets, Quapla}
 {l}     ord('l'): if RWMode and (distlock=0) and (ltype=LockS) then LoadForBuild;
 {m}     ord('m'): if RWMode and (ltype=LockP) and (lplan<>nil) and (lbase=nil) then BuildStructures(_Mine)
                   else if RWMode and (distlock=0) and (ltype=LockS) then

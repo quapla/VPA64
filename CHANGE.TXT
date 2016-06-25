@@ -981,6 +981,20 @@ $Id$
 ! Bugfix in GetshipsOverPlanet, only under XP/DOS
 ! GetShipsOverPlanet improved/recalculated, if ships Mission or Fuel is manipulated
 
+2014-05-29-					  		Quapla (3.68 beta 1) 
++ simulate Orbiter-Add-on (press 'i' on any planet), mostly accurate.
+Known bugs/improvemets:
+-> Add a marker for Orbiter, maybe show all planets
+-> strange Crash after Clone (fixed in 3.70)
+
+2016-06-17							Quapla (3.70) - New VPA-NU-Era: Try to Improve vgaplanets.nu Gameplay
++ Usage of vgaplantes.nu host (CTRL-U -> Host NU : ON) 
++ Different ammount of mines/factories/defenses on planets (thanks to streu)
++ Some changes to VPA.MSG to read NU messages -> to be improved a lot!
+! Crash after clone fixed
+! Different Fuel-Usage for NU-Host (still experimental)
+! Added Explore-Field for NU, Scans ION Storm Messages to make Rhombe
+
 TODO:
 · Enlarge Data-Field of Common Mistakes, and give better names
 · Read Allies from Messages with VPA.MSG

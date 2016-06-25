@@ -40,15 +40,15 @@ type    MsgType = (mData,
                    mCommon,mMarker,
                    mOwnMines,mGatherMines,mEnemyMines,mEnemyMinesOutside,
                    mEnemyMinesInside,mSensorSweep,mDistressCall,mSurrender,
-                   mExploration,mDarkSense,mSuperSpy,mBioScanner,
+                   mExploration,mDarkSense,mSuperSpy,mBioScanner, {13...}
                    mIonStorm,mWormhole,
                    mBattle,mPlanetBattle,mExplosion,
                    mHConfig1,mHConfig2,mHConfig3,mHConfig4,mHConfig5,
                    mHConfig6,mHConfig7,mHConfig8,mHConfig9,mHConfig10,
-                   mPBP,mPillage,mSpaceDock,mMineExplosion,  {35 + unknwon}
+                   mPBP,mPillage,mSpaceDock,mMineExplosion, mExNU, {36 + unknwon}
                    mUnknown );  { UNKNOWN must be the last }
 const   MsgT1   = mData;
-        MsgT2   = mMineExplosion;
+        MsgT2   = mExNU;
         MsgNames: array [1..7,1..50] of char =
                 ( 'DATA E-MAIL COMMON MARKER OWNMINES GATHERMINES ENE',
                   'MYMINES ENEMYMINESOUTSIDE ENEMYMINESINSIDE SENSORS',
@@ -56,7 +56,7 @@ const   MsgT1   = mData;
                   'SUPERSPY BIOSCANNER IONSTORM WORMHOLE BATTLE PLANE',
                   'TBATTLE EXPLOSION HCONFIG1 HCONFIG2 HCONFIG3 HCONF',
                   'IG4 HCONFIG5 HCONFIG6 HCONFIG7 HCONFIG8 HCONFIG9 H',
-                  'CONFIG10 PBP PILLAGE SPACEDOCK MINEEXPLOSION      '); {35}
+                  'CONFIG10 PBP PILLAGE SPACEDOCK MINEEXPLOSION EXNU '); {35}
         MsgRType: array [MsgT1..MsgT2] of char = '@!!AMMMMMEEEPPPPIWYZXHHHHHHHHHH!PBU'; {35}
 type    MsgFlds = (mfObject,mfData,
                    mfX,mfY,mfId,mfOwner,mfMines,mfWeb,mfGather,mfActivity,mfRadius,
@@ -102,7 +102,7 @@ const   MsgF1   = mfObject;
                   [mfId,mfOwner,mfX,mfY,mfDist,mfSweepDist,mfMines,mfWeb],
                   [mfId,mfOwner,mfX,mfY,mfMinesDest,mfMines,mfWeb],
                   [mfId,mfOwner,mfActivity],[mfPlanet,mfOwner],[mfPlanet,mfOwner],
-                  [mfPlanet,mfOwner,mfClimate,mfClans],
+                  [mfPlanet,mfOwner,mfClimate,mfClans],  {13}
                   [mfId,mfOwner,mfN,mfT,mfD,mfM,mfFunds],
                   [mfPlanet,mfMines,mfFactories,mfDefenses,mfFCode,mfN,mfT,mfD,mfM,mfFunds,mfSupplies],
                   [mfId,mfNRace,mfNatives,mfClimate],
@@ -120,7 +120,7 @@ const   MsgF1   = mfObject;
                   [mfAdvRef,mfBioScan,mfRamScoop,mfVPAExtra],
                   [mfPBP],
                   [mfId,mfNClans], [mfShipName,mfPlanet],
-                  [mfX,mfY,mfX2,mfY2,mfMines] ); {35}
+                  [mfX,mfY,mfX2,mfY2,mfMines], [mfPlanet,mfClimate] ); {36}
         MsgTChar: array [1..14] of char = '9defilmnpstwyz';
         MsgTLock: array [1..14] of word =
                  (0,LockP,LockS,LockS,LockI,LockM,LockM,0,LockP,LockS,LockP,LockS,LockP,LockP);
@@ -303,7 +303,8 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
     begin
       s:=Copy(mm.text[k],i,40);
       LTrim(s);
-      if StrCmp(s,'No Native Life',14) then GetNRace:=0
+	  if (addon.nu) then if StrCmp(s,'no life',7) then GetNRace:=0
+					else if StrCmp(s,'No Native Life',14) then GetNRace:=0
       else begin
         r:=1;
         while (r<=9) and (not StrCmp(s,NatRace[r],RLen(NatRace[r]))) do inc(r);
@@ -571,7 +572,9 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
         nn:=msgobj and LockLo;
         with TEnd^.data^ do
         case tt of
-          LockP : begin x:=xyplan[nn,1]; y:=xyplan[nn,2] end;
+          LockP : begin 
+										x:=xyplan[nn,1]; y:=xyplan[nn,2] 
+									end;	
           LockS : if ship[nn]<>nil then begin x:=ship[nn]^.x; y:=ship[nn]^.y end;
           LockM : if mines[nn]<>nil then begin x:=mines[nn]^.x; y:=mines[nn]^.y end;
           LockI : if ion[nn]<>nil then begin x:=ion[nn]^.x; y:=ion[nn]^.y end;
