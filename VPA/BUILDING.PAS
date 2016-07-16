@@ -1468,8 +1468,8 @@ var
           - Borg gather debris (only for ships)
       12b -> DONE Terraforming  (all formulas only valid for THost not for PHost)
       13. -> DONE Structure decay
-      13a. ->	DONE Fascists Pillage planets
-      13a. ->	DONE Rebel Ground Attack
+      13a. ->DONE Fascists Pillage planets
+      13a. ->DONE Rebel Ground Attack
       14. -> DONE Happiness change computed
           -> Unity-Addon: DA? can add Supps  (Quapla)
       15. -> Done Supplies produced (inc Bovinoids)
@@ -2506,8 +2506,10 @@ end;
       if (TempShips[i]^.mission in [9, ExtMissionsStartAt+11]) and (TempShips[i]^.weapons>0) 
       and (TempShips[i]^.fuel>0) then begin
         if (Race[RealShipOwner(i)]=4) and (colonists>0) then begin {Klingon Pillage Ship Over populated planet}
+          {before('after ID: ',i,'$: ',funds,'S: ',supplies);}
           funds := funds+trunc ((natives+colonists)/100);             {Inc Planet funds+sup}
           supplies := supplies+trunc ((natives+colonists)/100);
+          {writeln('after ID: ',i,'$: ',funds,'S: ',supplies);}
 
           { Done later in Population Growth }
           natives := natives - trunc ((natives*0.2)+121);
@@ -2526,28 +2528,24 @@ end;
         end;
       end;
       if (k=1) then begin
-        k:=funds; jj:=supplies;  {Move $ and S on Ships}
-        
         {Lowest ID Klingon-Ship gets first}
         for i:=1 to NUM_SHIPS do
         if (TempShips[i]<>nil) and (GoodShips^[i]) then
         if (TempShips[i]^.x =TTurn^.data^.xyplan[number,1]) and 
         (TempShips[i]^.y =TTurn^.data^.xyplan[number,2])  {over Planet?}
         and (Race[RealShipOwner(i)]=4) then begin
-           if jj>0 then begin 
+           if supplies>0 then begin 
             with TempShips[i]^ do 
-              RSup := min( Hulls[hull].cargo-T-D-M-Sup-colonists-TFnum,jj); { fill cargo with Sups}
-            TempShips[i]^.sup := RSup; {up to max}
-            jj := jj-RSup; { remaining sups}
-            k := k+jj;
-            funds := funds+jj; supplies := supplies-jj;
-            jj := 0;  {Sell rest of supplies}                  
+              RSup := min( Hulls[hull].cargo-T-D-M-Sup-colonists-TFnum,supplies); { can fill cargo with Sups}
+            TempShips[i]^.sup := TempShips[i]^.sup + RSup; {move supps up to max}
+            funds := funds + supplies - Rsup; {make $$ out of supplies - minus moved sups to ship}
+            supplies := 0; {no more sups on planet}
            end;
-           if k>0 then begin
-            RCash := min(10000,TempShips[i]^.credits+k);
-            k := k+TempShips[i]^.credits-RCash;
-            TempShips[i]^.credits := RCash; {to be optimized up to 10000MC}
-            {writeln('P-ID: ',i,' $: ',TempShips[i]^.credits,' S: ',TempShips[i]^.sup);                  }
+           if funds>0 then begin
+            RCash := min(10000-TempShips[i]^.credits,funds); { can fill cargo with $}
+            TempShips[i]^.credits := TempShips[i]^.credits + RCash; 
+            funds := funds-RCash;
+            {writeln('P-ID: ',i,' $: ',TempShips[i]^.credits,' S: ',TempShips[i]^.sup);}
            end;
         end; 
       end;
@@ -2875,8 +2873,7 @@ begin
        (T<>-1)    and (D<>-1)       and 
        (M<>-1) and (owner=player) then 
       if (x=x_) and (y=y_) then begin 
-      {writeln('Total-ID: ',i,' $: ',credits,' S: ',sup);}
-
+      {writeln('Total-ID: ',i,' $: ',credits,'/',funds,' S: ',sup,'/',supplies);}
         inc(N_,fuel);
         inc(T_,T);
         inc(D_,D);
@@ -2904,7 +2901,6 @@ begin
    {show results}
    if (ShpNum>0) and (ShowF_) then begin {GetPillage from ShipInfo}
       with (TTurn^.data^.ship[ShpNum]^) do begin {Original Ship Data}
-{      writeln('ID: ',ShpNum,' $: ',credits,'/',TempShips[ShpNum]^.credits,' S: ',TempShips[ShpNum]^.sup);}
         if (credits < Ships^[ShpNum]^.credits) {Sup or $ changed?}
         then begin
           Clear(MX0, 248, 639, 255); {Show Klingon always}
@@ -2917,6 +2913,7 @@ begin
             OutTextXY(MX0+100, 248+2*8, Nstr0(Ships^[ShpNum]^.fuel));
           OutTextXY(MX0+100, 248+6*8, Nstr0(Ships^[ShpNum]^.Sup));
           OutTextXY(MX0+100, 248+8*8, Nstr0(Ships^[ShpNum]^.credits));
+        {writeln('ID: ',ShpNum,' $: ',credits,'/',funds,' S: ',sup,'/',supplies);}
         end else
 {        if (T+D+M+Sup <> TempShips[ShpNum]^.Sup+TempShips[ShpNum]^.M+
             TempShips[ShpNum]^.D+TempShips[ShpNum]^.T)}

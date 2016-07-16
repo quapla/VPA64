@@ -995,6 +995,14 @@ Known bugs/improvemets:
 ! Different Fuel-Usage for NU-Host (still experimental)
 ! Added Explore-Field for NU, Scans ION Storm Messages to make Rhombe
 
+2016-06-26            Quapla (3.71) 
+! Pillage calculation-Bug fixed ('Pill:')
+! NU Distance correction (81.5LY (round) not 81.9LY (ceiling))
+! Minor changes in Show Connections
+
+2016-07-16          Quapla (3.71c)
++ Reads Ionstorm info from Utilx.dat
+
 TODO:
 · Enlarge Data-Field of Common Mistakes, and give better names
 · Read Allies from Messages with VPA.MSG

@@ -15,8 +15,8 @@ Interface
 
 uses    Mouse,AuxF,StrF,Graph, Config; 
 
-const   Version = '3.70';
-        VerNum  = 370;
+const   Version = '3.71c';
+        VerNum  = 371;
 
 const   NUM_SHIPS    = 999;
         NUM_PLANETS  = 500;
@@ -2578,7 +2578,7 @@ PROCEDURE CalcMove (var sh:SRec; tow_sh:sptr; limit_fuel:boolean);
     end;
 
   { Compute movement for one turn.
-	Nu uses the same model as PHOST - I aussumed - Quapla
+	Nu uses the same model as PHOST - I aussumed - Quapla - max Movement NU up to 81.5LY not 81.9LY
     Input:  _fuel    EngineFuelConsumption, i.e. 8100 for TWD at Warp 9
             _mass    ship mass, corrected
             _pmass   ship mass, not corrected
@@ -2586,7 +2586,7 @@ PROCEDURE CalcMove (var sh:SRec; tow_sh:sptr; limit_fuel:boolean);
     Output: _fuel    fuel usage
             dx,dy    relative movement
             _dist    position }
-  procedure CalcMovePHOST;
+  procedure CalcMovePHOST;      {Also includes NU}
     var _rate   : single;
         _distf  : single;
         _move   : single;
@@ -2619,8 +2619,8 @@ PROCEDURE CalcMove (var sh:SRec; tow_sh:sptr; limit_fuel:boolean);
           dy:=wy;
         end
         else begin
-          if wx=0 then dx:=0 else dx:=Ceil(wx*_move/_sdist);
-          if wy=0 then dy:=0 else dy:=Ceil(wy*_move/_sdist);
+          if wx=0 then dx:=0 else if (addon.nu) then dx:=Round(wx*_move/_sdist) else dx:=Ceil(wx*_move/_sdist);
+          if wy=0 then dy:=0 else if (addon.nu) then dy:=Round(wy*_move/_sdist) else dy:=Ceil(wy*_move/_sdist);
         end;
         _dist:=Trunc(_move);    {was: for Cobol. probably no longer used -sr}
         _sdist:=Trunc(_move);   {for Cobol}

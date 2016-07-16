@@ -1033,12 +1033,8 @@ begin
   Clear(MX0,72,639,111);
   Val(s,d,a);
 
-  if d>=0 then
-  begin
-    if (d>0) then dist0:=d;
-    tmpConnDist:=dist0;
-    DrawMap(Yes);
-  end;
+  if a=0 then tmpConnDist:=d else tmpConnDist:=0; {successful distance d if a=0}
+  DrawMap(Yes);
   MouseDisabled:=False;
   MouseOn;
 end;
@@ -1081,7 +1077,6 @@ begin
           for n:=1 to MAX_NEIGHBORS do begin
             j:=pCon^[i]^.neighbor[n];
             if (j<0) then Break;
-
             os1 := Abs2Scr(xyplan[i,1],xyplan[i,2],x1,y1);
             os2 := Abs2Scr(xyplan[j,1],xyplan[j,2],x2,y2);
             if ( os1 or os2 ) then
@@ -5122,19 +5117,20 @@ var   xx,yy     : int;
 begin
   if showL then
   begin
-    {DrawTerritory;}
-    if (ConnectionDist<10) then
-      DrawConnections( ConnectionDist, cConn, true )
-    else
-      DrawConnections( ConnectionDist, cConn, false );
-  end;
-  if (tmpConnDist>0) then begin
+   if (tmpConnDist>0) then begin
 {    SetViewPort(0,0,479,479,ClipOn);}
     if (tmpConnDist<10) then
       DrawConnections( tmpConnDist, cConn, true )
     else
       DrawConnections( tmpConnDist, cConn, false );
-    tmpConnDist:=-1;
+      {tmpConnDist:=-1; for what is that?}   
+   end else begin
+      {DrawTerritory;}
+    if (ConnectionDist<10) then
+      DrawConnections( ConnectionDist, cConn, true )
+    else
+      DrawConnections( ConnectionDist, cConn, false );
+   end;
   end;
 end;
 

@@ -1,0 +1,11 @@
+Note a new 'whatsnew' format:
+! bug fixed
++ new feature added
+- old feature removed
+
+* * *
+
+Version 3.70c:
++ Support for Planets.nu
++ Reads Ionstorm from Utilx.dat
++ New Switch CTRL-U for Planets.nu

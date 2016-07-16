@@ -106,7 +106,7 @@ const   MsgF1   = mfObject;
                   [mfId,mfOwner,mfN,mfT,mfD,mfM,mfFunds],
                   [mfPlanet,mfMines,mfFactories,mfDefenses,mfFCode,mfN,mfT,mfD,mfM,mfFunds,mfSupplies],
                   [mfId,mfNRace,mfNatives,mfClimate],
-                  [mfX,mfY,mfRadius,mfVoltage,mfHeading,mfWarp,mfGrow],
+                  [mfX,mfY,mfRadius,mfVoltage,mfHeading,mfWarp,mfGrow], {Ion}
                   [mfId,mfX,mfY,mfMass,mfStable],
                   [mfX,mfY,mfId1,mfId2],[mfName1,mfName2],[mfX,mfY,mfName],
                   [mfMines,mfAlchemy,mfColFB,mfRobFB],
@@ -944,7 +944,7 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
         mexptr  : MineExplosionRecordPtr;
         i       : int;
     begin
-      with TEnd^.data^ do
+      with TEnd^.data^ do 
       case MsgRType[mt] of
         'P'     : if (id>=1) and (id<=500) and (owner<>player) and (not IsData[owner]) and
                      ((p.when<>today) or ((p.owner<>player) and not IsData[p.owner])) then
@@ -1257,6 +1257,7 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
         util_exp  : Util49ShipScore ABSOLUTE util_buf;
         util_sdef : Util57SpecialDef ABSOLUTE util_buf;
         mexptr    : MineExplosionRecordPtr;
+        util_ion  : Util17Ionstorm ABSOLUTE util_buf;
     begin
       UTIL_DAT:='UTIL'+pls+'.DAT';
       if not OpenRW(f,UTIL_DAT,No) then Exit;
@@ -1279,10 +1280,25 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
                     x := util_mf.x;
                     y := util_mf.y;
                     owner := util_mf.owner;
-                    m.web := util_mf.web;
                     m.units := util_mf.units;
+                    m.web := util_mf.web;
                     StoreRecU;
                   end;
+          17    : begin                                 {Ionstorm Quapla}
+                    BlockRead(f,util_ion,Sizeof(util_ion));
+                    InitRecU(mIonStorm, util_ion.stormid);
+                    id := util_ion.stormid;
+                    x := util_ion.x; 
+                    y := util_ion.y;
+                    is.voltage := util_ion.volt;
+                    is.heading := util_ion.head;
+                    is.warp := util_ion.speed;
+                    is.radius := util_ion.radius; radius := util_ion.radius;
+                    {is.class := util_ion.class; no class defined in vpadata IREC}
+                    if (util_ion.grow <> 0) then is.grow := true else is.grow := false;                    
+                    StoreRecU;
+                   end;
+       
           { 1 - Explosion (can this be done?) }
           { 2 - Mine Hit (not processed by vpa.msg) }
           3     : begin                                 { dark sense }
