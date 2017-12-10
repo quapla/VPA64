@@ -15,8 +15,8 @@ Interface
 
 uses    Mouse,AuxF,StrF,Graph, Config; 
 
-const   Version = '3.71c';
-        VerNum  = 371;
+const   Version = '3.72';
+        VerNum  = 372;
 
 const   NUM_SHIPS    = 999;
         NUM_PLANETS  = 500;
@@ -685,8 +685,19 @@ const
         DamageLevelForChunnelFail : int = 100;
         MinimumChunnelDistance    : int = 100;
         AllowAlliedChunneling     : Boolean = No;
+
         NumExperienceLevels       : int = 0;
+        EPShipAging               : int = 15;
+        EPShipAlchemy100KT        : int = 5;
+        EPShipChunnel             : int = 30;
+        EPShipHyperjump           : int = 30;
+        EPShipMovement100LY       : int = 40;
+        EPTrainingScale           : IArr11 = (70,70,70,70,70,70,70,70,70,70,70);
+        EPAcademyScale            : IArr11 = (400,400,400,400,400,400,400,400,400,400,400);
+        EPShipBuild10Fighters     : int = 0;
+        EPShipBuild1000TorpUnits  : int = 0;
         ExperienceLevelNames      : string = 'Recruit,Soldier,Experienced,Elite,Ultra Elite';
+
         AllowAlternativeCombat    : boolean = No;
 
         StarbaseCostSet           : boolean = No;
@@ -1251,7 +1262,7 @@ procedure CloseData (var f:file);
     Close(f); if IOResult=0 then ;
   end;
 
-  { Ensure that turn t has space for planet experience levels }
+  { Ensure that turn t has space for Queue-Data }
   procedure NewBuildQData(t : tptr);
   begin
     if t^.data^.BuildQ=nil then begin
@@ -2630,7 +2641,6 @@ PROCEDURE CalcMove (var sh:SRec; tow_sh:sptr; limit_fuel:boolean);
   BEGIN (* CalcMove *)
     with sh do
     begin
-    
       if (IsShipFunc3(sh,SPC_Cloak,SPC_HardenedCloak,-1)) and
          ShipIsCloaking(owner, mission) and
          (not ShipOrHullDoes(ship_id, int(SPC_AdvancedCloak), -1, -1)) then
@@ -2643,8 +2653,9 @@ PROCEDURE CalcMove (var sh:SRec; tow_sh:sptr; limit_fuel:boolean);
         end
         else mission:=0;
       end;
-
-      if (warp<1) or (wx or wy=0) then Exit;
+      
+      {No Movement at Warp=0, no Waypoints or Misssion = Training} 
+      if (warp<1) or (wx or wy=0) or (mission=ExtMissionsStartAt+18) then Exit;
       dist_squared := Distance2(0, 0, wx, wy);
       _sdist:=Sqrt(dist_squared);
 

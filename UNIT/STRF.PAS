@@ -310,7 +310,6 @@ function PosInStr (var s1,s2: string) : byte;
       if UChr[byte(s2[i])]=c1 then
       begin
 	found:=True;
-
 	for j:=1 to ls1-1 do
 	  if UChr[byte(s2[i+j])]<>UChr[byte(s1[1+j])] then
 	    begin found:=False; Break end;

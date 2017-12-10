@@ -150,9 +150,9 @@ type    cfgKey  = (
   kpMaximumFightersOnBase, kpMaximumDefenseOnBase, kiOptimizeFuel, kiAutoAdjustWarp,
   kpAllowWraparoundMap, kpWraparoundRectangle,
   kFF1, kFF2, kFF3, kFF4, kFF5, kFF6, kFF7, kFF8, kFF9, kFF10, kFF11,
-  kVPAExtra,
-
-
+  kVPAExtra, kEPShipAging, kEPShipAlchemy100KT, kEPShipChunnel, kEPShipHyperjump,
+  kEPShipMovement100LY, kEPTrainingScale, kEPAcademyScale, kEPShipBuild10Fighters,
+  kEPShipBuild1000TorpUnits,
   kUnknown
 );      { UNKNOWN must be the last }
 
@@ -160,7 +160,7 @@ const   ConfKey1= kIsMines;
         ConfKey2= kUnknown;
         DataKey1= kAcceptData0;
         DataKey2= kAcceptData11;
-        KeyNames: array [1..36,1..100] of char = (
+        KeyNames: array [1..38,1..100] of char = (
               'PLANETINFO OLDPLANETINFO BASEINFO SHIPINFO STORMINFO WORMINFO UFOINFO NEUTRALPLANET WEAKSTORM MODERA',
               'TESTORM DANGEROUSSTORM WORMHOLE FLYPATH TOWPATH TRACE DISTLINE MESSAGE HIGHLIGHT/ HIGHLIGHT_ HIGHLIG',
               'HT* PROFILE RACECOLOR1 RACECOLOR2 RACECOLOR3 RACECOLOR4 RACECOLOR5 RACECOLOR6 RACECOLOR7 RACECOLOR8 ',
@@ -196,8 +196,11 @@ const   ConfKey1= kIsMines;
               'STRENGTH CRYSTALSINTEMPBEHAVIOR NATIVECLIMATEDEATHRATE RACEGROWTHRATE STRUCTUREDECAYPERTURN ALLOWALT',
               'ERNATIVECOMBAT SHOWMINETRACK NUMEXPERIENCELEVELS STARBASECOST BASEFIGHTERCOST FREEFIGHTERCOST SHIPFI',
               'GHTERCOST MAXIMUMFIGHTERSONBASE MAXIMUMDEFENSEONBASE OPTIMIZEFUEL AUTOADJUSTWARP ALLOWWRAPAROUNDMAP ',
-              'WRAPAROUNDRECTANGLE FF1 FF2 FF3 FF4 FF5 FF6 FF7 FF8 FF9 FF10 FF11 VPAEXTRA                        '
-        );
+              'WRAPAROUNDRECTANGLE FF1 FF2 FF3 FF4 FF5 FF6 FF7 FF8 FF9 FF10 FF11 VPAEXTRA EPSHIPAGING EPSHIPALCHEMY',
+              '100KT EPSHIPCHUNNEL EPSHIPHYPERJUMP EPSHIPMOVEMENT100LY EPTRAININGSCALE EPACADEMYSCALE EPSHIPBUILD10',
+              'FIGHTERS EPSHIPBUILD1000TORPUNITS                                                                   '
+
+        ); 
         MaxKLen = 26;   { max key name len -- used for HCONFIG, VPADATA, RACES, colors, not relevant for PCONFIG }
 
 type    cpptr           = ^ColorProfile;
@@ -602,6 +605,15 @@ function ReadConfigFile (fnm:str79; sec:cfgSec) : boolean;
                 kpStructureDecay         : StructureDecay:=Value(s);
                 kpAllowAlternativeCombat : AllowAlternativeCombat:=YesNo;
                 kpNumExperienceLevels    : NumExperienceLevels:=Value(s);
+                kEPShipAging             : EPShipAging:=Value(s);
+                kEPShipAlchemy100KT      : EPShipAlchemy100KT:=Value(s);
+                kEPShipChunnel           : EPShipChunnel:=Value(s);
+                kEPShipHyperjump         : EPShipHyperjump:=Value(s);
+                kEPShipMovement100LY     : EPShipMovement100LY:=Value(s);
+                kEPTrainingScale         : GetArray(EPTrainingScale);
+                kEPAcademyScale          : GetArray(EPAcademyScale);
+                kEPShipBuild10Fighters   : EPShipBuild10Fighters:=Value(s);
+                kEPShipBuild1000TorpUnits: EPShipBuild1000TorpUnits:=Value(s);
                 kpStarbaseCost           : begin ParseCost(StarbaseCost, s); StarbaseCostSet:=Yes end;
                 kpFreeFighterCost        : begin ParseCost(FreeFighterCost, s); FreeFighterCostSet:=Yes end;
                 kpBaseFighterCost        : begin ParseCost(BaseFighterCost, s); BaseFighterCostSet:=Yes end;

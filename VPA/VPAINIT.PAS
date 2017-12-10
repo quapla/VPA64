@@ -1305,7 +1305,7 @@ procedure OpenGraph;
     SetColor(Cyan);
     OutTextXY(MX0,26*8,   'Copyright (c) 1998');
     OutTextXY(MX0,26*8+12,' by Alex V. Ivlev');
-    OutTextXY(MX0,26*8+30, '  (c) 2002-2016');
+    OutTextXY(MX0,26*8+30, '  (c) 2002-2018');
     OutTextXY(MX0,26*8+42, '    VPA Group');
 	if (PHOST) then s:='P' else s:='T';
 	if (Addon.NU) then s:='NU';
@@ -1704,7 +1704,7 @@ function StartVPA : boolean;
     ini_initialize;
     InitVPAData;
 {    Writeln(ReadKey); Writeln(ReadKey); Writeln(ReadKey); writeln(readkey); readkey;}
-  Writeln(#13#10'-= VGA Planets Assistant '+Version+'  (c) 1993-98 Alex V. Ivlev, 2002-16 VPA Team =-');
+  Writeln(#13#10'-= VGA Planets Assistant '+Version+'  (c) 1993-98 Alex V. Ivlev, 2002-18 VPA Team =-');
   Writeln(      '=============================================================================='#13#10);
   Parameters;
   Writeln('Running with ',MemAvail div 1024,'K of free memory');

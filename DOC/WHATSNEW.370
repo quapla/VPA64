@@ -9,3 +9,12 @@ Version 3.70c:
 + Support for Planets.nu
 + Reads Ionstorm from Utilx.dat
 + New Switch CTRL-U for Planets.nu
+
+Version 3.71:
+! Improvement Pillage
+! Improvement NU-Distamce calculations
+
+Version 3.72:
++ Shows changes Hullfunction at building yard, depending on Experience Level
++ Shows Experience Level and change at Ship-Screen
+

@@ -144,7 +144,7 @@ procedure WriteResources;
   end;
 
 procedure DrawShip;
-  var   s,s1    : string[79];
+  var   s,s1    : string[115];
         ls      : byte absolute s;
         ls1     : byte absolute s1;
         i       : int;
@@ -155,7 +155,7 @@ procedure DrawShip;
         phf     : PHullFunction;
       {$ENDIF}
   begin
-        Clear(IX1,IY1,IX2,IY2);
+        Clear(IX1,IY1,IX2,IY2+2);
         if useSVGA then
         begin
           convertImage(img[Left]^,img256);
@@ -204,7 +204,13 @@ procedure DrawShip;
       if (phf^.BasicFunction=SPC_Ramscoop) and (RamScoop=0) then Continue;
       s1 := GetBasicFunctionTitle(phf^.BasicFunction);
       if ls>0 then s:=s+', ';
+      if pos('Chunneling:',s1)>0 then delete(s1,1,12);
       s:=s+s1;
+      for j:=0 to NumExperienceLevels do
+        if (phf^.LevelMask and (1 shl j))>0 then begin
+          if j>0 then s:=s+' (L'+NStr(j)+')';
+          break;
+          end;
     end;
     FreeShipFuncQueryResult(qr);
     {$ELSE}
@@ -240,9 +246,16 @@ procedure DrawShip;
       end;
     end;
     {$ENDIF}
-    if ls>24 then SetTextStyle(SmallFont,HorizDir,4);
+    Clear(ShX+28*8,ShY+9*10+4,ShX+65*8,ShY+10*10+2);
+    if ls>27 then SetTextStyle(SmallFont,HorizDir,4) else 
+      begin
+        SetLineStyle(SolidLn,0,NormWidth);
+        SetColor(LightGray);
+        Line(RX*8-9,PY*16-19,RX*8-9,PY*16-8);
+        Line(LX*8-8,PY*16-19,LX*8-8,PY*16-8);      { -8! for DrawTorps }
+      end;
     SetColor(LightBlue);
-    OutTextXY(ShX,ShY+9*10,s);
+    OutTextXY(ShX,ShY+9*10+2,s);
     SetTextStyle(DefaultFont,HorizDir,1);
   end;
 
@@ -269,11 +282,21 @@ procedure Draw1Eng (i:byte);
     OutTextXY(0,20+(i-1)*8,s);
   end;
 
+procedure DrawClear;
+  begin
+    Clear(IX1,IY1,IX2,IY2+2);
+    Clear(ShX+28*8,ShY+9*10+4,ShX+65*8,ShY+10*10+2);
+    SetLineStyle(SolidLn,0,NormWidth);
+    SetColor(LightGray);
+    Line(RX*8-9,PY*16-19,RX*8-9,PY*16-8);
+    Line(LX*8-8,PY*16-19,LX*8-8,PY*16-8);      { -8! for DrawTorps }
+    SetColor(White);
+  end;
+  
 procedure DrawEng;
   var   i       : byte;
   begin
-    Clear(IX1,IY1,IX2,IY2);
-    SetColor(White);
+    DrawClear;
     OutTextXY(0,0,'           Cost     Fuel burn by warp');
     OutTextXY(0,8,'Eng Lv Tr Du Mo  mc 1 2 3 4 5 6 7 8 9');
     Line(0,17,37*8-2,17);
@@ -307,8 +330,7 @@ procedure Draw1Beam (i:byte);
 procedure DrawBeams;
   var   i       : byte;
   begin
-    Clear(IX1,IY1,IX2,IY2);
-    SetColor(White);
+    DrawClear;
     OutTextXY(0,0,'           Cost                    Sweep');
     OutTextXY(0,8,'No. Lv Tr Du Mo mc Mass Kill Exp Mine Web');
     Line(0,17,41*8-2,17);
@@ -344,8 +366,7 @@ procedure Draw1Torp (i:byte);
 procedure DrawTorps;
   var   i       : byte;
   begin
-    Clear(IX1,IY1,IX2,IY2);
-    SetColor(White);
+    DrawClear;
     OutTextXY(0,0,'            Tube             Torpedo');
     OutTextXY(0,8,'No. Lv Tr Du Mo  mc kt  mc Kill Expl Mines');
     Line(0,17,42*8-2,17);

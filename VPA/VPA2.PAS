@@ -1944,7 +1944,7 @@ procedure SayMoving;            { currently called for lship only }
         OutTextXY(MX0,128,'Being towed by '+NStr0(towed));
       end;
       SetColor(cSInfo);
-      if ((warp<>-1) and (warp=0)) or (wx or wy=0) then
+      if ((warp<>-1) and (warp=0)) or (wx or wy=0) or (mission=ExtMissionsStartAt+18) then
         begin if towed=0 then OutTextXY(MX0,128,'Not moving') end
       else begin
         if mission=-1 then
@@ -2028,7 +2028,8 @@ procedure ShipInfo;
         s1      : string[4];
         s2      : string[79];
         h       : sptr;
-        i,j,l   : int;
+        eh      : srec;
+        i,j,l,k : int;
         number  : word;
         b       : bptr;
         p       : pptr;
@@ -2059,8 +2060,51 @@ procedure ShipInfo;
       if ((actlist[number] and LockS)<>LockS) or (turn<>today)  then SetColor(cActive)
       else SetColor(cNonActive);
       i := ShipExperience(number);
-      if i >= 0 then s := ' (L' + NStr0(i) + ')' else s := '';
-      OutTextXY(MX0,72,'Ship '+NStr(number) + s);
+      if i >= 0 then begin
+        j := EPShipAging;     {15 EXP each turn}
+        
+        {Experience added by Mission+18}
+        if (mission=ExtMissionsStartAt+18) then begin
+          l := 0;
+          if PlanN<>0 then
+          begin
+            p:=TTurn^.data^.planet[PlanN];
+            if (p<>nil) and (p^.when=turn) and (p^.owner=player) then
+              l := min(intr_ship,p^.supplies);
+          end;
+          if (l<26) then j:=j+l else begin
+            if ShipOrHullDoes(ship_id, int(SPC_Academy), -1, -1) then k:=EPAcademyScale[player] else k:=100;
+            j:=j+25+trunc( Sqrt(8*(l-25))*(EPTrainingScale[player]*k/100) / (sqrt(Hulls[hull].crew) + 1));
+          end;
+            {Still to do: Check friedly Planets, 10.12.17}
+        end
+        else begin
+          {Expierence added by movement}
+          if (UnderTow(number) = 0) and (warp>0) and (wx or wy <> 0) then begin
+            eh := h^;
+            CalcMove(eh,StdTowPtr(eh),yes);
+            hf:=trunc((Sqrt(Distance2(x,y,eh.x,eh.y))*10-0.1)/10);  {Distance}
+            if (IsShipFunc(lship^,hfGravitonic)) then hf:=trunc(hf/2);     {Gravitonic half Distance}
+            if (hf>82) then 
+              if (fcode='HYP') then j:=j+EPShipHyperjump
+                               else j:=j+EPShipChunnel
+              else j:=j+trunc(EPShipMovement100LY*hf/100);    {HYP/Chunnel +30}
+          end;
+        end;
+        
+        {Experience by Alchemy and mkt/lfm (still todo, default 0 anyway}
+        if (IsShipFunc(lship^,hfAlchemy)) and (fcode<>'NAL') then
+              j:=j+trunc((Sup div 3)*EPShipAlchemy100KT / 100);
+
+       {Experience = Trunc(Fighters_built * EPShipBuild10Fighters / 10)
+        Experience = Trunc(Torps_built * Torp_type^2 * EPShipBuild1000TorpUnits / 1000)}
+
+        s := ' (L' + NStr0(i) + '  +'+NStr(j)+')'; {Quapla EXP}
+        SetTextStyle(SmallFont,HorizDir,4);
+        OutTextXY(MX0+8*8,72-2,s); 
+        SetTextStyle(DefaultFont,HorizDir,1);
+      end;
+      OutTextXY(MX0,72,'Ship '+NStr(number));
       OutTextXY(MX0,80,'Race: '+RaceName[owner]);
       if hull<>-1 then OutTextXY(MX0,88,Hulls[hull].name);
       SetColor(cSInfo);
