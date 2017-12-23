@@ -12,9 +12,23 @@ Version 3.70c:
 
 Version 3.71:
 ! Improvement Pillage
-! Improvement NU-Distamce calculations
+! Improvement NU-Distance calculations
 
 Version 3.72:
-+ Shows changes Hullfunction at building yard, depending on Experience Level
-+ Shows Experience Level and change at Ship-Screen
++ Better writing of hull functions at base building
++ Shows Change of experience at ship screen
++ reads most Experience Parameters from PCONFIG.SRC
+! Forecast Merlin Alchemy fixed, generates now TDM from Merlin without Fcode correctly
++ Forecast movement now uses Extented Misssions 24+32 
+  (calculates only cargo on board no gather up, so just for simulation only)
+! small bug fixed, reading natives from bioscans
+! Playing NU: VPA recognizes now foreign bases, too
+! Playing NU: keep Utilx.dat
++ VPA reads Utilx.dat: Surrendered ships, visisted planets (bases)
 
+Version 3.73:
+! puts correct bases at visited planets
+
+Version 3.74
+! Rededesign of minefied simulation
++ Calculatates  fuel usage and prediction while scooping mines (still experimental, thx to WASP)

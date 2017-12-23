@@ -303,15 +303,14 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
     begin
       s:=Copy(mm.text[k],i,40);
       LTrim(s);
-	  if (addon.nu) then if StrCmp(s,'no life',7) then GetNRace:=0
-					else if StrCmp(s,'No Native Life',14) then GetNRace:=0
-      else begin
-        r:=1;
-        while (r<=9) and (not StrCmp(s,NatRace[r],RLen(NatRace[r]))) do inc(r);
-        if r=10 then Warning('Actual native race name ("'+s+'") is unknown',No);
-        GetNRace:=r;
-      end;
+    if StrCmp(s,'no life',7) or StrCmp(s,'No Native Life',14) then GetNRace:=0 {NU/HOST}
+    else begin
+      r:=1;
+      while (r<=9) and (not StrCmp(s,NatRace[r],RLen(NatRace[r]))) do inc(r);
+      if r=10 then Warning('Actual native race name ("'+s+'") is unknown',No);
+      GetNRace:=r;
     end;
+  end;
 
   function GetPlanet : int;
     var pn      : int;
@@ -793,7 +792,7 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
         current : boolean;
     begin
       PurgeUtilData:=false;
-      if (PHOST) then Exit; {PHOST does not need this}
+      if (PHOST) or (addon.nu) then Exit; {PHOST does not need this}
       UTIL_DAT:='UTIL'+pls+'.DAT';
       if Exists(UTIL_DAT) then begin
         byVpa:=false;
@@ -834,7 +833,7 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
         newpos  : longint;
     begin
       writeUtilData:=false;
-      if (PHOST) then Exit; {PHOST does not need this}
+      if (PHOST) or (addon.nu) then Exit; {PHOST does not need this}
       UTIL_DAT:='UTIL'+pls+'.DAT';
       if (PurgeUtilData(true)) then begin
         if OpenW(u,UTIL_DAT,No) then begin
@@ -964,7 +963,8 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
                     planet[id]^:=p;
                     if from_msg and (mt in [mExploration,mDarkSense]) then
                     begin
-                      sb:=PosInStr(StarBase,mm.text[mm.lines])<>0;
+                      if (Addon.NU) then sb:=PosInStr(StarBase,mm.text[mm.lines-2])<>0    {At NU Starbase is 2 lines above}
+                                    else sb:=PosInStr(StarBase,mm.text[mm.lines])<>0;
                       eplan[id].activity:=(eplan[id].activity and ($FF-EP_Base-EP_NoBase)) or IIF(sb,EP_Base,EP_NoBase);
                       newplan[id]:=newplan[id] or NP_Base;
                     end;
@@ -1258,6 +1258,8 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
         util_sdef : Util57SpecialDef ABSOLUTE util_buf;
         mexptr    : MineExplosionRecordPtr;
         util_ion  : Util17Ionstorm ABSOLUTE util_buf;
+        util_surr : Util19Surrender ABSOLUTE util_buf;
+        
     begin
       UTIL_DAT:='UTIL'+pls+'.DAT';
       if not OpenRW(f,UTIL_DAT,No) then Exit;
@@ -1274,7 +1276,7 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
         x:=0; y:=0; x2:=-1; y2:=-1; radius:=-1;
         o:=oNone;
         case uh.rtype of
-          0     : begin                                 { minefield }
+          0,46   : begin                                 { minefield }
                     BlockRead(f,util_mf,Sizeof(util_mf));
                     InitRecU(mEnemyMines, util_mf.id);
                     x := util_mf.x;
@@ -1284,21 +1286,6 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
                     m.web := util_mf.web;
                     StoreRecU;
                   end;
-          17    : begin                                 {Ionstorm Quapla}
-                    BlockRead(f,util_ion,Sizeof(util_ion));
-                    InitRecU(mIonStorm, util_ion.stormid);
-                    id := util_ion.stormid;
-                    x := util_ion.x; 
-                    y := util_ion.y;
-                    is.voltage := util_ion.volt;
-                    is.heading := util_ion.head;
-                    is.warp := util_ion.speed;
-                    is.radius := util_ion.radius; radius := util_ion.radius;
-                    {is.class := util_ion.class; no class defined in vpadata IREC}
-                    if (util_ion.grow <> 0) then is.grow := true else is.grow := false;                    
-                    StoreRecU;
-                   end;
-       
           { 1 - Explosion (can this be done?) }
           { 2 - Mine Hit (not processed by vpa.msg) }
           3     : begin                                 { dark sense }
@@ -1341,10 +1328,14 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
                     p.colonists := util_ex.colonists DIV 100;
                     owner := util_ex.owner;
                     newpln := newpln OR (NP_Climate OR NP_CPop);
+                    if (util_ex.base =1) then
+                      TEnd^.data^.eplan[util_ex.pid].activity := TEnd^.data^.eplan[util_ex.pid].activity or 128
+                      else TEnd^.data^.eplan[util_ex.pid].activity := TEnd^.data^.eplan[util_ex.pid].activity and 128;
+                    { Quick-Hack, EP_Base=128 - Base setzen Quapla}
                     { FIXME: update starbase status. This is pretty hairy. }
                     StoreRecU;
                   end;
-          6     : begin
+          6     : begin                                  { Sensor Sweep }
                     BlockRead(f, util_scan, Sizeof(util_scan));
                     InitRecU(mSensorSweep, util_scan.pid);
                     owner := util_scan.owner;
@@ -1446,6 +1437,27 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
                     end;
                     DataChg:=Yes;
                   end;}
+         17    : begin                                 {Ionstorm Quapla}
+                    BlockRead(f,util_ion,Sizeof(util_ion));
+                    InitRecU(mIonStorm, util_ion.stormid);
+                    id := util_ion.stormid;
+                    x := util_ion.x; 
+                    y := util_ion.y;
+                    is.voltage := util_ion.volt;
+                    is.heading := util_ion.head;
+                    is.warp := util_ion.speed;
+                    is.radius := util_ion.radius; radius := util_ion.radius;
+                    {is.class := util_ion.class; no class defined in vpadata IREC}
+                    if (util_ion.grow <> 0) then is.grow := true else is.grow := false;
+                    StoreRecU;
+                   end;
+          19    : begin          { Surrender } {Take Care PHost < 1.3 only 3 Interger, no baseowner!}
+                    BlockRead(f,util_surr,Sizeof(util_surr));
+                    TEnd^.data^.eplan[util_surr.bid].activity := TEnd^.data^.eplan[util_surr.bid].activity or 128; 
+                    { Quick-Hack, EP_Base=128 - Base setzen Quapla}
+                    if (TEnd^.data^.ship[util_surr.sid]<>NIL) then
+                      TEnd^.data^.ship[util_surr.sid]^.owner := util_surr.baseowner;
+                   end;
           22    : begin                                 { Alliance }
                     BlockRead(f,util_all,Sizeof(util_all));
                     for i:=0 to 4 do begin
@@ -1541,16 +1553,16 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
                     AddSpecialDef(util_sdef);
                   end;
 {$ENDIF}
-          40    : begin
+          40    : begin                       { Web drain complete }
                     BlockRead(f,util_drain,Sizeof(util_drain));
                     if (TEnd^.data^.ship[util_drain.sid]<>NIL) and
                        (Tend^.data^.ship[util_drain.sid]^.fuel<0) then
                       TEnd^.data^.ship[util_drain.sid]^.fuel:=0;
                   end;
           49, 50: if lookmsg then begin
-                    BlockRead(f, util_exp, Sizeof(util_exp));
+                    BlockRead(f, util_exp, Sizeof(util_exp)); 
                     Dec(uh.rsize, Sizeof(util_exp));
-                    if util_exp.id = uscore_Experience then begin
+                    if util_exp.id = uscore_Experience then begin {Exp-Level}
                       while (uh.rsize >= Sizeof(util_exp_entry)) do begin
                         Blockread(f, util_exp_entry, Sizeof(util_exp_entry));
                         Dec(uh.rsize, Sizeof(util_exp_entry));

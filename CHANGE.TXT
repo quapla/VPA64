@@ -1003,9 +1003,25 @@ Known bugs/improvemets:
 2016-07-16          Quapla (3.71c)
 + Reads Ionstorm info from Utilx.dat
 
-2017-12-01          Quapla (3.72)
+2017-12-01-2017-12-17 Quapla (3.72)
 + Better writing of hull functions at base building
 + Shows Change of experience at ship screen
++ reads most Experience Parameters from PCONFIG.SRC
+! Forecast Merlin Alchemy fixed, generates now TDM from Merlin without Fcode correctly
++ Forecast movement now uses Extented Misssions 24+32 
+  (calculates only cargo on board no gather up, so just for simulation only)
+! small bug fixed, reading natives from bioscans
+! Playing NU: VPA recognizes now foreign bases, too
+! Playing NU: keep Utilx.dat
++ VPA reads Utilx.dat: Surrendered ships, visisted planets (bases)
+
+2017-12-17-   Quapla (3.73)
+! puts correct bases at visited planets
+
+2017-12-23    Quapla (3.74)
+! Rededesign of minefied simulation
++ Calculatates  fuel usage and prediction while scooping mines (still experimental, thx to WASP)
+
 
 TODO:
 · Enlarge Data-Field of Common Mistakes, and give better names
@@ -1015,6 +1031,7 @@ BUGs
 - on SVGA mode mouse coursor is shifted on my RIVA 128 making
   this mode unuseable.  
 - Memory leaks or run out memory perform a shut down of VPA. Need help here.
+- VPAMM not compiling anylonger
 
 NOTE
 - if data space runs out again, save 10k by moving PlanetNames to heap.

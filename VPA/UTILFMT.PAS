@@ -155,8 +155,8 @@ TYPE Util18LnD = RECORD
      END;
 
 TYPE Util19Surrender = RECORD
-          sid, bid   : INTEGER;
-          baseowner  : INTEGER;
+          sid, oso, bid   : INTEGER;
+          baseowner       : INTEGER;
      END;
 
 TYPE Util20ShipBuilt = RECORD

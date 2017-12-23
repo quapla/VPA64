@@ -35,10 +35,12 @@ PROCEDURE ShowForecast;
 PROCEDURE ShowPlanetNextTurn;
 procedure ShowShipsNextTurn;
 PROCEDURE GetPillage(ShipNum : int);
+function MineSim (ship:int; TempShipsPtr: stptr) : int;
+function ShowMinesim (ship:int) : int;
 
 Implementation
 
-uses    Graph,Screen,StrF,TCombat,Keyboard,Mouse,ExtFeat,vpa4
+uses    Graph,Screen,StrF,TCombat,Keyboard,Mouse,ExtFeat,vpa4,vpa2
 {$IFDEF VPACC},
         Hullfunc
 {$ENDIF};
@@ -1446,7 +1448,7 @@ var
    cost         : TFullPrice;
 
 {
-     DONE as listed by Donovan:
+     DONE as listed by Donovan: (THOST)
       0. -> DONE Auxhost1 - Addon Teleport
       1. -> DONE Lady Royale generates MCs
           - Rob (only for ships)
@@ -1516,6 +1518,73 @@ var
             PHost formulas
             Implement universal usage
    }
+   
+   {
+   Here are all the stages of phase 2, in order of execution, with links to their descriptions:
+    (PHOST)
+     1    TransferOwner
+     2    LargeMeteors
+     3    MeteorShowers
+     4    AntiCloak_1
+     5    DeluxeSuperSpy
+     6    NewNativesAppear
+     7    RobMission
+     8    GamblingShips
+     9    CargoDump
+    10    CargoTransfer
+    11    TrimShipCargo
+    12    CrewExchange
+    13    Training
+    14    BeamTransfers
+    15    GatherMission
+    16    BeamUpCredits
+    17    MinefieldDecay
+    18    MineLaying
+    19    MinesDestroyMines
+    20    MineSweeping
+    21    MinefieldScan
+    22    Old position of WormholeScan (until v4.0d)
+    23    WebDraining
+    24    MoveIonStorms
+    25    IonStormEffects
+    26    NewIonStorms
+    27    IonStormReports
+    28    SpecialMissions_1 (Super Refit, Hiss, Self Repair)
+    29    BuildFighters
+    30    BuildTorpedoes
+    31    Alchemy
+    32    ShipBuildOrders
+    33    ShipBuilding_1
+    34    DumpOldBaseParts
+    35    BaseMissions_1 (Fix/Recycle, Maximize Defense, Load Torps, Force Surrender)
+    36    SupplyRepair_1
+    37    BoardingParties
+    38    FreeFighters
+    39    TowResolution
+    40    Movement
+    41    GloryDevices
+    42    Chunneling
+    43    AntiCloak_2
+    44    ColonizeMission
+    45    SupplyRepair_2
+    46    BaseMissions_2 (Refuel, Repair base, Unload)
+    47    Combat
+    48    SupplyRepair_3
+    49    Terraforming
+    50    WormholeScan
+    51    SensorSweep
+    52    SpecialMissions_2 (Pillage, RGA, Dark Sense)
+    53    PlanetaryProduction
+    54    PlanetaryHappiness
+    55    PlanetaryTaxation
+    56    PlanetaryGrowth
+    57    PlanetaryLosses (Overpopulation dies, riots, structure decay)
+    58    ShipBuilding_2
+    59    Assimilation
+    60    SuperSpyMission
+    61    ShipExploration
+    62    Experience
+}
 
 {taken from vpa2.pas}
 function _UnderTow (id:int) : int;       { tower's id or 0 }
@@ -1864,35 +1933,29 @@ begin
                 alch      := Sup div 3;
                 alch_rest := Sup mod 3;
                 Sup       := alch_rest;
-                if (fcode='alt') then T:=T+alch
-                else
-                if (fcode='ald') then D:=D+alch
-                else
-                if (fcode='alm') then M:=M+alch
-                else                                 
-               
-               if (Addon.Unity) then begin                {Advanced Alchemy for Unity Addon Quapla}
-                  if (fcode='ABT')  then begin D:=D+alch div 2 + alch mod 2;M:=M+alch div 2; end
-                  else
-                  if (fcode='ABD')  then begin T:=T+alch div 2 + alch mod 2;M:=M+alch div 2; end
-                  else
-                  if (fcode='ABM')  then begin T:=T+alch div 2 + alch mod 2;D:=D+alch div 2; end
-               end else
-                
-               if (PHOST) then begin                    {Advanced Alchemy for PHOST Quapla}
-                  if (fcode='nat') then begin D:=D+alch div 2 + alch mod 2;M:=M+alch div 2; end
-                  else
-                  if (fcode='nad') then begin T:=T+alch div 2 + alch mod 2;M:=M+alch div 2; end
-                  else
-                  if (fcode='nam') then begin T:=T+alch div 2 + alch mod 2;D:=D+alch div 2; end
-               end else
-               
-               begin
-                 T:=T + alch div 3 + IIF((alch mod 3 > 0),1,0);
-                 D:=D + alch div 3 + IIF((alch mod 3 > 1),1,0);
-                 M:=M + alch div 3;
-               end;
-             end; {Alchemy}
+                if      fcode='alt' then T:=T+alch
+                else if fcode='ald' then D:=D+alch
+                else if fcode='alm' then M:=M+alch
+                {Advanced Alchemy for Unity Addon Quapla}
+                else if fcode='ABT' then begin
+                  if (Addon.Unity) then begin D:=D+alch div 2 + alch mod 2;M:=M+alch div 2; end end
+                else if fcode='ABD' then begin
+                  if (Addon.Unity) then begin T:=T+alch div 2 + alch mod 2;M:=M+alch div 2; end end
+                else if fcode='ABM' then begin
+                  if (Addon.Unity) then begin T:=T+alch div 2 + alch mod 2;D:=D+alch div 2; end end
+                {PHOST Alchemy}
+                else if fcode='nat' then begin
+                  if (PHOST) then begin D:=D+alch div 2 + alch mod 2;M:=M+alch div 2; end end
+                else if fcode='nad' then begin
+                  if (PHOST) then begin T:=T+alch div 2 + alch mod 2;M:=M+alch div 2; end end
+                else if fcode='nam' then begin
+                  if (PHOST) then begin T:=T+alch div 2 + alch mod 2;D:=D+alch div 2; end end
+                else begin
+                  T:=T + alch div 3 + IIF((alch mod 3 > 0),1,0);
+                  D:=D + alch div 3 + IIF((alch mod 3 > 1),1,0);
+                  M:=M + alch div 3;
+                end; {end if}
+              end; {Alchemy}
              {Rafinery}
              if (IsShipFunc(TempShips[i]^,hfRefinery)) and (fcode<>'NAL') then
              begin
@@ -1922,6 +1985,9 @@ begin
          end; {with TempShips[i]^ do}
        end;
 
+       {TODO: PHOST Decay - or use Minesim?}
+    Minesim(-1,@TempShipsPtr^);         {-1 -> alle schiffe}
+(*   
    {6. minefield laying}
    for i:=1 to NUM_SHIPS do
     if GoodShips^[i] then
@@ -1948,7 +2014,7 @@ begin
           end;
           dec(TFnum,k);
         end;   
-
+*)
   {7a. base fix or recycle}
    if (lplan <> nil)and(lbase <> nil) then begin
     if (lbase^.fOp<>0) then {base is fixing or recycling}
@@ -2183,8 +2249,7 @@ end;
      if (TempShips[i]<>nil) then
        begin
          with TempShips[i]^ do
-            if GoodShips^[i] then
-              CalcMove(TempShips[i]^,_StdTowPtr(TempShips[i]^),Yes);       {Quapla BUG}
+            if GoodShips^[i] then CalcMove(TempShips[i]^,_StdTowPtr(TempShips[i]^),Yes);       {Quapla BUG}
        end;
 
    {7a. TOW using TowedBy}
@@ -2675,7 +2740,6 @@ begin
       else
         Ships^[i] := nil; {No ship data}
    end;
-
    RunHost(number,@Ships^);
    {proxy build}
    SWPlan := No;
@@ -3378,7 +3442,7 @@ begin
     inc(l,8);
     inc(k);
     end;
-    if showF_  then begin
+    if showF_  then begin       {Quapla small font here}
         Clear(0,459,MX0-17,480);
         if ((length(ss)-3) < 60) then begin
           OutTextXY(5,468,copy(ss,1,min((length(ss)-3),59)));
@@ -3484,10 +3548,11 @@ begin
       else
         Ships^[i] := nil; {No ship data}
    end;
-
+   write('mass 452 B4: ',Ships^[452]^.mass);
    RunHost(number,@Ships^);
+   write(' | mass 452 AF: ',Ships^[452]^.mass);
    ShowShips(today+1,72,FALSE, @Ships^);
-
+   writeln(' || mass 452 FF: ',Ships^[452]^.mass);
    {dealocate ships}
    for i:=1 to NUM_SHIPS do
       if (Ships^[i]<>nil) then Dispose(Ships^[i]);
@@ -3506,7 +3571,395 @@ begin
    
    if (forceBase) then lbase:=nil;
    ShowUpgradeCosts := tempShowUpgradeCosts;
+end;
+
+function MineSim (ship:int; TempShipsPtr: stptr) : int;
+    {ship: 0: Show Mine sims
+     ship: ship-id Returns ammount of swept mines -> Torpedos, ship is inside}
+    {TODO: sweeprange from config -ok (really OK?)
+        fighter-sweep -OK
+        Robot-Bonus -OK
+        Mine-FCs -OK
+        no sweep in IONS -OK}
+var i,j,field,free,return:integer;
+    m,m1:mptr;
+    s:sptr;
+    mine2:array [1..NUM_MINES] of mptr;
+    scooped:array[1..NUM_SHIPS] of int;
+    shipok:array[1..NUM_SHIPS] of BOOLEAN;
+    xx,yy,xx1,yy1,sweep1,cfree:int;
+    tfield,trace,tweb:int;
+    dist,dist2,anz:long;
+    r1,r2,d,a:real;
+    UnitsPerTorp:double;
+
+  procedure MineSimDecay;
+  var i:integer;
+  begin
+    for i:=1 to NUM_MINES do begin           
+      m:=mine2[i];
+      if (m<>NIL) then begin
+        if (m^.web and 1=0) then m^.units:=Trunc(m^.units*(100.0-MineDecayRate)/100.0)
+                      else m^.units:=Trunc(m^.units*(100.0-WebMineDecayRate)/100.0);
+      end;
+    end;
+  end;
+
+begin
+  return := 0;
+
+  if (ship =0) then begin         { Nur für Minesim-Anzeige nötig}
+    MouseMove;
+    MouseDisabled:=True;
+    MouseOff;
+    SetViewPort(0,0,479,479,ClipOn);
+  end;
+  
+  for i:=1 to NUM_SHIPS do begin
+    scooped[i]:=0;
+    shipok[i]:=TRUE;
+    s:=TempShipsPtr^[i];
+    if (s<>NIL) then begin
+      if (((s^.mission=2) and (s^.fcode='msc')) or
+        ((s^.mission=ExtMissionsStartAt+3))) then
+        shipok[i]:=False;
+    end;
+  end;
+  for i:=1 to NUM_MINES do begin
+    m:=TTurn^.data^.mines[i];
+    if ((m<>NIL) and (m^.units>0)) then begin
+      New(mine2[i]);
+      mine2[i]^:=m^;
+    end else
+      mine2[i]:=NIL;
+  end;
+
+   { Phase 0: Guess Mine-Alliances }
+   for j:=1 to NUM_MINES do begin
+      m1:=mine2[j];
+      if (m1<>NIL) and (m1^.when=today) and (m1^.owner=player) then begin {was <>, fixed}
+         r1:=sqrt(m1^.units);
+         for i:=1 to NUM_MINES do begin
+            m:=mine2[i];
+            if ((m<>NIL) and (m^.owner<>player) and
+                (not IsAllied(2,m1^.owner,m^.owner)) and
+                (m1^.web=m^.web) and (m^.when=today)) then begin
+               d:=sqrt(Distance2(m1^.x,m1^.y,m^.x,m^.y));
+               r2:=sqrt(m^.units);
+               if (d<r1+r2) then begin               {was (d<=r1+r2-2) why?}
+                  alliance[2,m1^.owner,m^.owner]:=3;
+                  alliance[2,m^.owner,m1^.owner]:=3;
+               end;
+            end;
+         end;
+      end;
+   end;
    
+  { Phase 1b: Decay is after Lay/Sweep, see Donovans, PHOST before }
+  if (PHOST) then MineSimDecay;
+
+  { Phase 2: lay  }
+  for j:=1 to NUM_SHIPS do begin
+    s:=TempShipsPtr^[j];
+    if ((s<>NIL) and (s^.when>turn-1) and (s^.launchers>0) and (s^.fuel>0)) then begin
+      anz:=s^.TFnum;
+      tweb:=0;
+      tfield:=-1;
+      trace:=realshipowner(j);
+      if ((s^.mission=3) or ((Race[realshipowner(j)]=7) and (s^.mission in [9,ExtMissionsStartAt+11]))) then begin
+        if (s^.mission=3) then tweb:=0 else tweb:=1;
+        { FC codes }
+        if (s^.fcode='mdq') then anz := s^.TFnum div 4;
+        if (s^.fcode='mdh') then anz := s^.TFnum div 2;
+        if (s^.fcode[1]='m')AND(s^.fcode[2]='d')AND
+            (s^.fcode[3] in ['1','2','3','4','5','6','7','8','9' ]) then
+            anz:=MinL( (ord(s^.fcode[3])-ord('0'))*10, s^.TFnum);
+        if (s^.fcode='md0') then anz := MinL(100,s^.TFnum);
+        tfield:=0;
+      end;
+      if ((s^.mission-ExtMissionsStartAt) in [1,2]) then begin
+        if (s^.mission=ExtMissionsStartAt+1) then tweb:=0 else tweb:=1;
+        if (s^.intr_ship>0) then anz:=MinL(anz,s^.intr_ship);
+        if (s^.tow_ship>0) then trace:=s^.tow_ship;
+        tfield:=0;
+      end;
+      if ((s^.mission-ExtMissionsStartAt) in [16,17]) then begin
+        if (s^.mission=ExtMissionsStartAt+16) then tweb:=0 else tweb:=1;
+        if (s^.intr_ship>0) then anz:=MinL(anz,s^.intr_ship);
+        tfield:=s^.tow_ship;
+        shipok[j]:=False;
+      end;
+      if ((tweb>0) and (Race[Realshipowner(j)]<>7)) then begin
+        shipok[j]:=False;
+        continue;                               {next ship}
+      end;
+      if (tfield<0) then continue;              {kein Minenlegen, next ship}
+      field:=0;
+      free:=0;
+      for i:=1 to NUM_MINES do begin
+        m:=mine2[i];
+        if ((m<>NIL) AND (m^.units>0)) then begin
+          dist:=Trunc(sqrt(m^.units)-(distance(s^.x,s^.y,m^.x,m^.y)));
+          if (dist>=0) then
+(*          writeln('i: ', i,' Field: ',field,' TF: ',tfield,' TWeb: ',tweb,'=',m^.web and 1,' Dist<0: ',dist,
+                  ' Trace: ',trace,'=',m^.owner); *)
+          if ((field=0) and (dist>=0) and (tweb=(m^.web and 1)) and (trace=m^.owner) and
+             ((tfield=i) or (tfield=0))) then begin
+               if field=0 then begin field:=i; dist2:=dist; 
+               end else if (dist<dist2) then begin field:=i; dist2:=dist; end;   {Field closer to ship?}
+          end;
+        end else begin
+          if ((m=NIL) and (free=0)) then free:=i;
+        end;
+      end;
+      if (ship=j) then begin 
+        return := -anz;       {genau dieses Schiff suche ich}
+        break;                {keine weiteren schiffe}
+      end;
+      if ((field=0) and (tfield=0)) then begin
+        field:=free;
+        if (mine2[free]=NIL) then New(mine2[free]);
+        m:=mine2[free];
+        UnitsPerTorp := minL(UnitsPerTorpRate[realshipowner(j)],UnitsPerTorpRate[trace]) /100.0;
+        m^.units:=anz*round( UnitsPerTorp *s^.Tl* s^.Tl );
+        m^.x:=s^.x;
+        m^.y:=s^.y;
+        m^.owner:=trace;
+        m^.web:=tweb;
+      end else if ((field=tfield) or ((field>0) and (tfield=0))) then begin
+(*        writeln('Field: ',field,' TF: ',tfield,' TWeb: ',tweb,' Dist: ',dist); *)
+        m:=mine2[field];
+        UnitsPerTorp := minL(UnitsPerTorpRate[realshipowner(j)],UnitsPerTorpRate[trace]) /100.0;
+        m^.units:=m^.units+anz*round( UnitsPerTorp *s^.Tl* s^.Tl );
+      end;  
+            
+      if ((field>0) and (mine2[field]<>NIL)) then begin
+        shipok[j]:=True;
+        m1:=mine2[field];
+        r1:=sqrt(m1^.units);
+        for i:=1 to NUM_MINES do begin
+          m:=mine2[i];
+          if ((m<>NIL) and (not IsAllied(2,m1^.owner,m^.owner)) and (m1^.web=m^.web)) then begin
+            d:=sqrt(Distance2(m1^.x,m1^.y,m^.x,m^.y));
+            r2:=sqrt(m^.units);
+            if (d<=r1+r2) then begin
+              anz:=0;
+              if (d<0.1) then begin
+                if (r1<r2) then begin
+                  anz:=m1^.units;
+                end else begin
+                  anz:=m^.units;
+                end;
+              end else begin
+                a:=(r1*r1-r2*r2+d*d)/(2*d);
+                if (a<0) then anz:=m1^.units
+                else if (a>d) then anz:=m^.units
+                else anz:=Trunc(r1*r1-a*a);
+              end;
+              if (anz>0) then begin
+{               Writeln('EX: ',field,' ',i,' ',anz);}
+                m1^.units:=m1^.units-anz;
+                m^.units:=m^.units-anz;
+                r1:=sqrt(m1^.units);
+                Abs2Scr(m1^.x,m1^.y,xx1,yy1);
+                Abs2Scr(m^.x,m^.y,xx,yy);
+                if (ship=0) then begin            {nur für Minesim}
+                  SetColor(DarkGray);
+                  SetLineStyle(SolidLn,0,NormWidth);
+                  DrawWLine(xx,yy,xx1,yy1,True);
+                end;
+              end;
+            end;
+          end;
+        end;
+      end;
+    end;
+  end;
+  
+  { Phase 3: sweep+scoop }
+  for j:=1 to NUM_SHIPS do begin
+    s:=TempShipsPtr^[j];
+    if ((s<>NIL) and (s^.when>turn-1) and (s^.fuel>0)) then begin
+      if (s^.mission in [2,ExtMissionsStartAt+3]) then sweep1:=s^.weapons*s^.Wl*s^.Wl
+                                                  else continue;                {was: sweep1:=0;  why?}
+      (* if (s^.mission<0) then
+        sweep1:=hulls[s^.hull].weapons*10*10; *)
+      dist2:=0; {not in ion storm}
+      for i:=1 to 50 do begin
+        if (TTurn^.data^.ion[i]<>NIL) then begin
+          with TTurn^.data^.ion[i]^ do
+          dist:=distance(s^.x,s^.y,x+Round(sin(heading*Pi/180.0)*long(warp*warp)),
+                                   y+Round(cos(heading*Pi/180.0)*long(warp*warp)))-radius;
+          if dist<0 then dist2:=dist;
+        end;
+      end;
+      for i:=1 to NUM_MINES do begin
+        m:=mine2[i];
+        if ((m<>NIL) AND (m^.units>0)) then begin
+          dist:=Trunc((distance(s^.x,s^.y,m^.x,m^.y))-sqrt(m^.units));
+      
+          { sweep }
+          if (dist2>=0) then begin      {sweep, not inside ionstorm}
+            if ((not IsAllied(2,m^.owner,realshipowner(j))) and (sweep1>0)) then begin
+              if ((m^.web and 1=0) and (dist<=sweeprange)) then begin         {Mines?}
+                m^.units:=MaxL(0,m^.units-sweep1*SweepRate);
+                shipok[j]:=TRUE;
+              end else if (dist<=websweeprange) then begin                    {WEBS?}
+                m^.units:=MaxL(0,m^.units-long(sweep1*WebSweepRate));
+                shipok[j]:=TRUE;
+              end;
+              if (s^.bays>0) and (FighterSweepRate[realshipowner(j)]>0) then begin
+                 if (m^.web and 1=0) and (dist<=FighterSweepRange[realshipowner(j)]) then begin
+                      m^.units:=MaxL(0,m^.units-s^.TFnum*FighterSweepRate[realshipowner(j)]);
+                      shipok[j]:=TRUE;
+                 end;
+                 if (AllowColoniesSweepWebs) and (m^.web and 1=1) and (dist<=FighterSweepRange[realshipowner(j)]) then begin
+                      m^.units:=MaxL(0,m^.units-s^.TFnum*FighterSweepRate[realshipowner(j)]);
+                      shipok[j]:=TRUE;
+                 end;
+              end;
+            end;
+          end;
+
+          { scoop }
+          anz:=0;
+          if ( IsAllied(2,RealshipOwner(j),m^.owner) and (s^.launchers>0) and (dist<=0)) and (s^.weapons>0) then begin
+            cfree:=Hulls[s^.hull].cargo-s^.T-s^.D-s^.M-s^.Sup-s^.colonists-s^.TFnum-scooped[j];
+            if ((s^.mission=ExtMissionsStartAt+3) and ((s^.tow_ship=i) or (s^.tow_ship=0))) then begin
+              if (s^.intr_ship>0) then anz:=MinL(cfree,s^.intr_ship)
+              else anz:=cfree;
+            end;
+            if ((s^.mission=2) and (s^.fcode='msc')) then begin
+              anz:=cfree;
+            end;
+             UnitsPerTorp := minL(UnitsPerTorpRate[realshipowner(j)],UnitsPerTorpRate[m^.owner])/100.0;
+            if (anz>0) then begin
+              { writeln('Scoop ',j,' ',i,' ',anz,' '); }
+              if (anz*s^.Tl*s^.Tl*UnitsPerTorp)>m^.units then begin
+                anz:=(m^.units DIV ( round(s^.Tl*s^.Tl*UnitsPerTorp)));
+                m^.units:=0;
+              end else begin
+                m^.units:=m^.units-anz*round(s^.Tl*s^.Tl*UnitsPerTorp);
+              end;
+              scooped[j]:=scooped[j]+anz;
+              if (anz>0) then begin
+              {writeln('Scoop ',j,' ',i,' ',anz,' '); }
+                shipok[j]:=TRUE;
+                if (ship=j) then inc(return,anz);       {genau dieses Schiff suche ich}
+                inc(s^.TFnum,anz);                      {Torpedos erhöhen}
+              end;
+            end;
+          {if (ship=j) then writeln('Ship ',j,' Scooped: ',scooped[j],' Return: ',return,' '); }
+          end;
+        end;
+      end; { end mines}
+    end;
+  end;
+  
+  { Phase 4: Decay is after Lay/Sweep, see Donovans, PHOST before }
+  if (ship=0) then begin           {nicht mehr für Scoop-Amount nötig, nur noch MineSim Anzeige}
+    if (NOT PHOST) then MineSimDecay;
+    
+    { Phase 5: Explosion }
+    for i:=1 to NUM_MINES-1 do begin
+      m:=mine2[i];
+      if (m<>NIL) and (m^.web and 1=0) then begin
+        for j:=i+1 to NUM_MINES do begin
+          m1:=mine2[j];
+          if (m<>NIL) and (m1<>NIL) and (m1^.web and 1=0) then begin
+            if (not IsAllied(2,m^.owner,m1^.owner)) 
+               and (sqrt(m^.units)+sqrt(m1^.units)>distance(m1^.x,m1^.y,m^.x,m^.y)) then begin
+              while ((m<>NIL) and (m1<>NIL)) do begin
+                dec(m^.units,1); dec(m1^.units,1);
+                if (m^.units<=0) then m:=NIL;      {Exploded}
+                if (m1^.units<=0) then m1:=NIL;
+              end;
+            end;
+          end;
+        end;
+      end;
+    end;
+    for i:=1 to NUM_MINES do begin
+      m:=mine2[i];                {Simulated Data}
+      m1:=TTurn^.data^.mines[i];  {Original Data}
+      if (m<>NIL) then begin
+        Abs2Scr(m^.x,m^.y,xx,yy);
+  {      SetColor(IIF(showM,RaceColor[owner,_M_],Black));}
+        SetColor(DarkGray);
+        SetTextJustify(Centertext,TopText);
+        if UseSmallFont then SetTextStyle(SmallFont,HorizDir,4);
+        if (m^.units>0) then
+          begin
+          { DrawWCircle(xx,yy,trunc(Sqrt(MaxL(m^.units,0))*ratio2/ratio1)); for THOST/NU?}
+          {Show Decayed Mines? Quapla - at last i think no, 24.5.13, Yes for PHost only, Quapla 17.12.17}
+          if (PHOST) then 
+            if (m^.web and 1=0) then m^.units:=Trunc(m^.units*(100.0-MineDecayRate)/100.0)
+            else m^.units:=Trunc(m^.units*(100.0-WebMineDecayRate)/100.0);
+          DrawWCircle(xx,yy,Round(Sqrt(MaxL(m^.units,0))*ratio2/ratio1)); 
+          if IsAllied(2,player,m^.owner) then DrawMark(xx,yy,DarkGray,mrkPoint)
+                                         else DrawMark(xx,yy,DarkGray,mrkSkull);
+          OutTextXY(xx,yy,'R: '+Nstr0(Round(Sqrt(MaxL(m^.units,0)))));
+          end
+        else begin
+          DrawMark(xx,yy,DarkGray,mrkCactus);
+          OutTextXY(xx,yy,'Swept Out');
+          end;
+  {      if (i=39) or (i=105) then write(i,' ',TTurn^.data^.mines[i]^.units,' ',m^.units,' ',m^.web,
+        ' ',m^.web and 1,' // '); Quapla}
+        SetTextJustify(LeftText,TopText);
+          if UseSmallFont then SetTextStyle(DefaultFont,HorizDir,1);
+        SetColor(black);
+        if (m1<>NIL) then begin
+          if (m^.web and 1=0) then m^.units:=Trunc(m1^.units*(100.0-MineDecayRate)/100.0)
+          else m^.units:=Trunc(m1^.units*(100.0-WebMineDecayRate)/100.0);
+          DrawWCircle(xx,yy,Round(Sqrt(MaxL(m^.units,0))*ratio2/ratio1))
+        end;
+      end;
+    end;
+    for i:=1 to NUM_SHIPS do begin
+      if not shipok[i] then begin
+        s:=TempShipsPtr^[i];
+        Abs2Scr(s^.x,s^.y,xx,yy);
+        DrawMark(xx,yy,DarkGray,mrkFlag);
+      end;
+    end;
+    SetViewPort(0,0,639,479,ClipOn);
+    DrawMap(No);
+    MouseDisabled:=False;
+    MouseOn;
+  end;                                      {End Ship=0}
+  for i:=1 to NUM_MINES do
+    if (mine2[i]<>NIL) then Dispose(mine2[i]);
+  {writeln('Ship ',j,' Scooped: ',scooped[j],' Return: ',return,' '); }
+  Minesim := return;
+end;
+
+function ShowMineSim (ship : int) : int;
+var   Ships  : ^shipTable; {Need this to move ships}
+      i      : integer;
+      h1     : sptr;
+begin
+  {alocate and copy all ships}
+
+  CheckMem(sizeof(Ships^)); GetMem(Ships, sizeof(Ships^));
+  for i:=1 to NUM_SHIPS do
+  begin
+    h1:=TTurn^.data^.ship[i];
+    if (h1<>nil) then
+    begin
+      New(Ships^[i]);
+      Ships^[i]^:= h1^;
+      if (Ships^[i]^.when = today) then
+        Ships^[i]^.when := today+1;
+    end
+    else
+      Ships^[i] := nil; {No ship data}
+  end;
+  ShowMineSim:=Minesim(ship,@ships^);
+  {dealocate ships}
+   for i:=1 to NUM_SHIPS do
+      if (Ships^[i]<>nil) then Dispose(Ships^[i]);
+   FreeMem(Ships, sizeof(Ships^));
 end;
 
 end.

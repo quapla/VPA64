@@ -2054,14 +2054,16 @@ procedure ShipInfo;
     h:=TTurn^.data^.ship[number];
     if (h=nil) or (h^.when<>turn) then Exit;
     if PlanN<>0 then b:=TTurn^.data^.base[PlanN] else b:=nil;
-    with h^ do
+    lship:=h;
+    with lship^ do
     begin
-      lship:=h;
       if ((actlist[number] and LockS)<>LockS) or (turn<>today)  then SetColor(cActive)
       else SetColor(cNonActive);
       i := ShipExperience(number);
       if i >= 0 then begin
         j := EPShipAging;     {15 EXP each turn}
+        eh := lship^;
+        CalcMove(eh,StdTowPtr(eh),yes);
         
         {Experience added by Mission+18}
         if (mission=ExtMissionsStartAt+18) then begin
@@ -2078,26 +2080,23 @@ procedure ShipInfo;
           end;
             {Still to do: Check friedly Planets, 10.12.17}
         end
-        else begin
+        else begin 
           {Expierence added by movement}
           if (UnderTow(number) = 0) and (warp>0) and (wx or wy <> 0) then begin
-            eh := h^;
-            CalcMove(eh,StdTowPtr(eh),yes);
             hf:=trunc((Sqrt(Distance2(x,y,eh.x,eh.y))*10-0.1)/10);  {Distance}
             if (IsShipFunc(lship^,hfGravitonic)) then hf:=trunc(hf/2);     {Gravitonic half Distance}
             if (hf>82) then 
               if (fcode='HYP') then j:=j+EPShipHyperjump
                                else j:=j+EPShipChunnel
               else j:=j+trunc(EPShipMovement100LY*hf/100);    {HYP/Chunnel +30}
-          end;
-        end;
+          end; 
+        end; 
         
-        {Experience by Alchemy and mkt/lfm (still todo, default 0 anyway}
+        {Experience by Alchemy and mkt/lfm/missions}
         if (IsShipFunc(lship^,hfAlchemy)) and (fcode<>'NAL') then
               j:=j+trunc((Sup div 3)*EPShipAlchemy100KT / 100);
-
-       {Experience = Trunc(Fighters_built * EPShipBuild10Fighters / 10)
-        Experience = Trunc(Torps_built * Torp_type^2 * EPShipBuild1000TorpUnits / 1000)}
+        if (bays>0) then j:=j+trunc(CalcMassMove(h)*EPShipBuild10Fighters / 10);
+        if (launchers>0) then j:=j+trunc(CalcMassMove(h)*Tl*Tl*EPShipBuild1000TorpUnits / 1000);
 
         s := ' (L' + NStr0(i) + '  +'+NStr(j)+')'; {Quapla EXP}
         SetTextStyle(SmallFont,HorizDir,4);
@@ -4145,7 +4144,7 @@ begin
 {_f9}   $5C00   : DrawMineCircle;
 {~f9}   $7000   : DrawMineCircleRadius;
 {f10}   $4400   : Exit;
-{_f10}  $5D00   : MineSim;
+{_f10}  $5D00   : ShowMineSim(0);
 {F11}   $8500   : GoTurn;
 {_f11}  $8700   : MyMax;
 

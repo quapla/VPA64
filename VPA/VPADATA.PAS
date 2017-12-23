@@ -15,8 +15,8 @@ Interface
 
 uses    Mouse,AuxF,StrF,Graph, Config; 
 
-const   Version = '3.72';
-        VerNum  = 372;
+const   Version = '3.74';
+        VerNum  = 374;
 
 const   NUM_SHIPS    = 999;
         NUM_PLANETS  = 500;
@@ -947,6 +947,7 @@ function  CalcFuel (h:sptr) : long;
 function  ETA (h:sptr) : int;}
 function StdTowPtr(h: SRec): sptr;
 function StdTowPtrID(id: int): sptr;
+FUNCTION CalcMassMove (var _sh:SPtr) : int;
 procedure CalcMove (var sh:SRec; tow_sh:sptr; limit_fuel:boolean);
 procedure CalcMovement (h,tow_h:sptr; var burn,time:int);
 procedure SetShipMass (var h:SRec);
@@ -1000,7 +1001,7 @@ procedure CutShipNames(var s : string);
 
 Implementation
 
-uses    Screen,ExtFeat
+uses    Screen,ExtFeat,VPA3,Building
 {$IFDEF VPACC},
         VPACC,Hullfunc
 {$ENDIF};
@@ -2460,6 +2461,33 @@ BEGIN
   TimDist := Value;
 END;
 
+FUNCTION CalcMassMove (var _sh:SPtr) : int;
+var mkt : int;
+begin
+  with _sh^ do begin
+  { fighter building: mission=9 or FC=lfm for race 9 and 11
+  no mission needed for race 10, ship must have bays}
+    if (Race[owner] in [9..11]) and (bays>0) and (fuel>0) then begin
+      if ((mission=9) and (Race[owner] in [9,11])) or (fcode = 'lfm') or 
+          (mission=ExtMissionsStartAt+12) then begin
+        mkt := Min(T div 3,M div 2);
+        mkt := Min(mkt,Sup div 5);
+        if (mission=ExtMissionsStartAt+12) then mkt := Min(mkt,intr_ship);
+      end;
+    end;
+    { 'mkt' and mission 20 }
+    if ((fcode='mkt')or(mission=ExtMissionsStartAt) or 
+        (mission=ExtMissionsStartAt+12)) and(launchers>0) then
+    begin
+      mkt := Min(T,D);
+      mkt := Min(mkt,M);
+      mkt := Min(mkt,credits div Torps[Tl].cost);
+      if (mission=ExtMissionsStartAt+12) then mkt := Min(mkt,intr_ship);
+    end;
+  end;
+  CalcMassMove := mkt;
+END;
+
 PROCEDURE CalcMove (var sh:SRec; tow_sh:sptr; limit_fuel:boolean);
   VAR   _fuel,_mass,_pmass      : long;
         _mass_save              : long;
@@ -2490,26 +2518,21 @@ PROCEDURE CalcMove (var sh:SRec; tow_sh:sptr; limit_fuel:boolean);
       if (IsShipFunc(p^,hfRefinery)) and (fcode<>'NAL') then
             _mass := _mass - Min(Sup,Min(M+D+T,Hulls[hull].fuel-fuel)); { -2 + 1 }
       {Advanced Rafinery does not change ship mass}
-     {minefield laying}
-      if ((mission in [3,ExtMissionsStartAt+1,ExtMissionsStartAt+16])OR
-           ((Race[owner]=7)and(mission in [9,ExtMissionsStartAt+2,ExtMissionsStartAt+11,ExtMissionsStartAt+17])))AND
-           (launchers>0)and(fuel>0)and(TFnum>0) then begin
-          k :=0;
-          if (mission in [3,9,ExtMissionsStartAt+11]) then begin
-            k :=TFnum;
-            if (fcode='mdq') then k := TFnum div 4;
-            if (fcode='mdh') then k := TFnum div 2;
-            if (fcode[1]='m')AND(fcode[2]='d')AND
-               (fcode[3] in ['1','2','3','4','5','6','7','8','9' ]) then
-               k:=min( (ord(fcode[3])-ord('0'))*10, TFnum);
-            if (fcode='md0') then k := min(100,TFnum);
-          end;
-          if (mission in [ExtMissionsStartAt+1,ExtMissionsStartAt+2,
-                         ExtMissionsStartAt+16,ExtMissionsStartAt+17]) then
-            if (intr_ship=0) then k := TFnum
-            else                  k := min(intr_ship,TFnum);
-          dec(_mass,k);
-      end;
+
+      {minefield laying/sweep/scoop - all done in ShowMineSim}
+      if (
+           ((mission in [3,ExtMissionsStartAt+1,ExtMissionsStartAt+16]) OR
+           ((Race[owner]=7)and(mission in [9,ExtMissionsStartAt+2,ExtMissionsStartAt+11,ExtMissionsStartAt+17]))) AND
+           (launchers>0)and(fuel>0)and(TFnum>0) ) 
+          OR
+         (
+           ((mission=2) and (p^.fcode='msc') or (mission=ExtMissionsStartAt+3)) AND
+           (launchers>0) and (fuel>0) and (weapons>0)
+          ) then begin
+              k:=ShowMineSim(p^.ship_id);
+              inc(_mass,k);
+            end;
+
       {Borg self repair - fixed Quapla}
        _damage := damage;
        if (Race[owner]=6)and(mission=9)and(_damage>0)and(fuel>0) then
@@ -2518,19 +2541,16 @@ PROCEDURE CalcMove (var sh:SRec; tow_sh:sptr; limit_fuel:boolean);
         no mission needed for race 10
         ship must have bays}
       if (Race[owner] in [9..11]) and (bays>0) and (fuel>0) then begin
-        if ((mission=9) and (Race[owner] in [9,11])) or (fcode = 'lfm') then begin
-          mkt := Min(T div 3,M div 2);
-          mkt := Min(mkt,Sup div 5);
-          _mass := _mass - mkt * 9; { - 10 + 1 }
+        if ((mission=9) and (Race[owner] in [9,11])) or (fcode = 'lfm') or 
+            (mission=ExtMissionsStartAt+12) then begin
+          _mass := _mass - CalcMassMove(p) * 9; { - 10 + 1 }
         end;
       end;
       { 'mkt' and mission 20 }
-      if ((fcode='mkt')or(mission=ExtMissionsStartAt) )and(launchers>0) then
+      if ((fcode='mkt')or(mission=ExtMissionsStartAt) or 
+            (mission=ExtMissionsStartAt+12)) and(launchers>0) then
         begin
-          mkt := Min(T,D);
-          mkt := Min(mkt,M);
-          mkt := Min(mkt,credits div Torps[Tl].cost);
-          _mass := _mass - mkt * 2; { -3 +1 }
+          _mass := _mass - CalcMassMove(p) * 2; { -3 +1 }
         end;
       {using supplies for ship repair }
       if (_damage>0)and(Sup>0) then
@@ -2613,13 +2633,13 @@ PROCEDURE CalcMove (var sh:SRec; tow_sh:sptr; limit_fuel:boolean);
                              else _fuel:=Trunc(_rate*10*_mass*Trunc(_move));
         if limit_fuel and (_fuel>fuel) then
         begin
-          if fuel=0 then _move:=0 else
+          if fuel<1 then _move:=0 else
           if AccurateFuelModel then _move:=Ln(_pmass/(_pmass-fuel))/_rate
           else begin
             _distf:=_mass*_rate*10;
             _dist:=Trunc(fuel/_distf);
             while Trunc(_distf*_dist)<=fuel do inc(_dist);
-           _move:=_dist-0.000001;
+            _move:=_dist-0.000001;
           end;
           fuel:=0;
         end;
