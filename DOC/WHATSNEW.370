@@ -32,3 +32,15 @@ Version 3.73:
 Version 3.74
 ! Rededesign of minefied simulation
 + Calculatates  fuel usage and prediction while scooping mines (still experimental, thx to WASP)
+
+Version 3.75
+! Bugfix: RGAP/Pillage after movemnt -> correct Colonist/Happy calculation (again)
++ CommonMistakes (Shift-F11): Only at NU-Host: Shows too many structures, built by RANDMAX
+! CommonMistakes: Small bugfix, showing wrong S-LayMin warnings, playing crystals
+! VPAMM.EXE is compiling again, although without Orbiter-Addon (no 'i' at planet)
+
+Version 3.76
++ Minor bugfix, calling Minesim too often
++ Debug output removed
++ Bugfix, forecast now shown more often
++ Bugfix, Show Ship Functions (Expierience) revealed again at SHIFT-Q and new VPA.HLP

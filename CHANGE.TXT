@@ -1022,6 +1022,17 @@ Known bugs/improvemets:
 ! Rededesign of minefied simulation
 + Calculatates  fuel usage and prediction while scooping mines (still experimental, thx to WASP)
 
+2017-12-24    Quapla (3.75)
+! Bugfix: RGAP/Pillage after movemnt -> correct Colonist/Happy calculation (again)
++ CommonMistakes (Shift-F11): Only at NU-Host: Shows too many structures, built by RANDMAX
+! CommonMistakes: Small bugfix, showing wrong S-LayMin warnings, playing crystals
+! VPAMM.EXE is compiling again, although without Orbiter-Addon (no 'i' at planet)
+
+2017-12-28    Quapla (3.76)
++ Minor bugfix, calling Minesim too often
++ Debug output removed
++ Bugfix, forecast now shown more often
++ Bugfix, Show Ship Functions (Expierience) revealed again at SHIFT-Q and new VPA.HLP
 
 TODO:
 · Enlarge Data-Field of Common Mistakes, and give better names
@@ -1031,7 +1042,6 @@ BUGs
 - on SVGA mode mouse coursor is shifted on my RIVA 128 making
   this mode unuseable.  
 - Memory leaks or run out memory perform a shut down of VPA. Need help here.
-- VPAMM not compiling anylonger
 
 NOTE
 - if data space runs out again, save 10k by moving PlanetNames to heap.

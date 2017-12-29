@@ -41,7 +41,9 @@ function GetTeleportDataTX(pl:int; var mineral:byte; var data:int) : int; {retur
 function GetTeleportDataRX(pl:int; var mineral:byte; var data:int) : int; {returns corresponding TX-Data}
 procedure ShowTeleport;
 procedure ShowRules;
+{$IFNDEF VPAMM}     {No Orbiter Addon for VPAMM}
 procedure Orbiter;
+{$ENDIF}
 
 implementation
 
@@ -429,7 +431,9 @@ begin
    ini_add(ini_file_addon,'Addon','Starbase+','',ini_size_bool,@Addon.SB_Plus);
    ini_add(ini_file_addon,'Starbase+','MaxMoney','',ini_size_int,@Addon.SB_PlusMM); 
    ini_add(ini_file_addon,'Addon','Teleport','',ini_size_bool,@Addon.Teleport); 
+{$IFNDEF VPAMM}         {No Orbiter Addon for VPAMM}
    ini_add(ini_file_addon,'Addon','Orbiter','',ini_size_bool,@Addon.Orbiter); 
+{$ENDIF}
    ini_add(ini_file_addon,'Host','NU','',ini_size_bool,@Addon.NU);  {VPA reacts to special NU-Options of vgaplanets.nu - host}
 end; { Ini_Init_Addon }
 
@@ -611,7 +615,7 @@ begin
                      inc(mline);
                   end; 
                   income:=PlanetIncome(p,i,CMistakes.accurate); 	{Quapla Speed break!}
-									if (not CMistakes.oneclan) or (colonists>1) then {CMistakes.oneclan TRUE calculation only done for mor than one clan}
+                  if (not CMistakes.oneclan) or (colonists>1) then {TRUE calculation only done for more than one clan}
                   if ((owner=player) and (when=turn) and (Nrace<>5) and (income<colonists) and
                      (income<MaxIncome) and(natives>0) ) then begin
                      if (nh>=100-HissHChange(i)) then begin
@@ -639,6 +643,19 @@ begin
                         ids[mline]:=i;
                         inc(mline);
                     end;                  
+                  end;
+                  
+                  if (Addon.NU) then begin
+                    j:=PDSearch(i);         {get P}
+                    if (j<>0) then          {has data} {has more structures and can unbuild structures }
+                    if ((p^.mines>MaxPlanetStruct(p,200)) and (p^.mines>Pdis^[j].mines)) or 
+                       ((p^.factories>MaxPlanetStruct(p,100)) and (p^.factories>Pdis^[j].factories)) or
+                       ((p^.defense>MaxPlanetStruct(p,50)) and (p^.defense>Pdis^[j].defense)) then begin
+                       {Quapla automatic change here}
+                      AddMenuItem('NU-Struct:'+Nstr(i),red,No);
+                      ids[mline]:=i+2000;
+                      inc(mline);
+                    end;
                   end;
                   
                   if ((not CMistakes.build) and (TTurn^.data^.base[i]<>NIL)) then begin
@@ -795,7 +812,8 @@ begin
                             (fcode[3] in ['0', '1','2','3','4','5','6','7','8','9','h','q']) or 
                             ( (fcode[1]='m') and (fcode[2]='i') and 
                             (fcode[3] in ['1','2','3','4','5','6','7','8','9','a','b']))) ) then begin
-                    if ( (mission<>3) or ( (Race[realshipowner(i)]=7) and not (mission in [9,ExtMissionsStartAt+11]))
+                    if ( (Race[realshipowner(i)]<>7) and (mission<>3) 
+                            or ((Race[realshipowner(i)]=7) and (not (mission in [3,9,ExtMissionsStartAt+11])) )
                             or (fuel=0) ) then begin
                         AddMenuItem('S-NoLayM.:'+Nstr(i),Red,No);
                         ids[mline]:=1000+i;
@@ -2333,12 +2351,13 @@ begin
   Mouseon; 
 end;
 
+{$IFNDEF VPAMM}         {No Orbiter Addon for VPAMM}
 procedure Orbiter;
 type
   PExtPoint = ^TextPoint;
   TExtPoint = record
-    X: Extended;
-    Y: Extended;
+      X: Extended;
+      Y: Extended;
   end;
 
 var	number : word;
@@ -2346,22 +2365,23 @@ var	number : word;
 		x1,x2,y1,y2 : int;
 		fx1, fx2, fy1, fy2 : int;
 var prev, now, next, view1, view2, Center1, Center2: TExtPoint;
-var Rs : PExtPoint;
-var Dist, Move, Radius1, Radius2 : extended;
+var R, Rs : PExtPoint;
 
-var
-   m: Extended; { Steigung der Schnittpunktgeraden }
-   n: Extended; { Y-Achsen-Abschnitt der Schnittpunktgeraden}
-   p: Extended;
-   q: Extended;
-	 R: PExtPoint;
+var Dist, Move, Radius1, Radius2 : extended;
+var m: Extended; { Steigung der Schnittpunktgeraden }
+    n: Extended; { Y-Achsen-Abschnitt der Schnittpunktgeraden}
+    p: Extended;
+    q: Extended;
+
+
 begin
 		if ltype=LockP then number:=lock and LockLo
 		else number:=PSearchXY(mmx,mmy);			
     if (number<1) or (number>500) or (not Addon.Orbiter) then Exit;
 		SetLineStyle(UserBitLn,$5B5B,NormWidth);
 		SetColor(yellow);
-		now.x:=TTurn^.data^.xyplan[number,1]; now.y:=TTurn^.data^.xyplan[number,2];
+		now.x:=TTurn^.data^.xyplan[number,1];
+    now.y:=TTurn^.data^.xyplan[number,2];
 		Dist:=Distance(2000,2000,round(now.x),round(now.y));
 {		OutTextXY(100,110,' 0: x: '+NStr0(x[1])+' y: '+NStr0(y[1])+' R: '+NStr0(round(dist[1])));
 }		{Abs2Scr(2000,2000,x1,y1);
@@ -2424,6 +2444,6 @@ begin
 		OutTextXY(x1+5,y1-3,NStr0(fx1)+'/'+NStr0(fy1));
 		OutTextXY(x2+5,y2-3,NStr0(fx2)+'/'+NStr0(fy2));
 end;
-
+{$ENDIF}    
 end.
 

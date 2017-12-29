@@ -1021,7 +1021,7 @@ procedure DrawMap (clr:boolean);
     DrawWarpCircles;
     DrawPlanetYnfos;
     if showC then ShowClock;
-    if showF and (turn=today) and (clr) then ShowForecast; 
+    {if showF and (turn=today) and (clr) then ShowForecast; }
     SetViewPort(0,0,639,479,ClipOn);
     MouseDisabled:=No;
     MouseOn;
@@ -1944,7 +1944,8 @@ procedure SayMoving;            { currently called for lship only }
         OutTextXY(MX0,128,'Being towed by '+NStr0(towed));
       end;
       SetColor(cSInfo);
-      if ((warp<>-1) and (warp=0)) or (wx or wy=0) or (mission=ExtMissionsStartAt+18) then
+          {Quapla: warp<>0 and warp=0 makes no sense}
+      if ((warp<>-1) and (warp=0)) or (wx or wy=0) or (mission=ExtMissionsStartAt+18) then {No Move while Training}
         begin if towed=0 then OutTextXY(MX0,128,'Not moving') end
       else begin
         if mission=-1 then
@@ -3001,7 +3002,7 @@ procedure MouseLtPress;
     if DSdrawn then DrawPath;
     if SRdrawn then DrawShipRange;
     if DWdrawn then DrawWarpCircles;
-          DrawPlanetYnfos;
+    DrawPlanetYnfos;
     Scr2Abs(MouseX,MouseY,lx,ly);
     if force=0 then lock:=NearestObject(lx,ly)
     else begin
@@ -3150,7 +3151,7 @@ procedure MouseRtPress;
           else dlc:=0;
           if h^.owner=player then dll:=360;}
         end;
-        Clear(483,354,639,479);
+        Clear(483,350,639,479);
         Line(482,dll,639,dll);
       end;
       if enterDM and (ltype=LockS) then
@@ -4012,7 +4013,6 @@ begin
                            ObjList;
                            ChangeData(Sh,lock and LockLo);
                          end;
-        Ord('F'): if (ltype=LockS) and (lship<>nil) then DisplayShipFunctions(lship);
 {^f}    6       : if RWMode and ((ltype=LockP) or (ltype=LockS)) then
                     if (ltype=LockP) and (lplan<>nil) and (lbase=nil) then SetFCode(Pl,No)
                     else if (distlock=0) and (lship<>nil) and (lship^.owner=player) then SetFCode(Sh,No);
@@ -4024,8 +4024,11 @@ begin
 {^h}    8       : if KbdFlags and KbdCtrl<>0 then DrawHYPCircles;
 {i}     ord('i'): if RWMode and (turn=today) and (distlock=0) and (ltype=LockS) and (PlanN<>0) and
                      ((lship^.damage>0) or (lship^.crew<>Hulls[lship^.hull].crew)) then
-                    FixOrRecycleShip(PlanN,1,lock and LockLo) else
-									Orbiter; {Add-On: Shows movement of Planets, Quapla}
+                        FixOrRecycleShip(PlanN,1,lock and LockLo)
+{$IFNDEF VPAMM}       {No Orbiter Addon for VPAMM}
+                        else if (Addon.Orbiter) then Orbiter {Add-On: Shows movement of Planets, Quapla}
+{$ENDIF}
+                        ;   {remaining semicolon from above}
 {l}     ord('l'): if RWMode and (distlock=0) and (ltype=LockS) then LoadForBuild;
 {m}     ord('m'): if RWMode and (ltype=LockP) and (lplan<>nil) and (lbase=nil) then BuildStructures(_Mine)
                   else if RWMode and (distlock=0) and (ltype=LockS) then
@@ -4068,6 +4071,7 @@ begin
 {~p}    $1900   : if RWMode then ChangePassword;
 {~c}    $2E00   : MyCalc;         {Quapla Rechner}
 {^p}    16      : PBPInfo;
+{_q}    Ord('Q'): if (ltype=LockS) and (lship<>nil) then DisplayShipFunctions(lship);
 {r}     ord('r'): if RWMode and (ltype=LockP) and (lplan<>nil) then
                     if lbase=nil then SetFCode(Pl,Yes) else FixOrRecycle(2)
                   else if RWMode and (ltype=LockS) and

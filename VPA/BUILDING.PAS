@@ -2185,7 +2185,7 @@ end;
               Sup := Sup - targetfighters *5;
             end;
        end;
-
+(*
   { 7aa. torpedo building using 'mkt' code + Ext. Mis. =20
   NO mission 24 actions  }
    for i:=1 to NUM_SHIPS do
@@ -2212,7 +2212,7 @@ end;
            end;
          end; {with TempShips[i]^ do}
        end;
-
+*)
  
     {7a. ship movement}
    for i:=1 to NUM_SHIPS do TowedBy^[i]:=0;
@@ -2824,7 +2824,7 @@ var
   GoodShipsTable = array [1..NUM_SHIPS] of Boolean; {Ship that will be processed}
 *)
    
-   Ships  : ^shipTable; {Need this to move ships}
+   Ships : ^shipTable; {Need this to move ships}
 
    TempPlanet: PRec;
    TempBase  : BRec;
@@ -2913,7 +2913,7 @@ begin
           begin 
            TempBase   := TTurn^.data^.base[number]^;
            lbase      := @TempBase;
-           forceBase:=True;
+           forceBase  := True;
           end;
           if (lplan^.Nc = -1) or (lplan^.N = -1) or (lplan^.Nm =- 1) then 
           begin
@@ -2957,8 +2957,8 @@ begin
        (Wl<>-1)   and (Tl<>-1)      and 
        (T<>-1)    and (D<>-1)       and 
        (M<>-1) and (owner=player) then 
-      if (x=x_) and (y=y_) then begin 
-      {writeln('Total-ID: ',i,' $: ',credits,'/',funds,' S: ',sup,'/',supplies);}
+       if (x=x_) and (y=y_) then begin 
+        {writeln('Total-ID: ',i,' $: ',credits,'/',funds,' S: ',sup,'/',supplies);}
         inc(N_,fuel);
         inc(T_,T);
         inc(D_,D);
@@ -3012,7 +3012,7 @@ begin
               SetColor(lightred);
               OutTextXY(MX0+100, 248+2*8, 'ZERO');
           end else
-            OutTextXY(MX0+100, 248+2*8, Nstr0(Ships^[ShpNum]^.fuel));
+          OutTextXY(MX0+100, 248+2*8, Nstr0(Ships^[ShpNum]^.fuel));
           OutTextXY(MX0+100, 248+6*8, Nstr0(Ships^[ShpNum]^.Sup));
           OutTextXY(MX0+100, 248+3*8, Nstr0(Ships^[ShpNum]^.T));
           OutTextXY(MX0+100, 248+4*8, Nstr0(Ships^[ShpNum]^.D));
@@ -3059,11 +3059,11 @@ begin
         if tr[11]>0 then s:=s+'F: '+NStr0(tr[11])+' | ';
         s:=s+'$+S: '+NStr0(funds+supplies);
         OutTextXY(5,13,copy(s, 1, min(length(s),59)));
-        ShowShips(today+1,108+23*8,showF_, @Ships^); 
+        ShowShips(today+1,108+23*8,showF_, @Ships^);  {Moved up here}
         if (templtype=LockS) then begin {Ship View next Turn}
           i := (templock and LockLO);
           if (Ships^[i] <> NIL) then begin
-            Clear(MX0-8*8,248,MX0-17,248*10*8);
+            Clear(MX0-8*8,248,MX0-17,248+10*8);
             SetColor(LightGray);
             OutTextXY(MX0-8*8, 248, 'F'+#39+'cast');
             if (Ships^[i]^.fuel<1) then begin
@@ -3140,21 +3140,20 @@ end;
 
 
 procedure ShowShips(turn__ :int; ly_ :int; showF_ : boolean; TempShipsPtr: stptr);
-var
-  TempShips: shipTable;
+var     TempShips             : shipTable;
         ShipSortTablePtr      : ^ShipSortArray ;
         ShipSortTableIndex    : word;
         {ShipSortTableType     : word;}
         ShipSortTableLock     : boolean;
-        x,y,i,j,k,l,n : int;
-         s       : string[8];
-         ss      : string;
-        h       : sptr;
-        p       : pptr;
-        fa, fc  : int;
-        swap    : ShipSortRecord;
-        towed,ObjN   : int;
-procedure DrawMark (x,y:int; c:byte; t:MarkType);       { XREF to VPA 3 }
+        x,y,i,j,k,l,n         : int;
+        s                     : string[8];
+        ss                    : string;
+        h                     : sptr;
+        p                     : pptr;
+        fa, fc                : int;
+        swap                  : ShipSortRecord;
+        towed,ObjN            : int;
+  procedure DrawMark (x,y:int; c:byte; t:MarkType);       { XREF to VPA 3 }
   begin
     if t=mrkDLine then SetLineStyle(UserBitLn,$5B5B,NormWidth)
                   else SetLineStyle(SolidLn,0,NormWidth);
@@ -3193,13 +3192,13 @@ procedure DrawMark (x,y:int; c:byte; t:MarkType);       { XREF to VPA 3 }
         MarkOffsetY:=3;
       end;
   end;        
-function ShipIsHere2 (i,x,y,turn_:int) : boolean;
+  function ShipIsHere2 (i,x,y,turn_:int) : boolean;
   var   h       : sptr;
   begin
     h:=TempShips[i];
     ShipIsHere2:=(h<>nil) and (h^.when=turn_) and (h^.x=x) and (h^.y=y);
   end; 
-function UnderTow (id,turn_:int) : int;       { tower's id or 0 }
+  function UnderTow (id,turn_:int) : int;       { tower's id or 0 }
   var   i       : int;
         h1      : sptr;
   begin
@@ -3213,7 +3212,7 @@ function UnderTow (id,turn_:int) : int;       { tower's id or 0 }
     end;
   end;
 
-function GoToShipXYSorted (var h:sptr; x,y,k:int) : int;
+  function GoToShipXYSorted (var h:sptr; x,y,k:int) : int;
   var   i       : int;
   begin   
     if (k>0) and (ShipSortTableIndex > 0) and (k<=ShipSortTableIndex ) then
@@ -3228,230 +3227,211 @@ function GoToShipXYSorted (var h:sptr; x,y,k:int) : int;
   
 begin
 (*   Clear(MX0,72,639,358); *)
-   if not showF_ then if ly_=72 then Clear(MX0,ly_,639,430) else Clear(MX0,ly_+24,639,430); {_F1 or _F2}
-   
-   TempShips:=TempShipsPtr^;
-   ObjN:=0;
-   ShipSortTableIndex :=0;
-   
-   x:=mmx;
-   y:=mmy;
- 
-   New(ShipSortTablePtr);
-   FillChar(ShipSortTablePtr^, Sizeof(ShipSortTablePtr^), 0);
-   
-    for i:=1 to NUM_SHIPS do
-      if ShipIsHere2(i,x,y,turn__) then
-      begin
-        inc(ShipSortTableIndex);
-        ShipSortTablePtr^[ShipSortTableIndex].id   := i;
-        ShipSortTablePtr^[ShipSortTableIndex].key  := 0;
-        ShipSortTablePtr^[ShipSortTableIndex].key2 := 0;
-        ShipSortTablePtr^[ShipSortTableIndex].icon := NO_ICON;
-        ShipSortTablePtr^[ShipSortTableIndex].color:= NO_COLOR;
-        inc(ObjN);
-      end;
-    
-    { Sort by battle order }  
-    if (ShipSortTableType > 0) then
-    begin
+  if not showF_ then if ly_=72 then Clear(MX0,ly_,639,430) else Clear(MX0,ly_+24,639,430); {_F1 or _F2}
+
+  TempShips:=TempShipsPtr^;
+  ObjN:=0;
+  ShipSortTableIndex :=0;
+  k := 0;
+
+  x:=mmx;
+  y:=mmy;
+
+  New(ShipSortTablePtr);
+  FillChar(ShipSortTablePtr^, Sizeof(ShipSortTablePtr^), 0);
+
+  for i:=1 to NUM_SHIPS do
+  if ShipIsHere2(i,x,y,turn__) then begin
+   inc(ShipSortTableIndex);
+   ShipSortTablePtr^[ShipSortTableIndex].id   := i;
+   ShipSortTablePtr^[ShipSortTableIndex].key  := 0;
+   ShipSortTablePtr^[ShipSortTableIndex].key2 := 0;
+   ShipSortTablePtr^[ShipSortTableIndex].icon := NO_ICON;
+   ShipSortTablePtr^[ShipSortTableIndex].color:= NO_COLOR;
+   inc(ObjN);
+  end;
+
+  { Sort by battle order }  
+  if (ShipSortTableType > 0) then begin
     {Prepare key for battle order}
     if (ShipSortTableType = 1) then
     for i := 1 to ShipSortTableIndex do
-     with TempShips[ShipSortTablePtr^[i].id]^ do
-       if (fuel <>-1) and (mission <> -1) and (enemy <> -1) and (fcode <>#$FF#$FF#$FF) then
-       begin
-       if (fuel > 0) then
-        if (weapons>1) or (bays>0) or (launchers>0) then
-         if  ((mission = 4) or (enemy <> 0)) then    {KILL mission }
-          begin
-            Val(fcode,fc,fa);
-            if (fa=0) and (fc >= -99) and (fc <= 999) then
-             begin
-                ShipSortTablePtr^[i].key  := fc + 1000;        { agressive ships }
-                if (fc<0) then
-                 begin
-                   ShipSortTablePtr^[i].icon  := ICON_SHIP_BEFORE_PLANET;
-                   ShipSortTablePtr^[i].color := COLOR_SHIP_BEFORE_PLANET;
-                 end  
-                else
-                 begin
-                   ShipSortTablePtr^[i].icon  := ICON_SHIP_AFTER_PLANET;
-                   ShipSortTablePtr^[i].color := COLOR_SHIP_AFTER_PLANET;
-                 end;  
-             end
-            else  (* (fa=0) and (fc >= -99) and (fc <= 999) *)
-              begin  
-                ShipSortTablePtr^[i].key := ShipSortTablePtr^[i].Id + 2000; { agressive but FC not set }
-                ShipSortTablePtr^[i].icon  := ICON_SHIP_NO_FC;
-                ShipSortTablePtr^[i].color := COLOR_SHIP_NO_FC;
-              end;  
-          end
-         else (* (mission = 4) or (enemy <> 0) *)
-           begin
-            ShipSortTablePtr^[i].key := ShipSortTablePtr^[i].id + 3000; { can fight but not willing  }
-            ShipSortTablePtr^[i].icon  := ICON_SHIP_NO_FIGHT;
-            ShipSortTablePtr^[i].color := COLOR_SHIP_NO_FIGHT;
-           end 
-        else (* (weapons>1) or (bays>0) or (launchers>0) *)
-          begin
-            ShipSortTablePtr^[i].key := ShipSortTablePtr^[i].id + 4000; { cannot fight  }
-            ShipSortTablePtr^[i].icon  := ICON_SHIP_PASSIVE;
-            ShipSortTablePtr^[i].color := COLOR_SHIP_PASSIVE;
-          end  
-       else (*(fuel > 0) *)
+    with TempShips[ShipSortTablePtr^[i].id]^ do
+    if (fuel <>-1) and (mission <> -1) and (enemy <> -1) and (fcode <>#$FF#$FF#$FF) then
+    begin
+      if (fuel > 0) then
+      if (weapons>1) or (bays>0) or (launchers>0) then
+      if  ((mission = 4) or (enemy <> 0)) then    {KILL mission }
+      begin
+        Val(fcode,fc,fa);
+        if (fa=0) and (fc >= -99) and (fc <= 999) then
         begin
-         ShipSortTablePtr^[i].key := ShipSortTablePtr^[i].id + 5000; { ships without fuel }
-         ShipSortTablePtr^[i].icon  := ICON_SHIP_NO_FUEL;
-         ShipSortTablePtr^[i].color := COLOR_SHIP_NO_FUEL;
-        end 
-       end
-       else (* (fuel <>-1) and (mission <> -1) and (enemy <> -1) and (fcode <>#$FF#$FF#$FF) *)
-         ShipSortTablePtr^[i].key := ShipSortTablePtr^[i].id + 6000; { enemy ships }
+          ShipSortTablePtr^[i].key  := fc + 1000;        { agressive ships }
+          if (fc<0) then begin
+            ShipSortTablePtr^[i].icon  := ICON_SHIP_BEFORE_PLANET;
+            ShipSortTablePtr^[i].color := COLOR_SHIP_BEFORE_PLANET;
+          end else begin
+            ShipSortTablePtr^[i].icon  := ICON_SHIP_AFTER_PLANET;
+            ShipSortTablePtr^[i].color := COLOR_SHIP_AFTER_PLANET;
+          end;  
+        end else  { (fa=0) and (fc >= -99) and (fc <= 999) FALSE }
+        begin  
+          ShipSortTablePtr^[i].key := ShipSortTablePtr^[i].Id + 2000; { agressive but FC not set }
+          ShipSortTablePtr^[i].icon  := ICON_SHIP_NO_FC;
+          ShipSortTablePtr^[i].color := COLOR_SHIP_NO_FC;
+        end;  
+      end else { (mission = 4) or (enemy <> 0) FALSE}
+      begin
+        ShipSortTablePtr^[i].key := ShipSortTablePtr^[i].id + 3000; { can fight but not willing  }
+        ShipSortTablePtr^[i].icon  := ICON_SHIP_NO_FIGHT;
+        ShipSortTablePtr^[i].color := COLOR_SHIP_NO_FIGHT;
+      end else { (weapons>1) or (bays>0) or (launchers>0) FALSE}
+      begin
+        ShipSortTablePtr^[i].key := ShipSortTablePtr^[i].id + 4000; { cannot fight  }
+        ShipSortTablePtr^[i].icon  := ICON_SHIP_PASSIVE;
+        ShipSortTablePtr^[i].color := COLOR_SHIP_PASSIVE;
+      end else {(fuel > 0) FALSE}
+      begin
+        ShipSortTablePtr^[i].key := ShipSortTablePtr^[i].id + 5000; { ships without fuel }
+        ShipSortTablePtr^[i].icon  := ICON_SHIP_NO_FUEL;
+        ShipSortTablePtr^[i].color := COLOR_SHIP_NO_FUEL;
+      end 
+    end else { (fuel <>-1) and (mission <> -1) and (enemy <> -1) and (fcode <>#$FF#$FF#$FF) FALSE}
+      ShipSortTablePtr^[i].key := ShipSortTablePtr^[i].id + 6000; { enemy ships }
 
     { Prepare key for hull id}
     if (ShipSortTableType = 2) then
     for i := 1 to ShipSortTableIndex do
-     with TempShips[ShipSortTablePtr^[i].id]^ do
-     if (hull <> -1)and(owner <> -1) then
-     begin
-       ShipSortTablePtr^[i].key  := hull;
-       ShipSortTablePtr^[i].key2 := ShipSortTablePtr^[i].id;
-       
-       if (OwnShipDesign(player,hull)) then
-       begin
-         ShipSortTablePtr^[i].icon  := ICON_SHIP_OWN_DESIGN;
-         ShipSortTablePtr^[i].color := COLOR_SHIP_OWN_DESIGN;
-       end;
-     end
-     else
-     {unknown hull}
-     begin
-       ShipSortTablePtr^[i].key  := 200;
-       ShipSortTablePtr^[i].key2 := ShipSortTablePtr^[i].id;
-     end;
+    with TempShips[ShipSortTablePtr^[i].id]^ do
+    if (hull <> -1)and(owner <> -1) then
+    begin
+      ShipSortTablePtr^[i].key  := hull;
+      ShipSortTablePtr^[i].key2 := ShipSortTablePtr^[i].id;
+      if (OwnShipDesign(player,hull)) then
+      begin
+        ShipSortTablePtr^[i].icon  := ICON_SHIP_OWN_DESIGN;
+        ShipSortTablePtr^[i].color := COLOR_SHIP_OWN_DESIGN;
+      end;
+    end else      {unknown hull}
+    begin
+      ShipSortTablePtr^[i].key  := 200;
+      ShipSortTablePtr^[i].key2 := ShipSortTablePtr^[i].id;
+    end;
 
     { Prepare key for tow }
     if (ShipSortTableType = 3) then
     for i := 1 to ShipSortTableIndex do
-     with TempShips[ShipSortTablePtr^[i].id]^ do
-     if (mission <> -1)and(tow_ship <> -1) then
-     begin
-       if (ShipSortTablePtr^[i].key = 0) then
+    with TempShips[ShipSortTablePtr^[i].id]^ do
+    if (mission <> -1)and(tow_ship <> -1) then
+    begin
+      if (ShipSortTablePtr^[i].key = 0) then
           ShipSortTablePtr^[i].key   := ShipSortTablePtr^[i].id  + 2000; {default key}
-
-       if (mission = 7)and (tow_ship > 0) then { mission tow }
-       begin
-         ShipSortTablePtr^[i].key   := ShipSortTablePtr^[i].id * 2;
-
-         ShipSortTablePtr^[i].icon  := ICON_SHIP_TOWING;
-         ShipSortTablePtr^[i].color := COLOR_SHIP_TOWING;
-         
-         towed := 0;
-         for j:=1 to ShipSortTableIndex do
-          if (ShipSortTablePtr^[j].id = tow_ship) then towed := j;
-     
-         if (towed > 0) then
-         begin
+      if (mission = 7)and (tow_ship > 0) then { mission tow }
+      begin
+        ShipSortTablePtr^[i].key   := ShipSortTablePtr^[i].id * 2;
+        ShipSortTablePtr^[i].icon  := ICON_SHIP_TOWING;
+        ShipSortTablePtr^[i].color := COLOR_SHIP_TOWING;
+        towed := 0;
+        for j:=1 to ShipSortTableIndex do
+        if (ShipSortTablePtr^[j].id = tow_ship) then towed := j;
+        if (towed > 0) then begin
           if (ShipSortTablePtr^[towed].key > 2000)or(ShipSortTablePtr^[towed].key = 0) then
               ShipSortTablePtr^[towed].key := ShipSortTablePtr^[i].id * 2 + 1;
-          
-         if (ShipSortTablePtr^[towed].icon = NO_ICON) then
+          if (ShipSortTablePtr^[towed].icon = NO_ICON) then
               ShipSortTablePtr^[towed].color := COLOR_SHIP_TOWED
-         else     
+          else     
               ShipSortTablePtr^[towed].color := COLOR_SHIP_TOWED_BY_TWO_SHIPS;
-
-         if (TempShips[ShipSortTablePtr^[towed].id]^.warp > 0) and
-            (ShipSortTablePtr^[towed].color = COLOR_SHIP_TOWED) then
-              ShipSortTablePtr^[towed].color := COLOR_SHIP_TOWED_HAS_WARP;
-        
-         if (ShipSortTablePtr^[towed].icon = NO_ICON) then
-              ShipSortTablePtr^[towed].icon  := ICON_SHIP_TOWED;
-              
-         end;
-       end;
-    end
-     else
-     begin
-       if ( UnderTow(ShipSortTablePtr^[i].id,turn__) > 0) then
-         ShipSortTablePtr^[i].key := ShipSortTablePtr^[i].id + 5000;
-     end;
+          if (TempShips[ShipSortTablePtr^[towed].id]^.warp > 0) and
+             (ShipSortTablePtr^[towed].color = COLOR_SHIP_TOWED) then
+            ShipSortTablePtr^[towed].color := COLOR_SHIP_TOWED_HAS_WARP;
+          if (ShipSortTablePtr^[towed].icon = NO_ICON) then
+            ShipSortTablePtr^[towed].icon  := ICON_SHIP_TOWED;
+        end;
+      end;
+    end else { (mission <> -1)and(tow_ship <> -1) FALSE }
+    begin
+      if ( UnderTow(ShipSortTablePtr^[i].id,turn__) > 0) then
+        ShipSortTablePtr^[i].key := ShipSortTablePtr^[i].id + 5000;
+    end;
  
     {Sort}
     if ShipSortTableIndex > 1 then
-      for i := 1 to ShipSortTableIndex-1 do
-        for j := i+1 to ShipSortTableIndex do 
-         if ShipSortTablePtr^[j].key < ShipSortTablePtr^[i].key then
-          begin
-            swap := ShipSortTablePtr^[j];
-            ShipSortTablePtr^[j] := ShipSortTablePtr^[i];
-            ShipSortTablePtr^[i] := swap;
-          end
-          else
-           if (ShipSortTablePtr^[j].key = ShipSortTablePtr^[i].key) then
-           if ShipSortTablePtr^[j].key2 < ShipSortTablePtr^[i].key2 then
-          begin
-            swap := ShipSortTablePtr^[j];
-            ShipSortTablePtr^[j] := ShipSortTablePtr^[i];
-            ShipSortTablePtr^[i] := swap;
-          end
-    end;
-    
-    {show ships}
-    if not showF_ then if ly_=72 then showPlanetorNot(MX0,72,x,y,turn); (* Shift F2, Else Shift F1 *)
-    l:=ly_+24;
-    ss := '';
-    while ((k<=ObjN) and (k<=28)) do
+    for i := 1 to ShipSortTableIndex-1 do
+    for j := i+1 to ShipSortTableIndex do 
+    if ShipSortTablePtr^[j].key < ShipSortTablePtr^[i].key then
     begin
-      
-        n:=GoToShipXYSorted(h,lx,ly,k);
-        if h<>nil then
+      swap := ShipSortTablePtr^[j];
+      ShipSortTablePtr^[j] := ShipSortTablePtr^[i];
+      ShipSortTablePtr^[i] := swap;
+    end else
+    if (ShipSortTablePtr^[j].key = ShipSortTablePtr^[i].key) then
+    if ShipSortTablePtr^[j].key2 < ShipSortTablePtr^[i].key2 then
+    begin
+      swap := ShipSortTablePtr^[j];
+      ShipSortTablePtr^[j] := ShipSortTablePtr^[i];
+      ShipSortTablePtr^[i] := swap;
+    end;
+  end; {if ShipSortTableType>1}
+
+  {show ships}
+  if not showF_ then if ly_=72 then showPlanetorNot(MX0,72,x,y,turn); (* Shift F2, Else Shift F1 *)
+  l:=ly_+24;
+  ss := '';
+  while ((k<=ObjN) and (k<=28)) do      {why 28?}
+  begin
+      n:=GoToShipXYSorted(h,lx,ly,k);
+      if h<>nil then
+      begin
+        SetColor(RaceColor[h^.owner,_S_]);
+        with h^ do
         begin
-         
-          SetColor(RaceColor[h^.owner,_S_]);
-          with h^ do
-          begin
           if hull<>-1 then
-            if owner=player then 
-              if showF_ then ss := ss+NStr(n AND LockLo)+' '+copy(name,1,8)+' | '
-              else begin
-                OutTextXY(MX0+8,l,NStr(n AND LockLo));
-                OutTextXY(MX0+40,l,name);
-            end else if showF_ then
-              ss := ss+NStr(n AND LockLo)+' '+copy(Hulls[hull].name,1,8)+' | '
-              else begin
+          if owner=player then 
+            if showF_ then ss := ss+NStr(n AND LockLo)+' '+copy(name,1,8)+' | '
+            else begin
               OutTextXY(MX0+8,l,NStr(n AND LockLo));
-              OutTextXY(MX0+40,l,Hulls[hull].name);
-            end
+              OutTextXY(MX0+40,l,name);
+          end else if showF_ then
+            ss := ss+NStr(n AND LockLo)+' '+copy(Hulls[hull].name,1,8)+' | '
+          else begin
+            OutTextXY(MX0+8,l,NStr(n AND LockLo));
+            OutTextXY(MX0+40,l,Hulls[hull].name);
+          end
           else begin
             if mass=-1 then s:='' else s:=' ('+NStr0(mass)+'kt)';
             if showF_ then 
               ss := ss+'Ship '+NStr0(n and LockLo)+s+' | '
             else
               OutTextXY(MX0+8,l,'Ship '+NStr0(n and LockLo)+s);
-          end;
-            if (ShipSortTablePtr^[k].icon <> NO_ICON) and not showF_ then
-            begin
-              SetColor(ShipSortTablePtr^[k].color);
-              DrawMark (MX0+0-5+8,l+4+MarkOffsetY(ShipSortTablePtr^[k].Icon),
-                       ShipSortTablePtr^[k].color,
-                       ShipSortTablePtr^[k].Icon);
-            end;  
-          end;
-      end;
-    inc(l,8);
-    inc(k);
-    end;
-    if showF_  then begin       {Quapla small font here}
-        Clear(0,459,MX0-17,480);
-        if ((length(ss)-3) < 60) then begin
-          OutTextXY(5,468,copy(ss,1,min((length(ss)-3),59)));
-        end else begin
-          OutTextXY(5,460,copy(ss,1,min((length(ss)-3),59)));        
-          OutTextXY(5,468,copy(ss,60,min((length(ss)-62),59)));
+        end;
+          if (ShipSortTablePtr^[k].icon <> NO_ICON) and not showF_ then
+          begin
+            SetColor(ShipSortTablePtr^[k].color);
+            DrawMark (MX0+0-5+8,l+4+MarkOffsetY(ShipSortTablePtr^[k].Icon),
+                     ShipSortTablePtr^[k].color,
+                     ShipSortTablePtr^[k].Icon);
+          end;  
         end;
     end;
-    Dispose(ShipSortTablePtr);
+  inc(l,8);
+  inc(k);
+  end;
+  
+  if showF_  then begin       {Quapla small font here}
+      Clear(0,459,MX0-17,480);
+      if ((length(ss)-3) < 60) then 
+        OutTextXY(5,468,copy(ss,1,min((length(ss)-3),59)))
+      else if ((length(ss)-3) < 120) then begin
+        OutTextXY(5,460,copy(ss,1,min((length(ss)-3),59)));
+        OutTextXY(5,468,copy(ss,60,min((length(ss)-62),59)));
+      end else begin
+        SetTextStyle(SmallFont,HorizDir,4);
+        OutTextXY(2,460,copy(ss,1,min((length(ss)-3),101)));
+        OutTextXY(2,468,copy(ss,102,min((length(ss)-104),101)));
+        SetTextStyle(DefaultFont,HorizDir,1);
+      end;
+  end;
+  Dispose(ShipSortTablePtr);
 end;
 
 
@@ -3548,11 +3528,8 @@ begin
       else
         Ships^[i] := nil; {No ship data}
    end;
-   write('mass 452 B4: ',Ships^[452]^.mass);
    RunHost(number,@Ships^);
-   write(' | mass 452 AF: ',Ships^[452]^.mass);
    ShowShips(today+1,72,FALSE, @Ships^);
-   writeln(' || mass 452 FF: ',Ships^[452]^.mass);
    {dealocate ships}
    for i:=1 to NUM_SHIPS do
       if (Ships^[i]<>nil) then Dispose(Ships^[i]);
@@ -3732,7 +3709,7 @@ begin
         UnitsPerTorp := minL(UnitsPerTorpRate[realshipowner(j)],UnitsPerTorpRate[trace]) /100.0;
         m^.units:=m^.units+anz*round( UnitsPerTorp *s^.Tl* s^.Tl );
       end;  
-            
+      if (s^.when > TTurn^.data^.ship[j]^.when) then dec(s^.TFnum,anz); {Torpedos vermindern für Temp-Schiffe}      
       if ((field>0) and (mine2[field]<>NIL)) then begin
         shipok[j]:=True;
         m1:=mine2[field];
@@ -3841,12 +3818,12 @@ begin
               end else begin
                 m^.units:=m^.units-anz*round(s^.Tl*s^.Tl*UnitsPerTorp);
               end;
-              scooped[j]:=scooped[j]+anz;
               if (anz>0) then begin
               {writeln('Scoop ',j,' ',i,' ',anz,' '); }
+                scooped[j]:=scooped[j]+anz;
                 shipok[j]:=TRUE;
+                if (s^.when > TTurn^.data^.ship[j]^.when) then inc(s^.TFnum,anz); {Torpedos erhöhen für Temp-Schiffe}
                 if (ship=j) then inc(return,anz);       {genau dieses Schiff suche ich}
-                inc(s^.TFnum,anz);                      {Torpedos erhöhen}
               end;
             end;
           {if (ship=j) then writeln('Ship ',j,' Scooped: ',scooped[j],' Return: ',return,' '); }
@@ -3866,7 +3843,7 @@ begin
       if (m<>NIL) and (m^.web and 1=0) then begin
         for j:=i+1 to NUM_MINES do begin
           m1:=mine2[j];
-          if (m<>NIL) and (m1<>NIL) and (m1^.web and 1=0) then begin
+          if (m1<>NIL) and (m1^.web and 1=0) then begin
             if (not IsAllied(2,m^.owner,m1^.owner)) 
                and (sqrt(m^.units)+sqrt(m1^.units)>distance(m1^.x,m1^.y,m^.x,m^.y)) then begin
               while ((m<>NIL) and (m1<>NIL)) do begin
@@ -3879,6 +3856,7 @@ begin
         end;
       end;
     end;
+    
     for i:=1 to NUM_MINES do begin
       m:=mine2[i];                {Simulated Data}
       m1:=TTurn^.data^.mines[i];  {Original Data}
@@ -3903,13 +3881,13 @@ begin
         else begin
           DrawMark(xx,yy,DarkGray,mrkCactus);
           OutTextXY(xx,yy,'Swept Out');
-          end;
+        end;
   {      if (i=39) or (i=105) then write(i,' ',TTurn^.data^.mines[i]^.units,' ',m^.units,' ',m^.web,
         ' ',m^.web and 1,' // '); Quapla}
         SetTextJustify(LeftText,TopText);
-          if UseSmallFont then SetTextStyle(DefaultFont,HorizDir,1);
+        if UseSmallFont then SetTextStyle(DefaultFont,HorizDir,1);
         SetColor(black);
-        if (m1<>NIL) then begin
+        if (m1<>NIL) then begin             {Clear old Minefiled Data on Sceen}
           if (m^.web and 1=0) then m^.units:=Trunc(m1^.units*(100.0-MineDecayRate)/100.0)
           else m^.units:=Trunc(m1^.units*(100.0-WebMineDecayRate)/100.0);
           DrawWCircle(xx,yy,Round(Sqrt(MaxL(m^.units,0))*ratio2/ratio1))

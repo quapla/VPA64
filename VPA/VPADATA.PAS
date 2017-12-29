@@ -15,8 +15,8 @@ Interface
 
 uses    Mouse,AuxF,StrF,Graph, Config; 
 
-const   Version = '3.74';
-        VerNum  = 374;
+const   Version = '3.76';
+        VerNum  = 376;
 
 const   NUM_SHIPS    = 999;
         NUM_PLANETS  = 500;
@@ -560,7 +560,7 @@ const
         TechRace: array [TLtype] of int = (8,1,7,9);
         MIT     : MITptr = nil;
 
-    MinSM   : int = 1000;
+        MinSM   : int = 1000;
         MaxSM   : int = 0;
         today   : int = 0;
         Stamp   : TimeStamp = #0#0#0#0#0#0#0#0#0#0#0#0#0#0#0#0#0#0;
@@ -932,7 +932,7 @@ function  PlanetIncome (p:pptr; id:int; accurate:boolean) : long;
 function  MiningRate (p:pptr; NTDMc:long; NTDMm:int; plimited:boolptr) : int;
 function  MaxPlanetStruct (p:pptr; limit:int) : int;
 function  HissHChange (id:int) : int;
-function  GetShipsOverPlanet (id, myrace:int; move:boolean) : int;
+function  GetShipsOverPlanet (id, myrace:int) : int;
 function  CHappyChange (id:int; accurate:boolean) : int;
 function  NHappyChange (id:int; accurate:boolean) : int;
 procedure CalcMaxPop(plan:pptr;var colo,ming,maxc,grow,maxnat,grownat,GAmin,GAmax, GA, GARem:longint);
@@ -1911,26 +1911,24 @@ function MaxPlanetStruct (p:pptr; limit:int) : int;
 
 function HissHChange (id:int) : int;
 begin
-  HissHChange:=Min(GetShipsOverPlanet(id,2,FALSE),MaxShipsHissing)*HissEffect;	
+  HissHChange:=Min(GetShipsOverPlanet(id,2),MaxShipsHissing)*HissEffect;
 end;
   
-function GetShipsOverPlanet (id, myrace:int; move:boolean) : int;
+function GetShipsOverPlanet (id, myrace:int) : int;
 {Parameter: id:     Ships over that Planet next turn
-            MyRace: 2:  Mission Hisss
-                    4:  Mission Pillage
-                    10: Mission RGA
-            move:   TRUE/FALSE (seek ship after move)
-						
-						uses record: GSOP
-                    }
-  var   k,hn,x,y: int;
+                        Ship ID [1]
+                        Turn [2]
+            MyRace: 2:  Mission Hisss [3]
+                    4:  Mission Pillage [4]
+                    10: Mission RGA [5]
+                    50: Heat 50 [6]
+                    0:  Cool 0 [7]
+                    100:Heat 100 [8]
+            uses record: GSOP[x]}
+  var   k,x,y: int;
         h       : SRec;
   begin		
-    hn:=0; 
-{		write(id,' ',myrace,' ');
-		if (move) then write('True ') else write('False ');
-		if (showF) then writeln('True ') else writeln('False ');}
-    GetShipsOverPlanet:=hn; 
+    GetShipsOverPlanet:=0;
 		if (GSOP[1]<>id) or (GSOP[2]<>turn) then begin
 			x:=TTurn^.data^.xyplan[id,1];
 			y:=TTurn^.data^.xyplan[id,2];
@@ -1941,22 +1939,22 @@ function GetShipsOverPlanet (id, myrace:int; move:boolean) : int;
 				if (TTurn^.data^.ship[k]<>NIL) then begin 
           h:=TTurn^.data^.ship[k]^;
           if (h.when=turn) then begin
-            if (h.x=x) and (h.y=y) and (h.weapons>0) and (h.fuel>0) then begin {before move! QUAPLA!!}
+            if (h.x=x) and (h.y=y) and (h.weapons>0) and (h.fuel>0) then begin {Missions before move! QUAPLA!!}
   {Hiss}			if (h.mission in [9, ExtMissionsStartAt+11]) and (Race[RealShipOwner(k)]=2)
-                      then inc(GSOP[3]);				
-  {HEAT 50}   if IsShipFunc(h,hfHeat50) then inc(GSOP[6]);
-  {COOL 50}   if IsShipFunc(h,hfCool50) then inc(GSOP[7]);
-  {HEAT 100}  if IsShipFunc(h,hfHeat100) then inc(GSOP[8]); 
+                      then begin inc(GSOP[3]); continue; end;
+  {HEAT 50}   if IsShipFunc(h,hfHeat50) then begin inc(GSOP[6]); continue; end;
+  {COOL 50}   if IsShipFunc(h,hfCool50) then begin inc(GSOP[7]); continue; end;
+  {HEAT 100}  if IsShipFunc(h,hfHeat100) then begin inc(GSOP[8]); continue; end;
             end; 
-            if (showF) and (move) then begin			{Move Ships only if ShowF and move:TRUE}
+            if (showF) then begin	                                        {Mission after Move, only if ShowF}
               if (UnderTow(k)>0) then h:=TTurn^.data^.ship[UnderTow(k)]^; {being towed}
               CalcMove(h,StdTowPtr(h),No);  
             end;
             if (h.x=x) and (h.y=y) and (h.weapons>0) and (h.fuel>0) then begin {after move}
   {Pill}		  if (h.mission in [9, ExtMissionsStartAt+11]) and (Race[RealShipOwner(k)]=4)
-                      then inc(GSOP[4]);				
+                      then inc(GSOP[4]);
   {RGA}	  		if (h.mission in [9, ExtMissionsStartAt+11]) and (Race[RealShipOwner(k)]=10)
-                      then inc(GSOP[5]);				
+                      then inc(GSOP[5]);
             end; 
           end;        
         end; 
@@ -1973,29 +1971,6 @@ function GetShipsOverPlanet (id, myrace:int; move:boolean) : int;
 	end;
 
 
-(*  
-function GetShipsOverPlanet (id, myrace:int; move:boolean) : int;
-  var   k,hn,x,y: int;
-        h       : sptr;
-  begin
-    hn:=0; 
-    with TTurn^.data^ do
-    begin
-      x:=xyplan[id,1];
-      y:=xyplan[id,2];
-      for k:=1 to 999 do
-      begin
-        h:=ship[k];
-        if (h<>nil) and (h^.when=turn) and (h^.x=x) and (h^.y=y) and
-        (h^.mission in [9, ExtMissionsStartAt+11]) and (h^.weapons>0) and (h^.fuel>0) then
-        if (Race[RealShipOwner(k)]=myrace) then inc(hn); {Special Mission for Race}
-      end;
-    end;
-
-    GetShipsOverPlanet:=hn;
-  end;
-*)  
-
 function CHappyChange ( id:int; accurate:boolean) : int;
   var   i       : int;
         p       : pptr;
@@ -2011,8 +1986,8 @@ function CHappyChange ( id:int; accurate:boolean) : int;
       if (colonists>0) and (owner<>-1) and (tempCtax<>-1) and
          (climate<>-1) and (mines<>-1) and (factories<>-1) then begin
             i:=Min(HissHChange(id),Max(100-Cstat,0));						
-            if GetShipsOverPlanet(id,4,TRUE) > 0 then i:=i-10; {Pillage}
-            if GetShipsOverPlanet(id,10,TRUE) > 0 then i:=i-60; {RGA}
+            if GetShipsOverPlanet(id,4) > 0 then i:=i-10; {Pillage}
+            if GetShipsOverPlanet(id,10) > 0 then i:=i-60; {RGA}
             i:=i+trunc( 1000-Sqrt(colonists)-tempCtax*80
                       -Abs(climate-IIF(Race[owner]=7,0,50))*3
                       -(mines+factories) div 3 ) div 100;
@@ -2036,9 +2011,9 @@ function NHappyChange (id:int; accurate:boolean) : int;
       if (Nrace>0) and (natives>0) and (Ntax<>-1) and (Ngovt<>-1) and
          (mines<>-1) and (factories<>-1) then begin
             i:=Min(HissHChange(id),Max(100-Nstat,0)); {Hisss Quapla}
-            if GetShipsOverPlanet(id,4,accurate) > 0 then i:=i-10; 
+            if GetShipsOverPlanet(id,4) > 0 then i:=i-10; 
 						{Pillage+RGA no move with accurate=false}
-            if GetShipsOverPlanet(id,10,accurate) > 0 then i:=i+Min(30,Max(100-(Nstat+i),0)); {RGA}         
+            if GetShipsOverPlanet(id,10) > 0 then i:=i+Min(30,Max(100-(Nstat+i),0)); {RGA}         
             i:=i+trunc( (500-Sqrt(natives)-tempNtax*85
                      -(mines+factories) div 2+Ngovt*50 )/100)
                      +IIF(Nrace=4,10,0); (*Dacian*)
@@ -2074,11 +2049,11 @@ function NHappyChange (id:int; accurate:boolean) : int;
       end;
       
       {Pillage/RGA Colonists}
-      if (GetShipsOverPlanet(PlanetID(plan), 4, TRUE)>0) then begin 
+      if (GetShipsOverPlanet(PlanetID(plan), 4)>0) then begin 
         colo := colo - Trunc((colo * 0.2)+20.9);
         newnat := natives - Trunc((colo * 0.2)+120.9);
         end else newnat := natives;
-      if (GetShipsOverPlanet(PlanetID(plan), 10, TRUE)>0) then colo := trunc (colo * 0.8);
+      if (GetShipsOverPlanet(PlanetID(plan), 10)>0) then colo := trunc (colo * 0.8);
 
       
       {Maximum population: maxc}
@@ -2688,7 +2663,7 @@ PROCEDURE CalcMove (var sh:SRec; tow_sh:sptr; limit_fuel:boolean);
       if HyperDrive and (IsShipFunc(sh,hfHyperDrive)) and (_hypdist>0)  {only true if HYP/AHP}
         then begin
         { in PHost, a 340 ly jump is exact; in THost it isn't. }
-        if PHOST then i:=0 else i:=1;
+        if (PHOST or Addon.NU) then i:=0 else i:=1;
         if (dist_squared-i>=long(_hypdist-10)*(_hypdist-10)) and (dist_squared+i<=long(_hypdist+10)*(_hypdist+10)) then
         begin
           dx:=wx; dy:=wy;
@@ -2704,7 +2679,7 @@ PROCEDURE CalcMove (var sh:SRec; tow_sh:sptr; limit_fuel:boolean);
         dec(fuel,_hypfuel);
         if HYPGravity then
         begin
-          if not PHOST then
+          if not (PHOST or Addon.NU) then
           begin
             gr0:=Gravity; i:=GravityRange; rw0:=RoundWells;
             Gravity:=Yes; GravityRange:=2; RoundWells:=No;
@@ -2712,7 +2687,7 @@ PROCEDURE CalcMove (var sh:SRec; tow_sh:sptr; limit_fuel:boolean);
           Location(x,y);      
           x:=LocationX;
           y:=LocationY;
-          if not PHOST then
+          if not (PHOST or Addon.NU) then
           begin
             Gravity:=gr0; GravityRange:=i; RoundWells:=rw0;
           end;

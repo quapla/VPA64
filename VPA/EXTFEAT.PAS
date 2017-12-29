@@ -1405,8 +1405,8 @@ begin
       
       (*
       {Pillage/RGA Colonists}
-      if (GetShipsOverPlanet (PlanetID(p), 4, TRUE)>0) then current := current - TRound ((current*0.2)+20);
-      if (GetShipsOverPlanet (PlanetID(p), 10, TRUE)>0) then current := trunc (current * 0.8);
+      if (GetShipsOverPlanet (PlanetID(p), 4)>0) then current := current - TRound ((current*0.2)+20);
+      if (GetShipsOverPlanet (PlanetID(p), 10)>0) then current := trunc (current * 0.8);
       *)
       
       {cyborg assimilates natives first}

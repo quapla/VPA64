@@ -516,8 +516,8 @@ T       15      0       +9      Spacebar
 T       7       72      +       - enter Distance Mode
 T       15      0       +9      V
 T       7       72      +       - give ship away (PHost)
-T       15      0       +9      Shift-C
-T       7       72      +       - remote Control (PHost)
+T       15      0       +9      Shift-C/Q
+T       7       72      +       - remote Control / display ship functions (PHost)
 T       15      0       +9      Shift-Z
 T       7       72      +       - change ship list sort order
 T       15      0       +9      Ctrl-N

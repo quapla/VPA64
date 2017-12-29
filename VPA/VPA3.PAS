@@ -1498,6 +1498,7 @@ procedure BuildStructures (mfd:MFDtype);                        { M.O.T.}
         end;
       end;
     end;
+  
   begin
     if (turn<>today) or (lplan=nil) or (lplan^.when<>today) or (lplan^.owner<>player) then Exit;
     with lplan^ do
@@ -1509,7 +1510,7 @@ procedure BuildStructures (mfd:MFDtype);                        { M.O.T.}
       begin
         if colonists<=mfdFNum[mf] then mfd1[mf]:=colonists
           else if (Addon.nu) then 
-            mfd1[mf]:=Trunc(Sqrt(colonists-mfdFNum[mf]))+mfdFNum[mf] {NU makes trunc not round}
+            mfd1[mf]:=Trunc(Sqrt(colonists-mfdFNum[mf]))+mfdFNum[mf]        {NU makes trunc not round}
             else mfd1[mf]:=Round(Sqrt(colonists-mfdFNum[mf]))+mfdFNum[mf];
         mfd1[mf]:=Max(mfd0[mf],mfd1[mf]); { mfd1 must be >= mfd0 }
       end;
