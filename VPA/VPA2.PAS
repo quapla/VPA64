@@ -300,18 +300,19 @@ procedure DrawFlyPath (h:sptr; sx1,sy1,heading,warp,wx,wy:int; c:byte; var DrawC
                (h^.fuel=0) or
                (h^.fuel=_fuel)or
                ((Phost)and(AllowAlliedChunneling));
-          for i:=1 to 999 do
+          
+          for i:=1 to NUM_SHIPS do                                           {Can chunnel from}
           begin
             fh:=TTurn^.data^.ship[i];
             with fh^ do
             if (fh<>nil) and (when=turn) and (x=xx) and (y=yy) and
                (warp=0) and (fuel>=50) and (damage<DamageLevelForChunnelFail) and
                (IsShipFunc3(fh^,SPC_Chunneling,SPC_ChunnelOthers,IIF(i=h^.ship_id,SPC_ChunnelSelf,-1))) and
-               (UnderTow(i)=0) and
+               (UnderTow(i)=0) and (mission<>ExtMissionsStartAt+18) and
                ((owner=h^.owner) or (h^.fcode=fcode) or if1) then
             begin
               Val(fcode,fc,fa);
-              if (fa=0) and (fc>0) and (fc<=999) then                  {FC set on target?}
+              if (fa=0) and (fc>0) and (fc<=NUM_SHIPS) then                  {FC set on target?}
               begin
                 fh1:=TTurn^.data^.ship[fc];
                 { When fuel>0 we are sure that RST with this ship was loaded,
@@ -337,33 +338,33 @@ procedure DrawFlyPath (h:sptr; sx1,sy1,heading,warp,wx,wy:int; c:byte; var DrawC
             end;
           end;
       { Chunnel to Ship impemented 26.2.11 by Quapla sfplanets@gmx.de}
-        if (IsShipFunc(h^,hfChunneling)) then                       {Ship can chunnel?}
+        if (IsShipFunc3(h^,SPC_Chunneling,SPC_ChunnelTarget,-1)) then                       {Ship can chunnel-to?}
           begin
             with h^ do 
                 if (when=turn) and (warp=0) and (fuel>0)  and
                    (UnderTow(ship_id)=0) 
-                then begin 
+                then begin
                 xx:=h^.x; yy:=h^.y;
                 Abs2Scr(xx,yy,xx,yy);                      { Set screen position of destination } 
-                for i:=1 to 999 do 
+                for i:=1 to NUM_SHIPS do 
                   begin
                   fh:=TTurn^.data^.ship[i];
                   if (fh<>NIL) then begin
-                    with fh^ do Val(fcode,fc,fa);
-                    with fh^ do 
-                    if (h^.ship_id=fc) and (when=turn) and
-                    (warp=0) and (fuel>=50)  and (damage<DamageLevelForChunnelFail) and 
-                    { (IsShipFunc3(fh^,SPC_Chunneling,SPC_ChunnelOthers,IIF(i=h^.ship_id,SPC_ChunnelSelf,-1))) and  
-                     // do not understand this, replaced by // }
-                    (IsShipFunc(fh^,hfChunneling)) and (UnderTow(i)=0) and
-                    (Distance2(h^.x,h^.y,x,y)>=MinimumChunnelDistance*MinimumChunnelDistance) and 
-                    ( (owner=h^.owner) or ((Phost) and (AllowAlliedChunneling))) then 
-                      begin                                        {fh chunnels to h}
-                        SetColor(IIF(showT,DScolorO xor DScolorR,DScolorO));
-                        SetLineStyle(DottedLn,0,NormWidth);
-                        Abs2Scr(fh^.x,fh^.y,fc,fa);                { Set screen position of origin }
-                        DrawWLine(xx,yy,fc,fa,Yes);
-                        DrawChunnel := True;
+                    with fh^ do begin
+                      Val(fcode,fc,fa);
+                      if (h^.ship_id=fc) and (when=turn) and
+                      (warp=0) and (fuel>=50)  and (damage<DamageLevelForChunnelFail) and 
+                      { (IsShipFunc(fh^,hfChunneling)) and  // changed back 30.12.17 Quapla}
+                      (IsShipFunc3(fh^,SPC_Chunneling,SPC_ChunnelSelf,-1)) and (mission<>ExtMissionsStartAt+18) and
+                      (UnderTow(i)=0) and (Distance2(h^.x,h^.y,x,y)>=MinimumChunnelDistance*MinimumChunnelDistance) and 
+                      ( (owner=h^.owner) or ((Phost) and (AllowAlliedChunneling))) then 
+                        begin                                        {fh chunnels to h}
+                          SetColor(IIF(showT,DScolorO xor DScolorR,DScolorO));
+                          SetLineStyle(DottedLn,0,NormWidth);
+                          Abs2Scr(fh^.x,fh^.y,fc,fa);                { Set screen position of origin }
+                          DrawWLine(xx,yy,fc,fa,Yes);
+                          DrawChunnel := True;
+                        end;
                       end;
                     end;
                   end;
@@ -397,7 +398,7 @@ procedure DrawFlyPath (h:sptr; sx1,sy1,heading,warp,wx,wy:int; c:byte; var DrawC
       else if warp>0 then
       begin
         hk:=long(warp*warp)*ratio2/ratio1;
-        if (h<>nil) and (IsShipFunc(h^,hfGravitonic)) then hk:=hk*2;
+        if (h<>nil) then if (IsShipFunc(h^,hfGravitonic)) then hk:=hk*2;
         inc(sx2,Round(hk*Sin(heading*Pi/180.0)));
         dec(sy2,Round(hk*Cos(heading*Pi/180.0)));
       end;
@@ -529,7 +530,7 @@ procedure DrawShipRange;
         if (n1<>-1) and (n1<>0) then               { tow }
         begin
           h1:=TTurn^.data^.ship[n1];
-          if (h1<>nil) and (h1^.mass<>-1) then mm:=mm+h1^.mass;
+          if (h1<>nil) then if (h1^.mass<>-1) then mm:=mm+h1^.mass;
         end;
         i2:=ww*ww;
         if (IsShipFunc(lship^,hfGravitonic)) then i2:=i2*2;
@@ -1171,7 +1172,7 @@ procedure LockDistTarget (xx,yy:int);
         if n1>0 then               { tow }
         begin
           h1:=TTurn^.data^.ship[n1];
-          if (h1<>nil) and (h1^.mass<>-1) then inc(mm,h1^.mass);
+          if (h1<>nil) then if (h1^.mass<>-1) then inc(mm,h1^.mass);
           if TSh=n1 then inc(mm,TN+TT+TD+TM+TC+TS);
         end;
       end;
@@ -1490,7 +1491,7 @@ procedure InitObjList;
     begin
       if showM then
         for i:=1 to 500 do
-          if (mines[i]<>nil) and (mines[i]^.x=lx) and (mines[i]^.y=ly) then
+          if (mines[i]<>nil) then if (mines[i]^.x=lx) and (mines[i]^.y=ly) then
           begin
             if lock=i or LockM then ObjL0:=ObjN div 10;
             inc(ObjN);
@@ -1498,7 +1499,7 @@ procedure InitObjList;
       MineN:=ObjN;
       if showI then
         for i:=1 to 50 do
-          if (ion[i]<>nil) and (ion[i]^.x=lx) and (ion[i]^.y=ly) then
+          if (ion[i]<>nil) then if (ion[i]^.x=lx) and (ion[i]^.y=ly) then
           begin
             if lock=i or LockI then ObjL0:=ObjN div 10;
             inc(ObjN);
@@ -1506,7 +1507,7 @@ procedure InitObjList;
       IonN:=ObjN;
       if showU then
         for i:=0 to 199 do
-          if (worm[i]<>nil) and (worm[i]^.x=lx) and (worm[i]^.y=ly) then
+          if (worm[i]<>nil) then if (worm[i]^.x=lx) and (worm[i]^.y=ly) then
           begin
             if lock=i or LockW then ObjL0:=ObjN div 10;
             inc(ObjN);
@@ -1514,7 +1515,7 @@ procedure InitObjList;
       WormN:=ObjN;
       if showU then
         for i:=1 to 100 do
-          if (ufo[i]<>nil) and (ufo[i]^.x=lx) and (ufo[i]^.y=ly) then
+          if (ufo[i]<>nil) then if (ufo[i]^.x=lx) and (ufo[i]^.y=ly) then
           begin
             if lock=i or LockU then ObjL0:=ObjN div 10;
             inc(ObjN);
@@ -1570,7 +1571,7 @@ function ShipNumXY (h:sptr; x,y:int) : word;
     for i:=1 to NUM_SHIPS do
       if ShipIsHere(i,x,y) then begin
         inc(k);
-        if ((h<>nil) and (TTurn^.data^.ship[i]=h)) then Break;
+        if (h<>nil) then if (TTurn^.data^.ship[i]=h) then Break;
       end;
     ShipNumXY:=k;
   end;
@@ -1592,7 +1593,7 @@ function GoToMinesXY (var m:mptr; x,y,k:int) : int;
   begin
     with TTurn^.data^ do
     for i:=1 to 500 do
-      if (mines[i]<>nil) and (mines[i]^.x=x) and (mines[i]^.y=y) then
+      if (mines[i]<>nil) then if (mines[i]^.x=x) and (mines[i]^.y=y) then
       begin
         m:=mines[i];
         dec(k);
@@ -1607,7 +1608,7 @@ function GoToIonXY (var ii:iptr; x,y,k:int) : int;
   begin
     with TTurn^.data^ do
     for i:=1 to 50 do
-      if (ion[i]<>nil) and (ion[i]^.x=x) and (ion[i]^.y=y) then
+      if (ion[i]<>nil) then if (ion[i]^.x=x) and (ion[i]^.y=y) then
       begin
         ii:=ion[i];
         dec(k);
@@ -1622,7 +1623,7 @@ function GoToWormXY (var w:wptr; x,y,k:int) : int;
   begin
     with TTurn^.data^ do
     for i:=0 to 199 do
-      if (worm[i]<>nil) and (worm[i]^.x=x) and (worm[i]^.y=y) then
+      if (worm[i]<>nil) then if (worm[i]^.x=x) and (worm[i]^.y=y) then
       begin
         w:=worm[i];
         dec(k);
@@ -1637,7 +1638,7 @@ function GoToUfoXY (var u:uptr; x,y,k:int) : int;
   begin
     with TTurn^.data^ do
     for i:=1 to 100 do
-      if (ufo[i]<>nil) and (ufo[i]^.x=x) and (ufo[i]^.y=y) then
+      if (ufo[i]<>nil) then if (ufo[i]^.x=x) and (ufo[i]^.y=y) then
       begin
         u:=ufo[i];
         dec(k);
@@ -1698,8 +1699,8 @@ procedure ObjList;
     {$IFDEF VPACC}
     { this re-uses the place where VPA usually says '<Planet>'. When
       we are at a planet, there's no point in going to one :-) }
-    if (PlanN<>0) and (ltype=LockP) and (turn=today) and PHOST and EnableGive
-        and (planet[PlanN]<>nil) and (planet[PlanN]^.owner=player) then
+    if (planet[PlanN]<>nil) then if (PlanN<>0) and (ltype=LockP) and (turn=today) and PHOST and EnableGive
+        and (planet[PlanN]^.owner=player) then
     begin
       phc := GetPHostCmd(phc_GivePlanet, PlanN);
       if phc<>nil then begin
@@ -1816,8 +1817,8 @@ procedure ObjList;
         OutTextXY(640-7*8,ListY,'P');
       end;
       with TTurn^.data^ do
-      if (lbase=nil) and (eplan[PlanN].activity and EP_Base<>0) and
-         (planet[PlanN]<>nil) and (planet[PlanN]^.build<>1) then
+      if (planet[PlanN]<>nil) then if (lbase=nil) and (eplan[PlanN].activity and EP_Base<>0) and
+         (planet[PlanN]^.build<>1) then
       begin
         k:=IIF(ltype=LockP,6,18);
         SetColor(IIF((base[PlanN]<>nil) or (newplan[PlanN] and NP_Base<>0),cPInfo,cOPInfo));
@@ -1846,7 +1847,7 @@ function CheckClone (baseId:int) : int;
     for i:=1 to ShipNumXY(NIL,x,y) do
     begin
       k:=GoToShipXY(h,x,y,i);
-      if (h<>nil) and (h^.when=turn) and (h^.owner=player) and not OwnShipDesign(player,h^.hull) then
+      if (h<>nil) then if (h^.when=turn) and (h^.owner=player) and not OwnShipDesign(player,h^.hull) then
         if h^.fcode<>'cln' then CheckClone:=0
                            else begin CheckClone:=k and LockLo; Exit end;
     end;
@@ -2072,14 +2073,14 @@ procedure ShipInfo;
           if PlanN<>0 then
           begin
             p:=TTurn^.data^.planet[PlanN];
-            if (p<>nil) and (p^.when=turn) and (p^.owner=player) then
+            if (p<>nil) then if (p^.when=turn) and (p^.owner=player) then
               l := min(intr_ship,p^.supplies);
           end;
           if (l<26) then j:=j+l else begin
             if ShipOrHullDoes(ship_id, int(SPC_Academy), -1, -1) then k:=EPAcademyScale[player] else k:=100;
             j:=j+25+trunc( Sqrt(8*(l-25))*(EPTrainingScale[player]*k/100) / (sqrt(Hulls[hull].crew) + 1));
           end;
-            {Still to do: Check friedly Planets, 10.12.17}
+            {Still to do: Check friendly Planets, 10.12.17}
         end
         else begin 
           {Expierence added by movement}
@@ -2245,7 +2246,7 @@ procedure ShipInfo;
         OutTextXY(MX0,176,'Crew :');
         SetColor(IIF(crew<>Hulls[hull].crew,Yellow,cSInfo));
         OutTextXY(MX0+7*8,176,NStr0(crew));
-        if (b<>nil) and (b^.fOp=1) and (b^.fShip=number) and (crew<>Hulls[hull].crew) then
+        if (b<>nil) then if (b^.fOp=1) and (b^.fShip=number) and (crew<>Hulls[hull].crew) then
         begin
           SetColor(LightGreen);
           OutTextXY(640-7*8,176,'(fixed)');
@@ -2260,7 +2261,7 @@ procedure ShipInfo;
           i:=damage;
           SetColor(LightRed);
           OutTextXY(MX0+8*8,184,NStr(i)+'%');
-          if (b<>nil) and (b^.fOp=1) and (b^.fShip=number) then i:=0
+          if (b<>nil) then if (b^.fOp=1) and (b^.fShip=number) then i:=0
           else i:=Max(i-Sup div 5-IIF((Race[owner]=6) and (mission=9) and (fuel>0),10,0),0); {fixed quapla}
           if i<damage then begin
             if i<=0 then
@@ -4122,7 +4123,7 @@ begin
 {y}     ord('y'): if RWMode then
                     if (distlock=0) and (ltype=LockS) then BuyShipTF
                     else if (ltype=LockP) and (lbase<>nil) then BuyBaseTF;
-{z}     ord('z'): CenterMap(mmx,mmy,Yes);
+  {z}     ord('z'): CenterMap(mmx,mmy,Yes);
 {^z}    26      : ResetShipsInWarp;
 {f1}    $3B00   : Exit;
 {_f1}   $5400   : ShowPlanetNextTurn;

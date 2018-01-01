@@ -15,8 +15,8 @@ Interface
 
 uses    Mouse,AuxF,StrF,Graph, Config; 
 
-const   Version = '3.76';
-        VerNum  = 376;
+const   Version = '3.77';
+        VerNum  = 377;
 
 const   NUM_SHIPS    = 999;
         NUM_PLANETS  = 500;

@@ -4501,7 +4501,9 @@ var
       OutTextXY(dx+2, dy+2, s1+' '+s2+' '+name);
       SetColor(white);
       if hull<>-1 then begin
-        OutTextXY(dx+224, dy+2, Hulls[hull].name);
+        if ShipExperience(fleetReport^[idx])>0 
+          then OutTextXY(dx+224, dy+2, Hulls[hull].name+' (L: ' + NStr0(ShipExperience(fleetReport^[idx])) + ')' )
+          else OutTextXY(dx+224, dy+2, Hulls[hull].name);
         OutTextXY(dx+432, dy+2, 'Score: '+NStr0(GetShipScoreCurrent(ship))); 
         s:='';
         if (bays>0) then s:=s + NStr(bays)+Proper(bays,' Fighter bay');

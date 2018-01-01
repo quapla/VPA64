@@ -23,7 +23,11 @@ type
    
   TowedByPtr = ^TowedByTable;
   TowedByTable = array [1..NUM_SHIPS] of int;
-
+  
+  mine2ptr  = ^MineTable;
+  MineTable = array [1..NUM_MINES] of mptr;
+  
+var MyMineSim       : array [1..2] of int;
   
 procedure BaseBuild;
 procedure PretendBuild;
@@ -46,6 +50,7 @@ uses    Graph,Screen,StrF,TCombat,Keyboard,Mouse,ExtFeat,vpa4,vpa2
 {$ENDIF};
 
 type    bldType = (bldH,bldE,bldW,bldT);
+        
 const   bldN    : array [bldType] of byte = (1,9,1,1);
         ShowAviableRes : Boolean   = Yes;
         ShowUpgradeCosts : Boolean = Yes;
@@ -98,6 +103,7 @@ var     ttt,ddd,mmm,ccc : long;
         b0              : BRec;
         keyOK           : boolean;
         mylock          : int;
+
 
 function UpgradeCost (l1,l2:byte) : long;
   var   c       : long;
@@ -1186,6 +1192,7 @@ BEGIN
             PretendHost;
             DrawFirst;
           end;
+{_q}    ord('Q'),
 {_f}    ord('F'): ShowAllHullfuncs(RaceHull[myrace,bldN[bldH]]);
         else    keyOK:=No;
       end;
@@ -1876,7 +1883,24 @@ begin
   end;
 
   {4b. Transfercodes + Give Ship + 'bum'}
-
+  
+  {4c. PHOST - Training}
+  if (PHOST) and (lplan <> nil) then begin
+    for i:=1 to NUM_SHIPS do
+    if (TempShips[i]<>nil) then 
+    if GoodShips^[i] then 
+    with TempShips[i]^ do begin
+      if (x = TTurn^.data^.xyplan[number,1]) and    
+         (y = TTurn^.data^.xyplan[number,2]) then begin {on that Planet}
+        if (mission=ExtMissionsStartAt+18) and (fuel>0) and (owner=lplan^.owner) then begin
+          Rd := min(intr_ship,lplan^.Supplies); { Use Supps for Training}
+          dec(lplan^.Supplies,Rd); {Still to do: Check friendly Planets, 10.12.17}
+          warp := 0;
+        end;
+      end;
+    end;
+  end;
+ 
   { 4d. Gather Mission }
   if (lplan <> nil) then begin
     for i:=1 to NUM_SHIPS do
@@ -1884,37 +1908,37 @@ begin
       if GoodShips^[i] then begin
         with TempShips[i]^ do begin
            if (x = TTurn^.data^.xyplan[number,1]) and    
-              (y = TTurn^.data^.xyplan[number,2]) then  {on that Planet}
-           if (owner=lplan^.owner) or (fcode=lplan^.fcode) or (lplan^.owner=0) then begin
-
-                case mission of 
-{fuel}          11: begin
-                      Rd := min(Hulls[hull].fuel-fuel,lplan^.N); { fill cargo with}
-                      inc(fuel, Rd); {up to max}
-                      dec(lplan^.N,Rd);
-                    end; 
-{dura}          12: begin
-                      Rd := min(Hulls[hull].cargo-T-D-M-Sup-colonists-TFnum,lplan^.D); { fill cargo with}
-                      inc(D,Rd); {up to max}
-                      dec(lplan^.D,Rd);
-                    end; 
-{trit}          13: begin
-                      Rd := min(Hulls[hull].cargo-T-D-M-Sup-colonists-TFnum,lplan^.T); { fill cargo with}
-                      inc(T,Rd); {up to max}
-                      dec(lplan^.T,Rd);
-                    end; 
-{moly}          14: begin
-                      Rd := min(Hulls[hull].cargo-T-D-M-Sup-colonists-TFnum,lplan^.M); { fill cargo with}
-                      inc(M, Rd); {up to max}
-                      dec(lplan^.M,Rd);
-                    end;
-{Sups}          15: begin
-                      Rd := min(Hulls[hull].cargo-T-D-M-Sup-colonists-TFnum,lplan^.Supplies); { fill cargo with}
-                      inc(Sup, Rd); {up to max}
-                      dec(lplan^.Supplies,Rd);
-                    end; 
-              end; {Case}  
-           end; 
+              (y = TTurn^.data^.xyplan[number,2]) then begin {on that Planet}
+             if (owner=lplan^.owner) or (fcode=lplan^.fcode) or (lplan^.owner=0) then begin
+                  case mission of 
+  {fuel}          11: begin
+                        Rd := min(Hulls[hull].fuel-fuel,lplan^.N); { fill cargo with}
+                        inc(fuel, Rd); {up to max}
+                        dec(lplan^.N,Rd);
+                      end; 
+  {dura}          12: begin
+                        Rd := min(Hulls[hull].cargo-T-D-M-Sup-colonists-TFnum,lplan^.D); { fill cargo with}
+                        inc(D,Rd); {up to max}
+                        dec(lplan^.D,Rd);
+                      end; 
+  {trit}          13: begin
+                        Rd := min(Hulls[hull].cargo-T-D-M-Sup-colonists-TFnum,lplan^.T); { fill cargo with}
+                        inc(T,Rd); {up to max}
+                        dec(lplan^.T,Rd);
+                      end; 
+  {moly}          14: begin
+                        Rd := min(Hulls[hull].cargo-T-D-M-Sup-colonists-TFnum,lplan^.M); { fill cargo with}
+                        inc(M, Rd); {up to max}
+                        dec(lplan^.M,Rd);
+                      end;
+  {Sups}          15: begin
+                        Rd := min(Hulls[hull].cargo-T-D-M-Sup-colonists-TFnum,lplan^.Supplies); { fill cargo with}
+                        inc(Sup, Rd); {up to max}
+                        dec(lplan^.Supplies,Rd);
+                      end; 
+                end; {Case}  
+             end; 
+           end; {if on planet}
         end;
      end;{with TempShips[i]^ do}
     end;
@@ -2268,13 +2292,11 @@ end;
        begin
          with TempShips[i]^ do
             if (GoodShips^[i]) then
-             if (IsShipFunc(TempShips[i]^,hfChunneling)) then
-             {we got all information about this ship}
-             begin
-               if (warp=0) and (fuel>=50) and
-                  (damage<DamageLevelForChunnelFail) and
-               (IsShipFunc(TempShips[i]^,hfChunneling)) and (_UnderTow(i)=0) then
-                {ship can chunnel (More PHOST params must be added) }
+             if (IsShipFunc3(TempShips[i]^,SPC_Chunneling,SPC_ChunnelOthers,IIF(i=TempShips[i]^.ship_id,SPC_ChunnelSelf,-1)))
+                 and (mission<>ExtMissionsStartAt+18) then begin  {ship can do chunnel}
+               if (warp=0) and (fuel>=50) and (damage<DamageLevelForChunnelFail) and
+                (_UnderTow(i)=0) then
+                {ship can chunnel}
                begin
                  xx:=x;
                  yy:=y;
@@ -2286,9 +2308,9 @@ end;
                    if (GoodShips^[fc]) then
                    with fh1^ do
                    if (fh1<>nil) and (when=turn) and (warp=0) and
-                      ((owner=TempShips[i]^.owner)or ((Phost)and(AllowAlliedChunneling)) )and
+                      ((owner=TempShips[i]^.owner) or ((Phost)and(AllowAlliedChunneling)) )and
                       (damage<DamageLevelForChunnelFail) and
-                      (IsShipFunc(fh1^,hfChunneling)) and (_UnderTow(fc)=0) and
+                      (IsShipFunc3(fh1^,SPC_Chunneling,SPC_ChunnelTarget,-1)) and (_UnderTow(fc)=0) and
                       (Distance2Wrap(xx,yy,x,y)>=MinimumChunnelDistance*MinimumChunnelDistance)
                       then
                      begin {Ship 'i' will be moved here x,y }
@@ -2300,17 +2322,19 @@ end;
                        if (TempShips[k]<>nil) then
                          begin
                            with TempShips[k]^ do
-                              if (GoodShips^[k]) then
-                               if (x=xx)and(y=yy)and(
-                               (warp=0) or (mission in [10,ExtMissionsStartAt+10]) or
-                               ((Race[owner]=3) and (mission in [9,ExtMissionsStartAt+9])) or
-                                 (fuel=0) or (owner=TempShips[k]^.owner)or(TempShips[k]^.fcode=fcode)
-                               )  then
+                             if (GoodShips^[k]) and (IsShipFunc3(TempShips[i]^,SPC_Chunneling,SPC_ChunnelOthers,-1)) then begin
+                               HullFound_ := (warp=0) or  {additional Chunnel conditions}
+                                             ShipIsCloaking(owner, Mission) or
+                                             (fuel=0) or
+                                             ((Phost)and(AllowAlliedChunneling));  
+                               if (x=xx) and (y=yy) and (warp=0) and (when=turn) and
+                                  ((owner=TempShips[k]^.owner) or (fcode=TempShips[k]^.fcode) or HullFound_)  then
                                {move this ship too}
                                begin
                                  TempShips[k]^.x := TempShips[i]^.x;
                                  TempShips[k]^.y := TempShips[i]^.y;
                                end;
+                             end;
                          end;
                      end;
                  end;
@@ -3561,20 +3585,21 @@ function MineSim (ship:int; TempShipsPtr: stptr) : int;
 var i,j,field,free,return:integer;
     m,m1:mptr;
     s:sptr;
-    mine2:array [1..NUM_MINES] of mptr;
+    mine2:^MineTable;
     scooped:array[1..NUM_SHIPS] of int;
     shipok:array[1..NUM_SHIPS] of BOOLEAN;
     xx,yy,xx1,yy1,sweep1,cfree:int;
-    tfield,trace,tweb:int;
-    dist,dist2,anz:long;
+    tfield,trace,tweb,anz:int;
+    dist,dist2:long;
     r1,r2,d,a:real;
     UnitsPerTorp:double;
+
 
   procedure MineSimDecay;
   var i:integer;
   begin
     for i:=1 to NUM_MINES do begin           
-      m:=mine2[i];
+      m:=mine2^[i];
       if (m<>NIL) then begin
         if (m^.web and 1=0) then m^.units:=Trunc(m^.units*(100.0-MineDecayRate)/100.0)
                       else m^.units:=Trunc(m^.units*(100.0-WebMineDecayRate)/100.0);
@@ -3583,8 +3608,13 @@ var i,j,field,free,return:integer;
   end;
 
 begin
+  if ship = MyMineSim[1] then begin
+    Minesim := MyMineSim[2];
+    exit;
+  end else MyMineSim[1] := ship;
+  
   return := 0;
-
+  
   if (ship =0) then begin         { Nur für Minesim-Anzeige nötig}
     MouseMove;
     MouseDisabled:=True;
@@ -3602,23 +3632,25 @@ begin
         shipok[i]:=False;
     end;
   end;
+  
+  CheckMem(sizeof(Mine2^)); GetMem(Mine2, sizeof(Mine2^));
   for i:=1 to NUM_MINES do begin
     m:=TTurn^.data^.mines[i];
     if ((m<>NIL) and (m^.units>0)) then begin
-      New(mine2[i]);
-      mine2[i]^:=m^;
+      New(mine2^[i]);
+      mine2^[i]^:=m^;
     end else
-      mine2[i]:=NIL;
+      mine2^[i]:=NIL;
   end;
 
    { Phase 0: Guess Mine-Alliances }
    for j:=1 to NUM_MINES do begin
-      m1:=mine2[j];
-      if (m1<>NIL) and (m1^.when=today) and (m1^.owner=player) then begin {was <>, fixed}
+      m1:=mine2^[j];
+      if (m1<>NIL) then if (m1^.when=today) and (m1^.owner=player) then begin {was <>, fixed}
          r1:=sqrt(m1^.units);
          for i:=1 to NUM_MINES do begin
-            m:=mine2[i];
-            if ((m<>NIL) and (m^.owner<>player) and
+            m:=mine2^[i];
+            if (m<>NIL) then if ((m^.owner<>player) and
                 (not IsAllied(2,m1^.owner,m^.owner)) and
                 (m1^.web=m^.web) and (m^.when=today)) then begin
                d:=sqrt(Distance2(m1^.x,m1^.y,m^.x,m^.y));
@@ -3638,7 +3670,7 @@ begin
   { Phase 2: lay  }
   for j:=1 to NUM_SHIPS do begin
     s:=TempShipsPtr^[j];
-    if ((s<>NIL) and (s^.when>turn-1) and (s^.launchers>0) and (s^.fuel>0)) then begin
+    if (s<>NIL) then if ((s^.when>turn-1) and (s^.launchers>0) and (s^.fuel>0)) then begin
       anz:=s^.TFnum;
       tweb:=0;
       tfield:=-1;
@@ -3670,52 +3702,51 @@ begin
         shipok[j]:=False;
         continue;                               {next ship}
       end;
+      if (ship=j) then begin 
+        return := -anz;       {genau dieses Schiff suche ich}
+        break;                {keine weiteren schiffe}
+      end;
       if (tfield<0) then continue;              {kein Minenlegen, next ship}
       field:=0;
-      free:=0;
+      free:=1;
       for i:=1 to NUM_MINES do begin
-        m:=mine2[i];
-        if ((m<>NIL) AND (m^.units>0)) then begin
+        m:=mine2^[i];
+        if (m<>NIL) and (m^.units>0) then begin
           dist:=Trunc(sqrt(m^.units)-(distance(s^.x,s^.y,m^.x,m^.y)));
-          if (dist>=0) then
-(*          writeln('i: ', i,' Field: ',field,' TF: ',tfield,' TWeb: ',tweb,'=',m^.web and 1,' Dist<0: ',dist,
-                  ' Trace: ',trace,'=',m^.owner); *)
+{         if (dist>=0) then
+          writeln('i: ', i,' Field: ',field,' TF: ',tfield,' TWeb: ',tweb,'=',m^.web and 1,' Dist<0: ',dist,
+                  ' Trace: ',trace,'=',m^.owner); }
           if ((field=0) and (dist>=0) and (tweb=(m^.web and 1)) and (trace=m^.owner) and
              ((tfield=i) or (tfield=0))) then begin
                if field=0 then begin field:=i; dist2:=dist; 
                end else if (dist<dist2) then begin field:=i; dist2:=dist; end;   {Field closer to ship?}
           end;
-        end else begin
-          if ((m=NIL) and (free=0)) then free:=i;
-        end;
-      end;
-      if (ship=j) then begin 
-        return := -anz;       {genau dieses Schiff suche ich}
-        break;                {keine weiteren schiffe}
+        end else if (free=1) then free:=i;
       end;
       if ((field=0) and (tfield=0)) then begin
         field:=free;
-        if (mine2[free]=NIL) then New(mine2[free]);
-        m:=mine2[free];
-        UnitsPerTorp := minL(UnitsPerTorpRate[realshipowner(j)],UnitsPerTorpRate[trace]) /100.0;
-        m^.units:=anz*round( UnitsPerTorp *s^.Tl* s^.Tl );
+        if (mine2^[free]=NIL) then New(mine2^[free]); 
+        m:=mine2^[free];
+        m^.units:=0;      {to be filled later}
         m^.x:=s^.x;
         m^.y:=s^.y;
         m^.owner:=trace;
         m^.web:=tweb;
-      end else if ((field=tfield) or ((field>0) and (tfield=0))) then begin
-(*        writeln('Field: ',field,' TF: ',tfield,' TWeb: ',tweb,' Dist: ',dist); *)
-        m:=mine2[field];
+      end;
+      if ((field=tfield) or ((field>0) and (tfield=0))) then begin
+{        writeln('Field: ',field,' TF: ',tfield,' TWeb: ',tweb,' Dist: ',dist2,' Units B4: ',Trunc(sqrt(m^.units)),
+        ' Anz: ',(anz),' Ship: ',j); }
+        m:=mine2^[field];
         UnitsPerTorp := minL(UnitsPerTorpRate[realshipowner(j)],UnitsPerTorpRate[trace]) /100.0;
         m^.units:=m^.units+anz*round( UnitsPerTorp *s^.Tl* s^.Tl );
       end;  
       if (s^.when > TTurn^.data^.ship[j]^.when) then dec(s^.TFnum,anz); {Torpedos vermindern für Temp-Schiffe}      
-      if ((field>0) and (mine2[field]<>NIL)) then begin
+      if ((field>0) and (mine2^[field]<>NIL)) then begin
         shipok[j]:=True;
-        m1:=mine2[field];
+        m1:=mine2^[field];
         r1:=sqrt(m1^.units);
         for i:=1 to NUM_MINES do begin
-          m:=mine2[i];
+          m:=mine2^[i];
           if ((m<>NIL) and (not IsAllied(2,m1^.owner,m^.owner)) and (m1^.web=m^.web)) then begin
             d:=sqrt(Distance2(m1^.x,m1^.y,m^.x,m^.y));
             r2:=sqrt(m^.units);
@@ -3756,9 +3787,9 @@ begin
   { Phase 3: sweep+scoop }
   for j:=1 to NUM_SHIPS do begin
     s:=TempShipsPtr^[j];
-    if ((s<>NIL) and (s^.when>turn-1) and (s^.fuel>0)) then begin
+    if (s<>NIL) then if (s^.when>turn-1) and (s^.fuel>0) then begin
       if (s^.mission in [2,ExtMissionsStartAt+3]) then sweep1:=s^.weapons*s^.Wl*s^.Wl
-                                                  else continue;                {was: sweep1:=0;  why?}
+                                                  else sweep1:=0;                {was: continue;/sweep1:=0;  why?}
       (* if (s^.mission<0) then
         sweep1:=hulls[s^.hull].weapons*10*10; *)
       dist2:=0; {not in ion storm}
@@ -3771,8 +3802,8 @@ begin
         end;
       end;
       for i:=1 to NUM_MINES do begin
-        m:=mine2[i];
-        if ((m<>NIL) AND (m^.units>0)) then begin
+        m:=mine2^[i];
+        if (m<>NIL) then if (m^.units>0) then begin
           dist:=Trunc((distance(s^.x,s^.y,m^.x,m^.y))-sqrt(m^.units));
       
           { sweep }
@@ -3839,10 +3870,10 @@ begin
     
     { Phase 5: Explosion }
     for i:=1 to NUM_MINES-1 do begin
-      m:=mine2[i];
-      if (m<>NIL) and (m^.web and 1=0) then begin
+      m:=mine2^[i];
+      if (m<>NIL) then if (m^.web and 1=0) then begin
         for j:=i+1 to NUM_MINES do begin
-          m1:=mine2[j];
+          m1:=mine2^[j];
           if (m1<>NIL) and (m1^.web and 1=0) then begin
             if (not IsAllied(2,m^.owner,m1^.owner)) 
                and (sqrt(m^.units)+sqrt(m1^.units)>distance(m1^.x,m1^.y,m^.x,m^.y)) then begin
@@ -3858,7 +3889,7 @@ begin
     end;
     
     for i:=1 to NUM_MINES do begin
-      m:=mine2[i];                {Simulated Data}
+      m:=mine2^[i];                {Simulated Data}
       m1:=TTurn^.data^.mines[i];  {Original Data}
       if (m<>NIL) then begin
         Abs2Scr(m^.x,m^.y,xx,yy);
@@ -3907,8 +3938,10 @@ begin
     MouseOn;
   end;                                      {End Ship=0}
   for i:=1 to NUM_MINES do
-    if (mine2[i]<>NIL) then Dispose(mine2[i]);
+    if (mine2^[i]<>NIL) then Dispose(mine2^[i]); 
+  FreeMem(Mine2, sizeof(Mine2^));
   {writeln('Ship ',j,' Scooped: ',scooped[j],' Return: ',return,' '); }
+  MyMineSim[2] := return;
   Minesim := return;
 end;
 

@@ -1094,6 +1094,28 @@ function ChooseMission (var misn:int; var md1,md2:boolean; sh:sptr; race:int; no
           SetColor(Yellow);
           OutTextXY(x,y,mp^.name);
           SetColor(cSInfo);
+(*
+{ Quapla not finished....          }
+          if mis=ExtMissionsStartAt+18 then
+          begin
+            OutTextXY(x,Y+5*8, 'Experience added:');
+            OutTextXY(x,Y+6*8, '-----------------');
+            if (misn = mis) then
+              if value2>25 then
+                OutTextXY(x,Y+8*8,Nstr0PAd(value2,4)+' Sup '+
+                  NStr0Pad(25+trunc( Sqrt(8*(value2-25))*(EPTrainingScale[player] *
+                  (iif(ShipOrHullDoes(sh^.ship_id, int(SPC_Academy), -1, -1),EPAcademyScale[player],100)/100)) /
+                  (sqrt(Hulls[hull].crew) + 1)),4) +' EXP')
+              else
+                OutTextXY(x,Y+8*8,NStr0Pad(value2,4)+' Sup '+NStr0Pad(value2,4)+' EXP');
+            OutTextXY(x,Y+10*8, '  25 Sup   25 EXP');
+            for i:=1 to 5 do 
+              OutTextXY(x,Y+(10+i)*8,Nstr0PAd(i*500,4)+' Sup '+
+                NStr0Pad(25+trunc( Sqrt(8*((i*500)-25))*(EPTrainingScale[player] *
+                (iif(ShipOrHullDoes(sh^.ship_id, int(SPC_Academy), -1, -1),EPAcademyScale[player],100)/100)) /
+                (sqrt(Hulls[hull].crew) + 1)),4) +' EXP');
+          end;
+*)
           if md1 then
           begin
             SetColor(cSInfo);
@@ -1160,7 +1182,7 @@ procedure SetMission;
     LockReservedMemory;
     if gmt then
     repeat
-            if (mis<>lship^.mission) and ((mis=9) or (lship^.mission=9)) then GSOP[1]:=0;
+      if (mis<>lship^.mission) and ((mis=9) or (lship^.mission=9)) then GSOP[1]:=0;
                 {Reset GetShipsOverPlanet, Ships will be recalculated}
       if mis=7 then
       begin

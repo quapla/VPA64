@@ -26,6 +26,7 @@ function  Value (s:str20) : longint;
 function  NStr (a:longint) : str20;
 function  NStr0 (a:longint) : str20;
 function  NStr00 (a:longint; s0:str20) : str20;
+{function NStr0Pad (a:longint; b:byte) : str20;}
 function  NSStr(a:longint):str20;
 function  NStrMax (a:longint; n:byte; c:char) : str20;
 function  NStrDiff (a:longint; n:byte) : str20;
@@ -190,6 +191,17 @@ function NStr00 (a:longint; s0:str20) : str20;
 	   else Str(a,s);
     NStr00:=s;
   end;
+
+{ Quapla 31.12.17 not working?
+function NStr0Pad (a:longint; b:byte) : str20;
+  var   s       : str20;
+  begin
+    if a=0 then s:='0'
+	  else Str(a,s);
+    LPad(s,b) ;
+    NStr0Pad:=s;
+  end;
+}
 
 function NSStr(a:longint):str20;
   var s:str20;

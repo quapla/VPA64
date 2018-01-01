@@ -649,11 +649,11 @@ T       15      0       +9      S
 T       7       72      +       - start/cancel ship construction
 T       15      0       +9      Shift-U
 T       7       72      +       - toggle show, hide tech upgrade costs
-T       15      0       +9      Shift-F
-T       7       72      +       - display hull functions
+T       15      0       +9      Shift-QT       15      0       +9      Shift-F
+T       7       72      +       - display all hull functions (PHOST)
 T       15      0       +9      N
 T       7       72      +       - show prediction of next turn available resources
-T       15      0       +9      Esc
+T       15      0       +18     Esc
 T       7       72      +       - switch back to starbase info screen
 
 T       7       0       463     See also:

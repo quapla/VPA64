@@ -44,3 +44,13 @@ Version 3.76
 + Debug output removed
 + Bugfix, forecast now shown more often
 + Bugfix, Show Ship Functions (Expierience) revealed again at SHIFT-Q and new VPA.HLP
+
+Version 3.77
+! Show experience leves at Fleet-View (CTRL-F11)
+! Show chunneling ships, depending on Exp. (PHOST)
++ Forecast chunneling ships, depending on Exp. (PHOST), still experimental 
++ Show Ship Functions (Experience) at SHIFT-Q while building ships
+! Bugfix, memory in MineForecast (Shift-F10) (thx to wasp)
+! Treat Mission Training correctly in Forecast and Chunnel
+! Show experience at ship's Misssion-Screen
+~ Versions V3.74-3.76 were classified as beta (possible runtime errors)

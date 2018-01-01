@@ -93,7 +93,8 @@ procedure Parameters;
   Write(#13#10'Where    race          is  a number in 1..11'+
         #13#10'         dir           is  current game directory'+
         #13#10'Use      /B            to  run VPA in batch mode'+
-              #13#10'         /K            for keyboard-only mode (no mouse)',
+        #13#10'         /F            to  run VPA without Forecast'+
+        #13#10'         /K            for keyboard-only mode (no mouse)',
         #13#10'         /M            to  enforce incoming message processing'+
         #13#10'         /O            to  read the specified race data only'+
         #13#10'         /P            for pause before switching to graphics'+
