@@ -1,11 +1,11 @@
-{
+(*
 *******************************************************************
 * VPADATA.PAS - Mainpart DATA Structures
 *
-* $Id$
+* ${Id}: vpadata.pas,v 1.119 2016/07/16 07:55:40 sfplanets Exp $
 *
 *******************************************************************
-}
+*)
 
 {$I switches.inc}
 Unit    VPAData;        (* VPA Data Structures *)
@@ -15,14 +15,14 @@ Interface
 
 uses    Mouse,AuxF,StrF,Graph, Config; 
 
-const   Version = '3.77';
-        VerNum  = 377;
+const   Version = '3.78';
+        VerNum  = 378;
 
 const   NUM_SHIPS    = 999;
         NUM_PLANETS  = 500;
         NUM_MINES    = 500;
         NUM_MAX      = 999;
-
+        
 type    IArr11  = array [1..11] of int;
         fcstr   = array [1..3] of char;
 {$IFOPT N-}
@@ -1890,8 +1890,10 @@ function MiningRate (p:pptr; NTDMc:long; NTDMm:int; plimited:boolptr) : int;
           if (PHOSTver >= '4.1') OR ((PHOSTver < '4') AND (PHOSTver >= '3.5')) then add := 50
                                                                                else add := 0;
           l:=((((long(NTDMm)*MinRate[owner]+add) div 100)*IIF(Nrace=3,2,1) )*mines+add) div 100
-        end else
-         l:=Round(Round(long(NTDMm)*mines/100) * MinRate[owner]/100) * IIF(Nrace=3,2,1);
+          end else if Addon.NU then
+            l:=Round(long(NTDMm)*mines/100* MinRate[owner]/100*IIF(Nrace=3,2,1)) {different calc NU}
+          else
+            l:=Round(Round(long(NTDMm)*mines/100) * MinRate[owner]/100) * IIF(Nrace=3,2,1);
         if plimited<>nil then plimited^ := (l > NTDMc);
         if l > NTDMc then l := NTDMc;
       end;

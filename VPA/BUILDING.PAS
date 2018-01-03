@@ -27,7 +27,7 @@ type
   mine2ptr  = ^MineTable;
   MineTable = array [1..NUM_MINES] of mptr;
   
-var MyMineSim       : array [1..2] of int;
+const MyMineSim       : array [1..2] of int = (-2,0);   {pre initialize with nonsense}
   
 procedure BaseBuild;
 procedure PretendBuild;
@@ -3589,8 +3589,7 @@ var i,j,field,free,return:integer;
     scooped:array[1..NUM_SHIPS] of int;
     shipok:array[1..NUM_SHIPS] of BOOLEAN;
     xx,yy,xx1,yy1,sweep1,cfree:int;
-    tfield,trace,tweb,anz:int;
-    dist,dist2:long;
+    TargetField,trace,tweb,anz:int;
     r1,r2,d,a:real;
     UnitsPerTorp:double;
 
@@ -3673,7 +3672,7 @@ begin
     if (s<>NIL) then if ((s^.when>turn-1) and (s^.launchers>0) and (s^.fuel>0)) then begin
       anz:=s^.TFnum;
       tweb:=0;
-      tfield:=-1;
+      TargetField:=-1; {No mine lay}
       trace:=realshipowner(j);
       if ((s^.mission=3) or ((Race[realshipowner(j)]=7) and (s^.mission in [9,ExtMissionsStartAt+11]))) then begin
         if (s^.mission=3) then tweb:=0 else tweb:=1;
@@ -3684,18 +3683,18 @@ begin
             (s^.fcode[3] in ['1','2','3','4','5','6','7','8','9' ]) then
             anz:=MinL( (ord(s^.fcode[3])-ord('0'))*10, s^.TFnum);
         if (s^.fcode='md0') then anz := MinL(100,s^.TFnum);
-        tfield:=0;
+        TargetField:=0;
       end;
       if ((s^.mission-ExtMissionsStartAt) in [1,2]) then begin
         if (s^.mission=ExtMissionsStartAt+1) then tweb:=0 else tweb:=1;
         if (s^.intr_ship>0) then anz:=MinL(anz,s^.intr_ship);
         if (s^.tow_ship>0) then trace:=s^.tow_ship;
-        tfield:=0;
+        TargetField:=0;
       end;
       if ((s^.mission-ExtMissionsStartAt) in [16,17]) then begin
         if (s^.mission=ExtMissionsStartAt+16) then tweb:=0 else tweb:=1;
         if (s^.intr_ship>0) then anz:=MinL(anz,s^.intr_ship);
-        tfield:=s^.tow_ship;
+        TargetField:=s^.tow_ship;
         shipok[j]:=False;
       end;
       if ((tweb>0) and (Race[Realshipowner(j)]<>7)) then begin
@@ -3706,24 +3705,26 @@ begin
         return := -anz;       {genau dieses Schiff suche ich}
         break;                {keine weiteren schiffe}
       end;
-      if (tfield<0) then continue;              {kein Minenlegen, next ship}
+      if (TargetField<0) then continue;              {kein Minenlegen, next ship}
       field:=0;
-      free:=1;
+      free:=0;
       for i:=1 to NUM_MINES do begin
         m:=mine2^[i];
         if (m<>NIL) and (m^.units>0) then begin
-          dist:=Trunc(sqrt(m^.units)-(distance(s^.x,s^.y,m^.x,m^.y)));
-{         if (dist>=0) then
-          writeln('i: ', i,' Field: ',field,' TF: ',tfield,' TWeb: ',tweb,'=',m^.web and 1,' Dist<0: ',dist,
-                  ' Trace: ',trace,'=',m^.owner); }
-          if ((field=0) and (dist>=0) and (tweb=(m^.web and 1)) and (trace=m^.owner) and
-             ((tfield=i) or (tfield=0))) then begin
-               if field=0 then begin field:=i; dist2:=dist; 
-               end else if (dist<dist2) then begin field:=i; dist2:=dist; end;   {Field closer to ship?}
+          r1:=distance(s^.x,s^.y,m^.x,m^.y);
+{          writeln('i:',i,' m-unit:',Trunc(sqrt(m^.units)),' Distance:',distance(s^.x,s^.y,m^.x,m^.y),
+          ' MX:',m^.x,' MY:',m^.y,' Ship: ',s^.ship_id,' SX:',s^.x,' SY:',s^.y,' Inside:',(sqrt(m^.units)>=r1)=TRUE); 
+         if (sqrt(m^.units)>=r1) then
+          writeln('in Minefied:', i,' C-F B4:',field,' Lay for:',TargetField,' TWeb: ',tweb,'=',m^.web and 1,
+            ' Dist: ',int(round(r1)),' Owner: ',trace,'=',m^.owner,' Ship:',s^.ship_id); }
+          if ((sqrt(m^.units)>=r1) and (tweb=(m^.web and 1)) and (trace=m^.owner) and
+             ((TargetField=i) or (TargetField=0))) then begin
+               if field=0 then begin field:=i; r2:=r1; end
+               else if (r1<r2) then begin field:=i; r2:=r1; end;   {Field closer to ship?}
           end;
-        end else if (free=1) then free:=i;
+        end else if (free=0) then free:=i;
       end;
-      if ((field=0) and (tfield=0)) then begin
+      if ((field=0) and (TargetField=0)) then begin
         field:=free;
         if (mine2^[free]=NIL) then New(mine2^[free]); 
         m:=mine2^[free];
@@ -3733,12 +3734,12 @@ begin
         m^.owner:=trace;
         m^.web:=tweb;
       end;
-      if ((field=tfield) or ((field>0) and (tfield=0))) then begin
-{        writeln('Field: ',field,' TF: ',tfield,' TWeb: ',tweb,' Dist: ',dist2,' Units B4: ',Trunc(sqrt(m^.units)),
-        ' Anz: ',(anz),' Ship: ',j); }
+      if ((field=TargetField) or ((field>0) and (TargetField=0))) then begin
+{        writeln('Field: ',field,' TF: ',TargetField,' TWeb: ',tweb,' Dist: ',int(round(r2)),
+          ' Units B4: ',Trunc(sqrt(m^.units)),' Anz: ',(anz),' Ship: ',j); }
         m:=mine2^[field];
         UnitsPerTorp := minL(UnitsPerTorpRate[realshipowner(j)],UnitsPerTorpRate[trace]) /100.0;
-        m^.units:=m^.units+anz*round( UnitsPerTorp *s^.Tl* s^.Tl );
+        m^.units:=m^.units+(anz*round(UnitsPerTorp *s^.Tl* s^.Tl ));
       end;  
       if (s^.when > TTurn^.data^.ship[j]^.when) then dec(s^.TFnum,anz); {Torpedos vermindern für Temp-Schiffe}      
       if ((field>0) and (mine2^[field]<>NIL)) then begin
@@ -3792,36 +3793,36 @@ begin
                                                   else sweep1:=0;                {was: continue;/sweep1:=0;  why?}
       (* if (s^.mission<0) then
         sweep1:=hulls[s^.hull].weapons*10*10; *)
-      dist2:=0; {not in ion storm}
+      r2:=0; {not in ion storm}
       for i:=1 to 50 do begin
         if (TTurn^.data^.ion[i]<>NIL) then begin
           with TTurn^.data^.ion[i]^ do
-          dist:=distance(s^.x,s^.y,x+Round(sin(heading*Pi/180.0)*long(warp*warp)),
+          r1:=distance(s^.x,s^.y,x+Round(sin(heading*Pi/180.0)*long(warp*warp)),
                                    y+Round(cos(heading*Pi/180.0)*long(warp*warp)))-radius;
-          if dist<0 then dist2:=dist;
+          if r1<0 then r2:=r1;
         end;
       end;
       for i:=1 to NUM_MINES do begin
         m:=mine2^[i];
         if (m<>NIL) then if (m^.units>0) then begin
-          dist:=Trunc((distance(s^.x,s^.y,m^.x,m^.y))-sqrt(m^.units));
+          r1:=Trunc((distance(s^.x,s^.y,m^.x,m^.y))-sqrt(m^.units));
       
           { sweep }
-          if (dist2>=0) then begin      {sweep, not inside ionstorm}
+          if (r2>=0) then begin      {sweep, not inside ionstorm}
             if ((not IsAllied(2,m^.owner,realshipowner(j))) and (sweep1>0)) then begin
-              if ((m^.web and 1=0) and (dist<=sweeprange)) then begin         {Mines?}
+              if ((m^.web and 1=0) and (r1<=sweeprange)) then begin         {Mines?}
                 m^.units:=MaxL(0,m^.units-sweep1*SweepRate);
                 shipok[j]:=TRUE;
-              end else if (dist<=websweeprange) then begin                    {WEBS?}
+              end else if (r1<=websweeprange) then begin                    {WEBS?}
                 m^.units:=MaxL(0,m^.units-long(sweep1*WebSweepRate));
                 shipok[j]:=TRUE;
               end;
               if (s^.bays>0) and (FighterSweepRate[realshipowner(j)]>0) then begin
-                 if (m^.web and 1=0) and (dist<=FighterSweepRange[realshipowner(j)]) then begin
+                 if (m^.web and 1=0) and (r1<=FighterSweepRange[realshipowner(j)]) then begin
                       m^.units:=MaxL(0,m^.units-s^.TFnum*FighterSweepRate[realshipowner(j)]);
                       shipok[j]:=TRUE;
                  end;
-                 if (AllowColoniesSweepWebs) and (m^.web and 1=1) and (dist<=FighterSweepRange[realshipowner(j)]) then begin
+                 if (AllowColoniesSweepWebs) and (m^.web and 1=1) and (r1<=FighterSweepRange[realshipowner(j)]) then begin
                       m^.units:=MaxL(0,m^.units-s^.TFnum*FighterSweepRate[realshipowner(j)]);
                       shipok[j]:=TRUE;
                  end;
@@ -3831,7 +3832,7 @@ begin
 
           { scoop }
           anz:=0;
-          if ( IsAllied(2,RealshipOwner(j),m^.owner) and (s^.launchers>0) and (dist<=0)) and (s^.weapons>0) then begin
+          if ( IsAllied(2,RealshipOwner(j),m^.owner) and (s^.launchers>0) and (r1<=0)) and (s^.weapons>0) then begin
             cfree:=Hulls[s^.hull].cargo-s^.T-s^.D-s^.M-s^.Sup-s^.colonists-s^.TFnum-scooped[j];
             if ((s^.mission=ExtMissionsStartAt+3) and ((s^.tow_ship=i) or (s^.tow_ship=0))) then begin
               if (s^.intr_ship>0) then anz:=MinL(cfree,s^.intr_ship)
@@ -3908,6 +3909,8 @@ begin
           if IsAllied(2,player,m^.owner) then DrawMark(xx,yy,DarkGray,mrkPoint)
                                          else DrawMark(xx,yy,DarkGray,mrkSkull);
           OutTextXY(xx,yy,'R: '+Nstr0(Round(Sqrt(MaxL(m^.units,0)))));
+(*)          writeln('xx:',xx,' yy:',yy,' Minefield:',i,' r:',Round(Sqrt(MaxL(m^.units,0))),' B4:',
+            Round(Sqrt(MaxL(TTurn^.data^.mines[i]^.units,0))));*)
           end
         else begin
           DrawMark(xx,yy,DarkGray,mrkCactus);
@@ -3918,10 +3921,12 @@ begin
         SetTextJustify(LeftText,TopText);
         if UseSmallFont then SetTextStyle(DefaultFont,HorizDir,1);
         SetColor(black);
-        if (m1<>NIL) then begin             {Clear old Minefiled Data on Sceen}
+      if (m1<>NIL) then begin             {Clear old Minefiled Data on Sceen}
           if (m^.web and 1=0) then m^.units:=Trunc(m1^.units*(100.0-MineDecayRate)/100.0)
           else m^.units:=Trunc(m1^.units*(100.0-WebMineDecayRate)/100.0);
-          DrawWCircle(xx,yy,Round(Sqrt(MaxL(m^.units,0))*ratio2/ratio1))
+          DrawWCircle(xx,yy,Round(Sqrt(MaxL(m^.units,0))*ratio2/ratio1));
+(*          writeln('Deleted Minefield:',i,' r:',Round(Sqrt(MaxL(m^.units,0))),' B4:',
+            Round(Sqrt(MaxL(TTurn^.data^.mines[i]^.units,0))));*)
         end;
       end;
     end;

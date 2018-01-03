@@ -19,8 +19,8 @@ uses
 
 const
   KeepWayPoints : boolean = No;
-        VPACTLIST_INI : string[12] = '';
-
+  VPACTLIST_INI : string[12] = '';
+  
 procedure GetShipTarget (id:int; var h:SRec; var ht:STRec);
 procedure LoadPlanetsData;
 function  StartVPA : boolean;
@@ -39,10 +39,10 @@ uses
         SVGA;
 
 Const
-  ReadMsg : boolean = No;
   PHOSTcli: boolean = No;
   HostMode: boolean = No;
   ReadAll : boolean = Yes;
+  ReadMsg : boolean = No;
 { DoVCL : boolean = Yes;}
 
   XYPLAN1 : array [1..6] of char = 'XYPLAN';
@@ -133,7 +133,7 @@ procedure Parameters;
       end
                   else Batch:=Yes;
     'K' : MousePresent:=No;
-    'M' : ReadMsg:=Yes;
+    'M' : begin ReadMsg:=Yes; NewTurn:=Yes; end;
     'O' : ReadAll:=No;
     'P' : if (byte(parm[0])>4) and (UChr[byte(parm[3])]='W') and (passwn<11) then
       begin
@@ -580,12 +580,12 @@ procedure ReadData;
     if not DFiles then
       if today=0 then
       begin
-  Writeln(#13#10'Neither VPA database nor game data files found for race ',plstr,'!');
-  Halt;
+        Writeln(#13#10'Neither VPA database nor game data files found for race ',plstr,'!');
+        Halt;
       end
       else begin
-  s:=RaceName[player]; Trim(s);
-  Writeln(s,' game data files not found. Read-only mode.');
+        s:=RaceName[player]; Trim(s);
+        Writeln(s,' game data files not found. Read-only mode.');
       end;
 
     LoadTurnData(TTurn);  { load last turn from db }
@@ -1311,7 +1311,6 @@ procedure OpenGraph;
     if (PHOST) then s:='P' else s:='T';
     if (Addon.NU) then s:='NU';
     OutTextXY(MX0,29*8+42, '  Playing '+s+'-Host');
-    Writeln('Playing with ',s,'-Host');
     SetColor(Blue);
     OutTextXY(MX0,46*8,'  VGA Planets game');
     OutTextXY(MX0,47*8,'       was created');
@@ -1524,7 +1523,6 @@ procedure CheckNewRST;
   yesrst  : boolean;
   begin
     if today>0 then Writeln('Current turn is ',today,' [host date: ',Copy(Stamp,1,10),' ',Copy(Stamp,11,8),']');
-
     if OpenRW(f,'PLAYER'+plstr+'.RST',No) then
     begin
       Seek(f,$18);

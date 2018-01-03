@@ -1,3 +1,5 @@
+$ID: $
+
 Note a new 'whatsnew' format:
 ! bug fixed
 + new feature added
@@ -54,3 +56,10 @@ Version 3.77
 ! Treat Mission Training correctly in Forecast and Chunnel
 ! Show experience at ship's Misssion-Screen
 ~ Versions V3.74-3.76 were classified as beta (possible runtime errors)
+
+Version 3.78
+! Minesim: now detects if you are inside a minefied (again)
+! NU: Stores correct Webmines if playing with c2nu.pl
+! latest Infos from allied Planets are shown, (esp. from Utilx.dat, not from Dark Sense), thx to Vchc
+! If VPA checks that it has been restarted with the same turn, no Utilx.dat/Messages for Dark Sense and PlanetInfo were read.
+! NU: VPA calculates NU-mining rates now correctly

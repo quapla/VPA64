@@ -981,7 +981,7 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
                       m.x:=x; m.y:=y;
                       m.owner:=owner;
                       m.when:=msgdate;
-                      if (not PHOST) then begin
+                      if (not (PHOST or Addon.NU)) then begin
                         {check for web mines by distance}
                         if (dist>=0) and (sdist>=0) then
                           if (SweepRange <> WebSweepRange) then
@@ -1289,21 +1289,23 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
           { 1 - Explosion (can this be done?) }
           { 2 - Mine Hit (not processed by vpa.msg) }
           3     : begin                                 { dark sense }
-                    BlockRead(f, util_ds, Sizeof(util_ds));
-                    InitRecU(mDarkSense, util_ds.pid);
-                    owner := util_ds.owner;
-                    p.N := util_ds.n; p.Nc := -1;
-                    p.T := util_ds.t; p.Tc := -1;
-                    p.D := util_ds.d; p.Dc := -1;
-                    p.M := util_ds.m; p.Mc := -1;
-                    p.funds := util_ds.mc;
-                    newpln := newpln OR (NP_Owner OR NP_NTDM_Funds OR NP_Base);
-                    with TEnd^.data^ do
-                    begin
-                       if util_ds.base <> 0 then eplan[id].activity:=eplan[id].activity OR EP_Base
-                       else eplan[id].activity:= eplan[id].activity OR EP_NoBase;
+                    if NewTurn then begin         { only if new infos}
+                      BlockRead(f, util_ds, Sizeof(util_ds));
+                      InitRecU(mDarkSense, util_ds.pid);
+                      owner := util_ds.owner;
+                      p.N := util_ds.n; p.Nc := -1;
+                      p.T := util_ds.t; p.Tc := -1;
+                      p.D := util_ds.d; p.Dc := -1;
+                      p.M := util_ds.m; p.Mc := -1;
+                      p.funds := util_ds.mc;
+                      newpln := newpln OR (NP_Owner OR NP_NTDM_Funds OR NP_Base);
+                      with TEnd^.data^ do
+                      begin
+                         if util_ds.base <> 0 then eplan[id].activity:=eplan[id].activity OR EP_Base
+                         else eplan[id].activity:= eplan[id].activity OR EP_NoBase;
+                      end;
+                      StoreRecU;
                     end;
-                    StoreRecU;
                   end;
           4     : begin                                 { super spy }
                     BlockRead(f, util_ss, Sizeof(util_ss));
@@ -1373,37 +1375,40 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
                     if (pt.owner<>player) and (not IsData[pt.owner]) then
                     with TEnd^.data^ do
                     begin
-                      FillChar(p,SizeOf(p),#$FF);
-                      p.when:=today;
-                      p.when0:=today;
-                      p.owner:=pt.owner;
-                      p.climate:=100-pt.temp;
-                      p.Nrace:=pt.Nrace;
-                      p.Ngovt:=pt.Ngovt;
-                      p.natives:=pt.natives div 100;
-                      p.N:=pt.N; p.Nc:=-2;
-                      p.T:=pt.T; p.Tc:=-2;
-                      p.D:=pt.D; p.Dc:=-2;
-                      p.M:=pt.M; p.Mc:=-2;
-                      p.colonists:=pt.colonists div 100;
-                      p.supplies:=pt.supplies;
-                      p.funds:=pt.funds;
-                      if (planet[pt.id]<>nil) then with planet[pt.id]^ do begin
-                        if Nc>=0 then p.Nc:=Nc;
-                        if Tc>=0 then p.Tc:=Tc;
-                        if Dc>=0 then p.Dc:=Dc;
-                        if Mc>=0 then p.Mc:=Mc;
-                        if Nm>=0 then p.Nm:=Nm;
-                        if Tm>=0 then p.Tm:=Tm;
-                        if Dm>=0 then p.Dm:=Dm;
-                        if Mm>=0 then p.Mm:=Mm;
+                      if NewTurn then begin   {only new planet data}
+                        FillChar(p,SizeOf(p),#$FF);
+                        p.when:=today;
+                        p.when0:=today;
+                        p.owner:=pt.owner;
+                        p.climate:=100-pt.temp;
+                        p.Nrace:=pt.Nrace;
+                        p.Ngovt:=pt.Ngovt;
+                        p.natives:=pt.natives div 100;
+                        p.N:=pt.N; p.Nc:=-2;
+                        p.T:=pt.T; p.Tc:=-2;
+                        p.D:=pt.D; p.Dc:=-2;
+                        p.M:=pt.M; p.Mc:=-2;
+                        p.build:=-2; {for funds}
+                        p.colonists:=pt.colonists div 100;
+                        p.supplies:=pt.supplies;
+                        p.funds:=pt.funds;
+                        if (planet[pt.id]<>nil) then with planet[pt.id]^ do begin
+                          if Nc>=0 then p.Nc:=Nc;
+                          if Tc>=0 then p.Tc:=Tc;
+                          if Dc>=0 then p.Dc:=Dc;
+                          if Mc>=0 then p.Mc:=Mc;
+                          if Nm>=0 then p.Nm:=Nm;
+                          if Tm>=0 then p.Tm:=Tm;
+                          if Dm>=0 then p.Dm:=Dm;
+                          if Mm>=0 then p.Mm:=Mm;
+                        end;
+                        if planet[pt.id]=nil then
+                          begin CheckMem(SizeOf(PRec)); New(planet[pt.id]) end;
+                        planet[pt.id]^:=p;
+                        eplan[pt.id].owner:=pt.owner;
+                        eplan[pt.id].activity:=0;
+                        DataChg:=Yes;
                       end;
-                      if planet[pt.id]=nil then
-                        begin CheckMem(SizeOf(PRec)); New(planet[pt.id]) end;
-                      planet[pt.id]^:=p;
-                      eplan[pt.id].owner:=pt.owner;
-                      eplan[pt.id].activity:=0;
-                      DataChg:=Yes;
                     end;
                   end;
           13    : begin
@@ -1866,16 +1871,21 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
                                 newpln:=newpln or NP_Climate end;
             mfClans     : begin p.colonists:=GetNumber;
                                 newpln:=newpln or NP_CPop end;
-            mfN         : if p.Nc=-2 then p.Nc:=GetNumber-p.N   {util.dat}
-                                     else begin p.N:=GetNumber; p.Nc:=-1 end;
+            mfN         : begin
+                            if p.Nc=-2 then p.Nc:=GetNumber-p.N   {util.dat}
+                            else begin p.N:=GetNumber; p.Nc:=-2 end;
+                                     end;
             mfT         : if p.Tc=-2 then p.Tc:=GetNumber-p.T   {util.dat}
                                      else begin p.T:=GetNumber; p.Tc:=-1 end;
             mfD         : if p.Dc=-2 then p.Dc:=GetNumber-p.D   {util.dat}
                                      else begin p.D:=GetNumber; p.Dc:=-1 end;
             mfM         : if p.Mc=-2 then p.Mc:=GetNumber-p.M   {util.dat}
                                      else begin p.M:=GetNumber; p.Mc:=-1 end;
-            mfFunds     : begin p.funds:=GetNumber;
-                                newpln:=newpln or NP_NTDM_Funds end;
+            mfFunds     : begin 
+                                if (p.build<>-2) then p.funds:=GetNumber {not from util dat}
+                                else p.build:=-1;
+                                newpln:=newpln or NP_NTDM_Funds 
+                          end;
             mfSupplies  : begin p.supplies:=GetNumber;
                                 newpln:=newpln or NP_Supplies end;
             mfFactories : p.factories:=GetNumber;

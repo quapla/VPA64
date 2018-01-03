@@ -1045,6 +1045,13 @@ Known bugs/improvemets:
 ! Show experience at ship's Misssion-Screen
 ~ Versions V3.74-3.76 were classified as beta (possible runtime errors)
 
+2018-01-02    Quapla (3.78)
+! Minesim: now detects if you are inside a minefied (again)
+! Stores correct Webmines if playing with c2nu.pl
+! latest Infos from allied Planets are shown, (esp. from Utilx.dat, not from Dark Sense), thx to Vchc
+! If VPA checks that it has been restarted with the same turn, no Utilx.dat/Messages for Dark Sense and PlanetInfo were read.
+! NU: VPA calculates NU-mining rates now correctly
+
 TODO:
 · Enlarge Data-Field of Common Mistakes, and give better names
 · Read Allies from Messages with VPA.MSG
