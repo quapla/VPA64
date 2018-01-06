@@ -75,6 +75,7 @@ procedure DrawWarpCircles;
 procedure DrawWarpCirclesSelect;
 procedure PlanetYnfoSelect;
 procedure DrawPlanetYnfos;
+function GetExpShip (var sh:sptr; sup:int) : int;
 
 Implementation
 
@@ -1094,28 +1095,20 @@ function ChooseMission (var misn:int; var md1,md2:boolean; sh:sptr; race:int; no
           SetColor(Yellow);
           OutTextXY(x,y,mp^.name);
           SetColor(cSInfo);
-(*
-{ Quapla not finished....          }
+
+          { Quapla not finished....          }
           if mis=ExtMissionsStartAt+18 then
           begin
             OutTextXY(x,Y+5*8, 'Experience added:');
             OutTextXY(x,Y+6*8, '-----------------');
             if (misn = mis) then
-              if value2>25 then
-                OutTextXY(x,Y+8*8,Nstr0PAd(value2,4)+' Sup '+
-                  NStr0Pad(25+trunc( Sqrt(8*(value2-25))*(EPTrainingScale[player] *
-                  (iif(ShipOrHullDoes(sh^.ship_id, int(SPC_Academy), -1, -1),EPAcademyScale[player],100)/100)) /
-                  (sqrt(Hulls[hull].crew) + 1)),4) +' EXP')
-              else
-                OutTextXY(x,Y+8*8,NStr0Pad(value2,4)+' Sup '+NStr0Pad(value2,4)+' EXP');
-            OutTextXY(x,Y+10*8, '  25 Sup   25 EXP');
-            for i:=1 to 5 do 
-              OutTextXY(x,Y+(10+i)*8,Nstr0PAd(i*500,4)+' Sup '+
-                NStr0Pad(25+trunc( Sqrt(8*((i*500)-25))*(EPTrainingScale[player] *
-                (iif(ShipOrHullDoes(sh^.ship_id, int(SPC_Academy), -1, -1),EPAcademyScale[player],100)/100)) /
-                (sqrt(Hulls[hull].crew) + 1)),4) +' EXP');
+              OutTextXY(x,Y+8*8,NStr0Pad(value2,4)+' Sup '+
+                NStr0Pad(GetExpShip(sh, value2),4) +' EXP');
+            for i:=0 to 4 do 
+              OutTextXY(x,Y+(11+i)*8,Nstr0PAd(125*trunc(exp(i*LN(2))),4)+' Sup '+
+                NStr0Pad(GetExpShip(sh, 125*trunc(exp(i*LN(2)))),4) +' EXP');
           end;
-*)
+
           if md1 then
           begin
             SetColor(cSInfo);
@@ -1157,6 +1150,18 @@ function ChooseMission (var misn:int; var md1,md2:boolean; sh:sptr; race:int; no
     until True;
   end;
 
+function GetExpShip (var sh:sptr; sup:int) : int;
+var Points : real;
+    Rate : int;
+begin
+  if sup<26 then Points:=sup 
+  else Points:=25+Sqrt(8*(sup-25));
+  Rate:=trunc( EPTrainingScale[player] *
+        (iif(ShipOrHullDoes(sh^.ship_id, int(SPC_Academy), -1, -1),EPAcademyScale[player],100)/100));
+  GetExpShip:=trunc(Points*Rate /(sqrt(Hulls[sh^.hull].crew) + 1));
+end;
+
+  
 procedure SetMission;
   var   number  : word;
         mis     : int;

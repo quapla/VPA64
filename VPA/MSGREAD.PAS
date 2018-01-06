@@ -1334,7 +1334,6 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
                       TEnd^.data^.eplan[util_ex.pid].activity := TEnd^.data^.eplan[util_ex.pid].activity or 128
                       else TEnd^.data^.eplan[util_ex.pid].activity := TEnd^.data^.eplan[util_ex.pid].activity and 128;
                     { Quick-Hack, EP_Base=128 - Base setzen Quapla}
-                    { FIXME: update starbase status. This is pretty hairy. }
                     StoreRecU;
                   end;
           6     : begin                                  { Sensor Sweep }

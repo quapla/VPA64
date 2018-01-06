@@ -341,7 +341,7 @@ T       7       72      +       - build factories, mines, defense outposts [M.O.
 T       15      0       +9      Shift-D
 T       7       72      +       - toggle ShowCombatStrength on/off
 T       15      0       +9      S
-T       7       72      +       - sell supplies [M.O.T.]
+T       7       72      +       - sell supplies [M.O.T.]T       7       72      +9      - simulate enemy sweep, change presumed beams
 T       15      0       +9      F
 T       7       72      +       - change planetary friendly code
 T       15      0       +9      Ctrl-F

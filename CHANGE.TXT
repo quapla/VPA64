@@ -1052,6 +1052,13 @@ Known bugs/improvemets:
 ! If VPA checks that it has been restarted with the same turn, no Utilx.dat/Messages for Dark Sense and PlanetInfo were read.
 ! NU: VPA calculates NU-mining rates now correctly
 
+2018-01-05    Quapla (3.78b)
+! Display of denstity on allied planets restored
++ simulate enemy sweep, change beams with 'S' at ship screen
+! Supplies repair damage fixed
+! now really shows exp. at mission screen, calculation of misssion+18(training) fixed
+
+
 TODO:
 · Enlarge Data-Field of Common Mistakes, and give better names
 · Read Allies from Messages with VPA.MSG

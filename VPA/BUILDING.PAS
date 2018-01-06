@@ -3788,11 +3788,15 @@ begin
   { Phase 3: sweep+scoop }
   for j:=1 to NUM_SHIPS do begin
     s:=TempShipsPtr^[j];
-    if (s<>NIL) then if (s^.when>turn-1) and (s^.fuel>0) then begin
+    if (s<>NIL) then if (s^.when>turn-1) and ((s^.fuel>0) or (s^.intr_ship<>-1)) then begin
+      if s^.fuel>0 then
       if (s^.mission in [2,ExtMissionsStartAt+3]) then sweep1:=s^.weapons*s^.Wl*s^.Wl
-                                                  else sweep1:=0;                {was: continue;/sweep1:=0;  why?}
-      (* if (s^.mission<0) then
-        sweep1:=hulls[s^.hull].weapons*10*10; *)
+                                                  else sweep1:=0
+      else if (s^.mission<0) {and (intr_ship<>-1)} then   {enemy ship -1 -> no try sweep}
+        if (s^.Wl<0) then sweep1:=hulls[s^.hull].weapons*(s^.intr_ship+1)*(s^.intr_ship+1)
+        else sweep1:=hulls[s^.hull].weapons*s^.Wl*s^.Wl; 
+      if sweep1=0 then continue;    {no sweep, next ship}
+{      writeln('ID:',s^.ship_id,' Sweep:',sweep1,' intr:',s^.intr_ship);}
       r2:=0; {not in ion storm}
       for i:=1 to 50 do begin
         if (TTurn^.data^.ion[i]<>NIL) then begin

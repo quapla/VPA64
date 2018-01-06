@@ -109,10 +109,11 @@ procedure WriteMineral (M,y:int; N,Nc:long; Nm:int);
     if N>-1 then Str(N:5,s);
     if (Nc<>-1) and (Nc<>-2) then Str(Nc:5,s1);
     OutTextXY(MX0,y,sm+s+s1);
-    if (Nm<>-1) and (Nc<>0) then
+    if (Nm<>-1) {and (Nc<>0)} then
     begin
       Str(MiningRate(lplan,Nc,Nm,@b):3,s3);
       if b then SetColor(yellow);
+      if (value(s3)<1) then s3:='   ';
       s2:=s3+'/'+NStrMax(Nm,2,'+');
     end;
     OutTextXY(MX0+8*12,y,s2);

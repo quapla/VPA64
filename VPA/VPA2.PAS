@@ -2076,11 +2076,8 @@ procedure ShipInfo;
             if (p<>nil) then if (p^.when=turn) and (p^.owner=player) then
               l := min(intr_ship,p^.supplies);
           end;
-          if (l<26) then j:=j+l else begin
-            if ShipOrHullDoes(ship_id, int(SPC_Academy), -1, -1) then k:=EPAcademyScale[player] else k:=100;
-            j:=j+25+trunc( Sqrt(8*(l-25))*(EPTrainingScale[player]*k/100) / (sqrt(Hulls[hull].crew) + 1));
-          end;
-            {Still to do: Check friendly Planets, 10.12.17}
+          j:=j+GetExpShip(lship, l);
+          {Still to do: Check friendly Planets, 10.12.17}
         end
         else begin 
           {Expierence added by movement}
@@ -2118,7 +2115,8 @@ procedure ShipInfo;
       if mass<>-1 then begin
         if hull<>-1 then
         begin
-          if (owner<>player) and (not IsData[owner]) and (turn=today) then OutTextXY(632,72,'F');
+          if (owner<>player) and (not IsData[owner]) and (turn=today) then 
+            OutTextXY(632,72,'F');
         end
         else begin
           if turn=today then SetColor(white);
@@ -2152,8 +2150,9 @@ procedure ShipInfo;
         SetColor(cSInfo);
         OutTextXY(MX0,216,'Hull mass: '+NStr0(Hulls[hull].mass)+' kt');
         OutTextXY(MX0,224,'Engines  : '+NStr0(Hulls[hull].engines) );
-        if (Hulls[hull].weapons > 0) then
+        if (Hulls[hull].weapons > 0) then begin
          OutTextXY(MX0,232,'Max beams: '+NStr0(Hulls[hull].weapons) );
+        end;
         if (Hulls[hull].bays > 0) then
          OutTextXY(MX0,240,'Max bays : '+NStr0(Hulls[hull].bays) );
         if (Hulls[hull].launchers > 0) then
@@ -2261,7 +2260,7 @@ procedure ShipInfo;
           i:=damage;
           SetColor(LightRed);
           OutTextXY(MX0+8*8,184,NStr(i)+'%');
-          if (b<>nil) then if (b^.fOp=1) and (b^.fShip=number) then i:=0
+          if (b<>nil) and (b^.fOp=1) and (b^.fShip=number) then i:=0
           else i:=Max(i-Sup div 5-IIF((Race[owner]=6) and (mission=9) and (fuel>0),10,0),0); {fixed quapla}
           if i<damage then begin
             if i<=0 then
@@ -2287,12 +2286,12 @@ procedure ShipInfo;
         if El<>-1 then
         begin
           s:='';
-(* Show always numer of engines
+          {Show always number of engines
           if (not OneEngineTow) and (Hulls[hull].engines=1) then s:='1 ';
-          if (Phost) then begin  *)
+          if (Phost) then begin  }
             str(Hulls[hull].engines,s);
             s:=s+' ';
-(*          end; *)
+          {end;}
           OutTextXY(MX0,224,' '+s+Proper(Hulls[hull].engines,Engines[El].name));
         end;
         if (Wl<>-1) and (weapons<>-1) then
@@ -2306,6 +2305,16 @@ procedure ShipInfo;
           if launchers>0 then OutTextXY(MX0,240,' '+NStr(launchers)+Proper(launchers,' '+Torps[Tl].name+' tube'));
         end;
       end {equipment known};
+      if (equip_known or (Wl=-1)) and (Race[owner]<>player) and (Hulls[hull].weapons > 0) then begin
+        SetColor(WHITE);
+        OutTextXY(MX0+4*8,CY0-8,'S');
+        SetColor(cSInfo);
+        OutTextXY(MX0,CY0-8,'Try  weep: ');
+        if (intr_ship=-1) then OutTextXY(MX0+11*8,CY0-8,'No')
+        else if (intr_ship=0) then OutTextXY(MX0+11*8,CY0-8,'Yes')
+        else OutTextXY(MX0+11*8,CY0-8,Proper(iif(weapons>0,weapons,Hulls[hull].weapons),
+          Beams[abs(intr_ship+1)].name));
+      end;
       if (hull<>-1) and (colonists<>-1) and (Sup<>-1) and (credits<>-1) and
          (fuel<>-1) and (T<>-1) and (D<>-1) and (M<>-1) and (TFnum<>-1) and
          (CN<>-1) and (CT<>-1) and (CD<>-1) and (CM<>-1) and (CC<>-1) and (CS<>-1) and (CPl<>-1) and
@@ -3706,9 +3715,21 @@ end;
 
 procedure ChangeSweepBeams;
 begin
-  jBeam:=jBeam+1;
-  if jBeam > 10 then jBeam:=1;
-  MineInfo;
+  if (ltype=LockM) then begin
+    jBeam:=jBeam+1;
+    if jBeam > 10 then jBeam:=1;
+    MineInfo;
+  end else if (ltype=LockS) and (TTurn^.data^.ship[lock and LockLo]^.owner<>player) then begin
+    if (TTurn^.data^.ship[lock and LockLo]^.Wl<0) then 
+      if (TTurn^.data^.ship[lock and LockLo]^.intr_ship=-11) then
+        TTurn^.data^.ship[lock and LockLo]^.intr_ship:=-1 
+        else dec(TTurn^.data^.ship[lock and LockLo]^.intr_ship)
+      else
+      if (TTurn^.data^.ship[lock and LockLo]^.intr_ship=-1) then
+        TTurn^.data^.ship[lock and LockLo]^.intr_ship:=0 
+        else dec(TTurn^.data^.ship[lock and LockLo]^.intr_ship);
+      ShipInfo;
+  end;
 end;
 
 procedure ChangeAmmoBeams(diff:int);
@@ -4068,7 +4089,7 @@ begin
                   (TTurn^.data^.base[lock and LockLo]<>NIL)} then 
                   if (TTurn^.data^.base[PlanN]<>NIL) or
                      ((TTurn^.data^.planet[PlanN]^.build=1) and (TTurn^.data^.base[PlanN]=NIL)) then begin
-                  GetTeleport(PlanN); DrawMap(yes); end;                  
+                  GetTeleport(PlanN); DrawMap(yes); end;
 {~p}    $1900   : if RWMode then ChangePassword;
 {~c}    $2E00   : MyCalc;         {Quapla Rechner}
 {^p}    16      : PBPInfo;
@@ -4086,7 +4107,8 @@ begin
                        begin SetFCode(Sh,Yes); InitObjList; ObjList; end;
 {~r}    $1300   : if RWMode and (ltype=LockP) and (lplan<>nil) and (lbase=nil) then RandAllPCodes;
 {s}     ord('s'): if RWMode and (ltype=LockP) and (lplan<>nil) and (lbase=nil) then SellSupp
-                  else if (ltype=LockM) then ChangeAmmoBeams(-1);
+                  else if (ltype=LockM) then ChangeAmmoBeams(-1)
+                  else if RWMode and (ltype=LockS) then ChangeSweepBeams;
 {^s}    19      : ResetMouseAndVideo;
 {t}     ord('t'): if (ltype=LockP) and (lplan<>nil) then
                   begin

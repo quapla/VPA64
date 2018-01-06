@@ -63,3 +63,9 @@ Version 3.78
 ! latest Infos from allied Planets are shown, (esp. from Utilx.dat, not from Dark Sense), thx to Vchc
 ! If VPA checks that it has been restarted with the same turn, no Utilx.dat/Messages for Dark Sense and PlanetInfo were read.
 ! NU: VPA calculates NU-mining rates now correctly
+
+Version 3.78b
+! Display of denstity on allied planets restored
++ simulate enemy sweep, change beams with 'S' at ship screen
+! Supplies repair damage fixed
+! now really shows exp. at mission screen, calculation of misssion+18(training) fixed
