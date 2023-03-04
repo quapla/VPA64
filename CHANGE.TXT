@@ -1053,11 +1053,19 @@ Known bugs/improvemets:
 ! NU: VPA calculates NU-mining rates now correctly
 
 2018-01-05    Quapla (3.78b)
-! Display of denstity on allied planets restored
+! Display of density on allied planets restored
 + simulate enemy sweep, change beams with 'S' at ship screen
 ! Supplies repair damage fixed
-! now really shows exp. at mission screen, calculation of misssion+18(training) fixed
+! now really shows exp. at mission screen, calculation of mission+18(training) fixed
 
+2023-03-04   Quapla (3.80)
++ 30th Anniverary added - thank you Alex Ivlev - I hope you're doing well!
++ Support NU-Features as: No Supplies needed, unlimied Fuel, unlimited Ammo, Unload Cash to Planets, lfm-Build fighter/torps 
++                         Show Quaexitntum Torps (No build yet), all 220 NU Hulls recognized
+! mininmal mapsize reduced vom 1000 to 500
+! heap-memory bug fixed (mission)
++ shows natives on unowned planets for unload
++ MISSION.NU added - here are the stored extra Misssions, like travel Wormhole
 
 TODO:
 · Enlarge Data-Field of Common Mistakes, and give better names
@@ -1067,9 +1075,11 @@ BUGs
 - on SVGA mode mouse coursor is shifted on my RIVA 128 making
   this mode unuseable.  
 - Memory leaks or run out memory perform a shut down of VPA. Need help here.
+-> Check all HEAP memory, with new() and not disposed..
 
 NOTE
 - if data space runs out again, save 10k by moving PlanetNames to heap.
+- Done by Quapla with help of ChatGPT 18.2.23
 
 Not added:
 * same parameters read from Phost config may be arrays.

@@ -321,7 +321,7 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
       pn:=1;
       while pn<=500 do
       begin
-        s1:=PlanName[pn];
+        s1:=PlanName^[pn];
         Trim(s1);
         if s=s1 then Break;
         inc(pn);
@@ -1044,7 +1044,7 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
         'B'     : begin                       { Store building bases, Quapla }
                       DataChg:=Yes;
                       CutShipNames(ShipName);                   {ShipName:= Built Ship }                      
-                      for i := 1 to 105 do 
+                      for i := 1 to NUM_HULLS do 
                           if (Hulls[i].name=ShipName) then break; {i:= Ship ID}
                       PutBuildQ(id,i);                 { Planet id built ship i }
                       if (planet[id]^.fcode[1]='P') and (planet[id]^.fcode[2]='B') and

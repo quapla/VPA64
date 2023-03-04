@@ -645,6 +645,7 @@ procedure SaveChanges;
 
 procedure QuitVPA;
   var	save	: boolean;
+		m,m1	: MITptr;
   begin
     save:=(KbdFlags and KbdCtrl=0);
     if not Batch then
@@ -660,6 +661,16 @@ procedure QuitVPA;
     end;
     if save then SaveAll;
     ExtFeatQuitVPAHook;
+	Dispose(PlanName);						{von VPAinit - wird nicht mehr benötigt}
+	Dispose(StormName);
+	m := MIT;
+	while m<>nil do				{Dispose Heap Memory, Quapla 19.2.23}
+		begin		
+		m1:=m;
+		m:=m^.next;
+		Dispose(m1);
+	end;
+	MIT := nil;					{Pointer disposed}
     WriteGreeting;
   end;
 

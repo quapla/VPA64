@@ -1862,7 +1862,7 @@ procedure HullTypes;
     var i,k,j0  : int;
     begin
       k:=1; j0:=j;
-      for i:=1 to 105 do
+      for i:=1 to NUM_HULLS do
       begin
         if HullFit(i,lship^.mass1,lship^.mass2) then
         begin
@@ -2321,26 +2321,28 @@ procedure ShipInfo;
          (TN<>-1) and (TT<>-1) and (TD<>-1) and (TM<>-1) and (TC<>-1) and (TS<>-1) and (TSh<>-1) then
       begin
         OutTextXY(MX0,CY0,'Cargo: '+NStr0(colonists+Sup+T+D+M+TFnum)+'/'+NStr0(Hulls[hull].cargo)+' kt');
-        OutTextXY(MX0,CY0+8,'Ne: '+NStr(fuel));
+        if (ADDON.NUUF) then OutTextXY(MX0,CY0+8,'Ne: '+NStr(fuel)+' (max)')
+		else                 OutTextXY(MX0,CY0+8,'Ne: '+NStr(fuel));
         OutTextXY(MX0,CY0+16,'Tr: '+NStr(T));
         OutTextXY(MX0,CY0+24,'Du: '+NStr(D));
         OutTextXY(MX0,CY0+32,'Mo: '+NStr(M));
-        OutTextXY(MX0,CY0+40,'Sp: '+NStr(Sup));
+        if not ADDON.NUNS then OutTextXY(MX0,CY0+40,'Sp: '+NStr(Sup));
         OutTextXY(MX0,CY0+48,'Cl: '+NStr(colonists));
         OutTextXY(MX0,CY0+56,'$$: '+NStr(credits));
         if bays or launchers<>0 then
         begin
           if bays=0 then s:='Tp: ' else s:='Fg: ';
-          OutTextXY(MX0,CY0+64,s+NStr(TFnum));
+          if ADDON.NUUA then OutTextXY(MX0,CY0+64,s+'(max)') else OutTextXY(MX0,CY0+64,s+NStr(TFnum));
         end;
-        if CN or CT or CD or CM or CC or CS<>0 then
+        if CN or CT or CD or CM or CC or CS <>0 then
         begin
           SetColor(cPInfo);
           OutTextXY(MX0+9*8,CY0+8,NStr(CN));
           OutTextXY(MX0+9*8,CY0+16,NStr(CT));
           OutTextXY(MX0+9*8,CY0+24,NStr(CD));
           OutTextXY(MX0+9*8,CY0+32,NStr(CM));
-          OutTextXY(MX0+9*8,CY0+40,NStr(CS));
+          if (ADDON.NUNS) and (ADDON.NUDTMC) then 	{print $$ instead of Supplies}
+			OutTextXY(MX0+9*8,CY0+56,NStr(CS)) else OutTextXY(MX0+9*8,CY0+40,NStr(CS));
           OutTextXY(MX0+9*8,CY0+48,NStr(CC));
           if CPl=0 then OutTextXY(MX0,CY0+88,'Jettison cargo!')
                    else OutTextXY(MX0,CY0+88,'Unload to '+NStr0(CPl));
@@ -2352,7 +2354,8 @@ procedure ShipInfo;
           OutTextXY(MX0+14*8,CY0+16,NStr(TT));
           OutTextXY(MX0+14*8,CY0+24,NStr(TD));
           OutTextXY(MX0+14*8,CY0+32,NStr(TM));
-          OutTextXY(MX0+14*8,CY0+40,NStr(TS));
+          if (ADDON.NUNS) and (ADDON.NUDTMC) then 	  {print $$ instead of Supplies}
+			OutTextXY(MX0+14*8,CY0+56,NStr(TS)) else OutTextXY(MX0+14*8,CY0+40,NStr(TS));       
           OutTextXY(MX0+14*8,CY0+48,NStr(TC));
           OutTextXY(MX0,CY0+80,'Transfer to '+NStr0(TSh));
           SetColor(red);
@@ -2442,8 +2445,8 @@ procedure ShipInfo;
             end;
             if bays or launchers<>0 then
             begin
-              if (b<>nil) and (b^.owner=player) then begin
-                if ((bays>0) and PlanetCanBuildFighter(p))
+              if (b<>nil) and (b^.owner=player) and (not ADDON.NUUA) then begin
+                if ((bays>0) and PlanetCanBuildFighter(p)) 
                  or ((launchers>0) and (p^.T>0) and (p^.D>0) and (p^.M>0) and (p^.supplies+p^.funds>=Torps[Tl].cost))
                 then begin
                   SetColor(cSInfo);
@@ -2453,10 +2456,11 @@ procedure ShipInfo;
                 end;
               end;
               i:=Hulls[hull].cargo-T-D-M-Sup-colonists-TFnum;
-              if ((launchers>0) and (i>=3) and (p^.T>0) and (p^.D>0) and (p^.M>0) and
+              if ( (not ADDON.NUUA) and  (launchers>0) and (i>=3) and (p^.T>0) and (p^.D>0) and (p^.M>0) and
                   (MinL(p^.funds+p^.supplies,10000-credits)>=Torps[Tl].cost)) or
                  ((Race[RealShipOwner(number)] in [9..11]) and (bays>0) and
-                  (i>=10) and (p^.T>=3) and (p^.M>=2) and (p^.supplies>=5)) then
+                  (i>=10) and (p^.T>=3) and (p^.M>=2)) then
+			  if ( ((ADDON.NUNS) and (p^.funds>=5)) or ((not ADDON.NUNS) and (p^.supplies>=5)) ) then
               begin
                 SetColor(cSInfo);
                 OutTextXY(640-10*8,CY0+88,'Load&Build');
@@ -2713,7 +2717,7 @@ procedure IonInfo;
     begin
       SetColor(White);
       OutTextXY(MX0,72,'Ion storm '+NStr(number));
-      OutTextXY(MX0,80,StormName[number]);
+      OutTextXY(MX0,80,StormName^[number]);
       SetColor(cIInfo);
       OutTextXY(MX0,104,'Center:('+NStr0(x)+','+NStr0(y)+')');
       OutTextXY(MX0,112,'Radius: '+NStr0(radius));

@@ -436,6 +436,16 @@ begin
    ini_add(ini_file_addon,'Addon','Orbiter','',ini_size_bool,@Addon.Orbiter); 
 {$ENDIF}
    ini_add(ini_file_addon,'Host','NU','',ini_size_bool,@Addon.NU);  {VPA reacts to special NU-Options of vgaplanets.nu - host}
+   ini_add(ini_file_addon,'Host','NU-UnlimitedFuel','',ini_size_bool,@Addon.NUUF);
+   {VPA reacts to NU-Option unlimited fuel -> Fuel is max.}
+   ini_add(ini_file_addon,'Host','NU-UnlimitedAmmo','',ini_size_bool,@Addon.NUUA);
+   {VPA reacts to NU-Option unlimited Ammo -> Amo is max.}
+   ini_add(ini_file_addon,'Host','NU-NoSupplies','',ini_size_bool,@Addon.NUNS);
+   {VPA reacts to special NU-Option no supplies -> buy with Ca$h}
+   ini_add(ini_file_addon,'Host','NU-DirectTransferAmmo','',ini_size_bool,@Addon.NUDTA);
+   ini_add(ini_file_addon,'Host','NU-DirectTransferMC','',ini_size_bool,@Addon.NUDTMC);
+   {VPA reacts to special NU-Option direct transfer http://planets.nu/post/important-rule-change-for-standard-1}
+
 end; { Ini_Init_Addon }
 
 
@@ -988,7 +998,7 @@ procedure PlanetInfo;
     i := PlanetExperience(number);
     if i >= 0 then s := ' (L' + NStr0(i) + ')' else s := '';
     OutTextXY(MX0,72,'Planet '+NStr(number) + s);    
-    OutTextXY(MX0,80,PlanName[number]);
+    OutTextXY(MX0,80,PlanName^[number]);
     SetColor(LightGray);
     if (p=nil) and (ep.activity=0) then OutTextXY(MX0,104,'(No data)') else
     if p=nil then
@@ -1130,7 +1140,7 @@ procedure PlanetInfo;
         begin
           SetColor(IIF(newpln and NP_Supplies=0,cOPInfo,cPInfo));
           {SetColor(c);}
-          OutTextXY(MX0,256,'Supplies: '+NStr0(supplies));
+          if (not ADDON.NUNS) then OutTextXY(MX0,256,'Supplies: '+NStr0(supplies));
         end;
         if funds<>-1 then
         begin
@@ -1181,7 +1191,7 @@ procedure PlanetInfo;
           if i=639 then s:='  Ext' else s:='';
           OutTextXY(MX0,298,'   Surf+Core'+s);
         end;
-        WriteMineral($654E,308,N,Nc,Nm);
+        if not ADDON.NUUF then WriteMineral($654E,308,N,Nc,Nm);
         WriteMineral($7254,318,T,Tc,Tm);
         WriteMineral($7544,328,D,Dc,Dm);
         WriteMineral($6F4D,338,M,Mc,Mm);
@@ -1201,7 +1211,7 @@ procedure PlanetInfo;
         OutTextXY(MX0,224,'M');
         OutTextXY(MX0+8,232,'a');
         OutTextXY(MX0,240,'D');
-        OutTextXY(MX0,256,'S');
+        if (NOT ADDON.NUNS) then OutTextXY(MX0,256,'S');
         if build=1 then begin 
           OutTextXY(MX0,351,'B'); 
           OutTextXY(MX0+17*8,351,'N');
@@ -1387,7 +1397,7 @@ procedure BaseInfo;
     if ((actlist[number] and LockB)<>LockB) or (turn<>today)  then SetColor(cActive)
                                                               else SetColor(cNonActive);
     OutTextXY(MX0,72,'Starbase '+NStr(number));
-    OutTextXY(MX0,80,PlanName[number]);
+    OutTextXY(MX0,80,PlanName^[number]);
     BL0:=BL1;
     with lbase^ do
     begin

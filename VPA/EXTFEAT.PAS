@@ -470,7 +470,7 @@ begin
   if length(s) < 3 then LPad(s,3);
   SetColor(col);
   OutTextXY(MX0,72+offs*qaHeight, '[P'+ s +'] ' );
-  OutTextXY(MX0+(7+IIF(note,1,0))*8,72+offs*qaHeight, PlanName[number] );
+  OutTextXY(MX0+(7+IIF(note,1,0))*8,72+offs*qaHeight, PlanName^[number] );
 
   {friendly code}
   if p^.fcode<>#$FF#$FF#$FF then
@@ -596,7 +596,7 @@ begin
   s:=NStr(number);
   if length(s) < 3 then LPad(s,3);
   SetColor(col);
-  OutTextXY(MX0,72+offs*qaHeight, '[B'+ s +'] '+PlanName[number] );
+  OutTextXY(MX0,72+offs*qaHeight, '[B'+ s +'] '+PlanName^[number] );
 
   with b^ do begin
     if TrueHullByRace then myrace:=Race[owner]
@@ -1915,7 +1915,9 @@ begin
       DrawStatLine(5,1, 'Defenses', NStrMax(defenses0,9,'+'), '', '');
       DrawStatLine(6,1, 'Supplies', NStrMax(supplies0,9,'+'), NStrMax(supplies1,9,'+'), '');
       DrawStatLine(7,1, 'Funds', NStrMax(funds0,9,'+'), NStrMax(funds1,9,'+'), '');
-      DrawStatLine(8,2, 'Ne', NStrMax(N0,9,'+'), NStrMax(N1,9,'+'), NStrMax(N2,9,'+'));
+(*      if (NOT ADDON.NUUF) then DrawStatLine(8,2, 'Ne', NStrMax(N0,9,'+'), NStrMax(N1,9,'+'), NStrMax(N2,9,'+'))
+	  else DrawStatLine(8,2, 'Ne', '', '', '');	  {Dont't show fuel when its not used} NOT YET*)
+	  DrawStatLine(8,2, 'Ne', NStrMax(N0,9,'+'), NStrMax(N1,9,'+'), NStrMax(N2,9,'+'));		
       DrawStatLine(9,2, 'Tr', NStrMax(T0,9,'+'), NStrMax(T1,9,'+'), NStrMax(T2,9,'+'));
       DrawStatLine(10,2, 'Du', NStrMax(D0,9,'+'), NStrMax(D1,9,'+'), NStrMax(D2,9,'+'));
       DrawStatLine(11,2, 'Mo', NStrMax(M0,9,'+'), NStrMax(M1,9,'+'), NStrMax(M2,9,'+'));
@@ -2573,7 +2575,7 @@ begin
   writeln(t, 'BORGCULATOR REPORT');
   writeln(t, '------------------');
   writeln(t);
-  writeln(t, 'Planet          : '+PlanName[bcRoot^.pid]);
+  writeln(t, 'Planet          : '+PlanName^[bcRoot^.pid]);
   writeln(t, 'Number          : '+NStr0(bcRoot^.pid));
   writeln(t, 'Owner           : '+RaceName[bcRoot^.p^.owner]);
   writeln(t, 'Preset Strategy :  '+BCStrategies[bcStrat]);
@@ -3244,7 +3246,7 @@ var
 
     if (bcRoot<>nil) then begin
       SetColor(LightGray);
-      OutTextXY(0,32,' Planet          :  '+PlanName[bcRoot^.pid]);
+      OutTextXY(0,32,' Planet          :  '+PlanName^[bcRoot^.pid]);
       OutTextXY(0,44,' Number          :  '+NStr0(bcRoot^.pid));
       OutTextXY(0,56,' Owner           :  '+RaceName[bcRoot^.p^.owner]);
       OutTextXY(0,68,' Preset Strategy :  '+BCStrategies[bcStrat]);
@@ -3912,7 +3914,7 @@ begin
   Clear(MX0,72,639,NoteY*NoteLineHeight-7);
   SetColor(White);
   OutTextXY(MX0,72,'Planet '+NStr(number));
-  OutTextXY(MX0,80,PlanName[number]);
+  OutTextXY(MX0,80,PlanName^[number]);
   with TTurn^.data^ do
   begin
     p:=planet[number];
@@ -4710,7 +4712,7 @@ end;
 
 procedure ResetDummyShip(s:sptr);
 begin
-  if (s=nil) OR (s^.hull<1) OR (s^.hull>105) then Exit;
+  if (s=nil) OR (s^.hull<1) OR (s^.hull>NUM_HULLS) then Exit;
   {set all but hull which must be set priot to this}
   with s^ do begin
     when      := turn;
@@ -4750,7 +4752,7 @@ var
 begin
   {Create a dummy ship. Any one which can fly 81ly without grav. will do.}
   new(dummyShip);
-  for i:=1 to 105 do begin
+  for i:=1 to NUM_HULLS do begin
     dummyShip^.hull := i;
     dummyShip^.owner := player;
     if (not IsShipFunc(dummyShip^,hfGravitonic)) AND (Hulls[i].mass<300) AND (Hulls[i].fuel>200) then

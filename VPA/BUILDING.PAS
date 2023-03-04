@@ -88,7 +88,8 @@ var     ttt,ddd,mmm,ccc : long;
         ii,jj,kk        : int;
         ha              : array [1..20] of boolean;
         ea              : array [1..9] of boolean;
-        wa,ta           : array [1..10] of boolean;
+        wa              : array [1..10] of boolean;
+		ta              : array [1..10] of boolean;		{NU-TODU Change, 11 not yet possible?}
         chh             : word;
         j               : bldType;
         blW,blT         : byte;
@@ -292,7 +293,7 @@ procedure Draw1Eng (i:byte);
 
 procedure DrawClear;
   begin
-    Clear(IX1,IY1,IX2,IY2+2);
+    if ADDON.NU then Clear(IX1,IY1,IX2,IY2+2+8) else Clear(IX1,IY1,IX2,IY2+2);
     Clear(ShX+28*8,ShY+9*10+4,ShX+65*8,ShY+10*10+2);
     SetLineStyle(SolidLn,0,NormWidth);
     SetColor(LightGray);
@@ -381,7 +382,10 @@ procedure DrawTorps;
     Line(3*8+3,0,3*8+3,20+10*8-1);
     Line(6*8+4,0,6*8+4,20+10*8-1);
     Line(22*8+4,0,22*8+4,20+10*8-1);
-    for i:=1 to 10 do Draw1Torp(i);
+    for i:=1 to 11 do begin
+		if (i=11) and (not ADDON.NU) then break;
+		Draw1Torp(i);		
+	end;
   end;
 
 procedure WriteHull (n:int; highlight:boolean; hlc:byte; draw:boolean);
@@ -484,8 +488,9 @@ procedure WriteAll;
         wa[i]:=(n>0) or ((ttt>=T*n) and (ddd>=D*n) and (mmm>=M*n) and (lbase^.Wl>=tech));
       if bldA[bldW] then WriteBeam(i,No,0,No);
     end;
-    for i:=1 to 10 do
+    for i:=1 to 11 do
     begin
+	  if (i=11) and (not ADDON.NU) then break;
       n:=lbase^.LL[i];
       with Torps[i] do
         ta[i]:=(n>0) or ((ttt>=T*n) and (ddd>=D*n) and (mmm>=M*n) and (lbase^.Tl>=tech));
@@ -538,7 +543,7 @@ procedure ClearBeams;
 
 procedure ClearTorps;
   begin
-    Clear(TX*8,(PY+2)*16,(TX+11)*8-1,(PY+12)*16-1);
+    if ADDON.NU then Clear(TX*8,(PY+2)*16,(TX+11)*8-1,(PY+13)*16-1) else Clear(TX*8,(PY+2)*16,(TX+11)*8-1,(PY+12)*16-1);
   end;
 
 procedure GetShip;
@@ -570,7 +575,10 @@ procedure GetShip;
                else blT:=launchers;
       if blT>0 then
       begin
-        if not clone then for n:=1 to 10 do WriteTorp(n,n=bldN[bldT],Yellow,No);
+        if not clone then for n:=1 to 11 do begin
+			if (n=11) and (not ADDON.NU) then break;
+			WriteTorp(n,n=bldN[bldT],Yellow,No);
+		end;
       end
       else ClearTorps;
       bldA[bldH]:=Yes;
@@ -1037,7 +1045,7 @@ procedure DrawFirst;
     SetLineStyle(SolidLn,0,NormWidth);
     SetColor(LightGray);
     Line(0,PY*16-8,639,PY*16-8);
-    Line(EX*8-9,(PY+12)*16+7,639,(PY+12)*16+7);
+    if ADDON.NU then Line(EX*8-9,(PY+12)*16+7,TX*8-9,(PY+12)*16+7) else Line(EX*8-9,(PY+12)*16+7,639,(PY+12)*16+7);
     Line(EX*8-9,PY*16-8,EX*8-9,479);
     Line(WX*8-9,PY*16-8,WX*8-9,(PY+12)*16+7);
     Line(TX*8-9,PY*16-8,TX*8-9,(PY+12)*16+7);
@@ -1152,7 +1160,9 @@ BEGIN
         case chh of
 {up,dn} $4800,$5000,$4900,$5100 :
 {pgup,pgdn}       begin
-                    ii:=IIF(j=bldH,maxH,IIF(j=bldE,9,10));
+                    if ADDON.NU then ii:=IIF(j=bldH,maxH,IIF(j=bldE,9,IIF(j=bldT,10,10)))
+					{11 - not yet possible, DB flaws NU-TODO}
+					else ii:=IIF(j=bldH,maxH,IIF(j=bldE,9,10));
                     kk:=IIF(chh<$5000,-1,1);
                     jj:=IIF(Hi(chh) and 1=0,1,5)*kk;
                     inc(bldN[j],jj);

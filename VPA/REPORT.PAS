@@ -153,8 +153,8 @@ function NextObject : boolean;
       _Fleet	: begin
 		    repeat
 		      inc(pnn);
-		    until (pnn>105) or (CountHull(pnn)>0);
-		    NextObject:=(pnn<=105);
+		    until (pnn>NUM_HULLS) or (CountHull(pnn)>0);
+		    NextObject:=(pnn<=NUM_HULLS);
 		  end;
       _Enemies	: begin
 		    repeat
@@ -220,7 +220,7 @@ function GetValue (pntr:pointer; k:KeyWord) : long;
 		     ((p^.when=turn-1) and (TPrev^.data^.eplan[pnn].activity and 128<>0))
 		    then ss:='*'
 		  else if PlanetCanBuildBase(p) then ss:='.';
-      pName	: ss:=PlanName[pnn];
+      pName	: ss:=PlanName^[pnn];
       pFCode	: ss:=p^.fcode;
       pPop	: nnn:=p^.colonists*100;
       pHappy	: nnn:=p^.Cstat;
@@ -258,7 +258,7 @@ function GetValue (pntr:pointer; k:KeyWord) : long;
       pNTaxes	: nnn:=p^.Ntax;
       pNHappy	: nnn:=p^.Nstat;
       bID	: nnn:=pnn;
-      bName	: ss:=PlanName[pnn];
+      bName	: ss:=PlanName^[pnn];
       bDefense	: nnn:=b^.defense;
       bDamage	: nnn:=b^.damage;
       bFighters	: nnn:=b^.fighters;

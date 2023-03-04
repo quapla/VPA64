@@ -692,7 +692,7 @@ begin
    ini_init_vpa;
    ini_init_cmistakes;
    ini_init_addon;
-	 ini_init_help;
+   ini_init_help;
 end; { ini_initialize }
 
 end.

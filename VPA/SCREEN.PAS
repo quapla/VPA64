@@ -1112,10 +1112,10 @@ function EnterHull (x,y,ha0:int; restore: boolean) : int;
   begin
     NewMenu;
     if restore then UnLockReservedMemory(MenuSize(x,y,x+18*8,10,Yes));
-    for i:=1 to 105 do AddMenuItem(Hulls[i].name,White,Yes);
+    for i:=1 to NUM_HULLS do AddMenuItem(Hulls[i].name,White,Yes);
     ChooseMenu(x,y,x,x+18*8,10,White,Yellow,ha0,No,restore,-1);
-    if (MenuKey=13) and (MenuValue>0) and (MenuValue<=105) then begin
-      for i:=1 to 105 do if Hulls[i].name=MenuString then 
+    if (MenuKey=13) and (MenuValue>0) and (MenuValue<=NUM_HULLS) then begin
+      for i:=1 to NUM_HULLS do if Hulls[i].name=MenuString then 
         begin  EnterHull:=i; Break;  end;
     end else EnterHull:=ha0;
     NewMenu;
@@ -1377,7 +1377,7 @@ procedure WriteMaxPop(cpos:integer;cdiff:longint);
       end else 
 			begin
 				SetColor(White);
-        OutTextXY(MX0+17*8,cline-4*8,'C');
+				OutTextXY(MX0+17*8,cline-4*8,'C');
 				if (iRace>0) then begin				{=0 shows nothing but Key}
 					SetColor(lightred);
 					OutTextXY(MX0+14*8,cline-4*8,'GA-');
@@ -1400,10 +1400,8 @@ procedure WriteMaxPop(cpos:integer;cdiff:longint);
 					OutTextXY(MX0+16+64,cline,'<='+NStr(maxcol));
 					MakeNumDots(MX0+16+64+16,cline,Green,maxcol*100);
 					if (growcol=0) then { OutTextXY(MX0+16,cline,'no grow')}
-															begin 
-																
-									 
-															end
+					begin 
+					end
 					else begin
 						if growcol<0 then SetColor(Red);
 						if (colo>0) then OutTextXY(MX0+16,cline,NSStr(growcol))
@@ -1423,7 +1421,9 @@ procedure WriteMaxPop(cpos:integer;cdiff:longint);
 			end;
 
       if (cpos>0) then begin
-      { Show only Colonist-Info for unloading ships }
+		if (lplan^.Nrace>0) and (lplan^.natives>0) and ADDON.NU then 
+			OutTextXY(MX0,cline+24,'has '+NStr(lplan^.natives div 1000)+'K of '+NatRace[lplan^.Nrace]);
+      { Show only Colonist-Info for unloading ships only for NU / az PHOST there is GIVE }
         Exit;
       end;
 

@@ -108,10 +108,10 @@ procedure InitVCS;
       BlockRead(f,VCSpeed,1);
       if not (VCSpeed in [1..9]) then VCSpeed:=5;
       BlockRead(f,halpha,2);
-      if not (halpha[Right] in [1..105]) then
+      if not (halpha[Right] in [1..NUM_HULLS]) then
 	begin halpha[Left]:=1; halpha[Right]:=1 end;
       BlockRead(f,rhull0,1);
-      if not (rhull0 in [1..105]) then rhull0:=1;
+      if not (rhull0 in [1..NUM_HULLS]) then rhull0:=1;
       CloseData(f);
     end;
   end;
@@ -171,7 +171,7 @@ procedure WriteAtt;
       if ltype=LockP then
       begin
 	if TTurn^.data^.planet[lock and LockLo]<>nil then
-	  s:='planet '+PlanName[lock and LockLo];
+	  s:='planet '+PlanName^[lock and LockLo];
       end
       else if (lship<>nil) and (lship^.hull>0) then
 	begin
@@ -482,7 +482,7 @@ procedure ModShip (lr:LRType; n:byte);
 	    MenuHiliteColor:=_Gray;
 	    k:=EnterHull(x1,y,halpha[lr],No);
 	    MenuHiliteColor:=DefaultHilite;
-	    if (MenuKey=13) and (k in [1..105]) then
+	    if (MenuKey=13) and (k in [1..NUM_HULLS]) then
 	      begin FillShip(lr,k); halpha[lr]:=MenuValue end;
 	    DrawShip(lr);
 	  end;
@@ -777,7 +777,7 @@ procedure AcceptPln;
     begin
       v[Right].hull:=0;
       FillChar(name,20,' ');
-      Move(PlanName[lock and LockLo],name,20);
+      Move(PlanName^[lock and LockLo],name,20);
       owner:=IIF(Race[p^.owner] in [1,2,3,5],Race[p^.owner],3);
       if (p^.defense<>-1) then shpw:=p^.defense
       else if (p^.colonists>50) then shpw:=50+round(SQRT(p^.colonists-50))

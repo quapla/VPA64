@@ -1398,13 +1398,18 @@ procedure LoadForBuild;                                         { M.O.T.}
       if (bays>0) and (real_race in [9..11]) then
       begin
         if ((real_race=9) and not RobFBuild) or ((real_race=11) and not ColFBuild) then Exit;
-        if (i<10) or (p^.T<3) or (p^.M<2) or (p^.supplies<5) then Exit;
-        i:=MinL(MinL(Min(p^.T div 3,p^.M div 2),p^.supplies div 5),i div 10);
+        if (i<10) or (p^.T<3) or (p^.M<2) then begin
+			if (ADDON.NUNS)     and (p^.funds<5) then Exit; 
+			if (not ADDON.NUNS) and (p^.supplies<5) then Exit;
+		end;
+        if ADDON.NUNS then i:=MinL(MinL(Min(p^.T div 3,p^.M div 2),p^.funds div 5),i div 5) 
+		else i:=MinL(MinL(Min(p^.T div 3,p^.M div 2),p^.supplies div 5),i div 10);
         HowMany(Yes);
         if i=0 then begin ShipInfo; Exit end;
         inc(T,i*3); dec(p^.T,i*3);
         inc(M,i*2); dec(p^.M,i*2);
-        inc(Sup,i*5); dec(p^.supplies,i*5);
+        if ADDON.NUNS then begin inc(credits,i*5); dec(p^.funds,i*5)
+		end else begin inc(Sup,i*5); dec(p^.supplies,i*5); end;
         if (real_race<>10) and (fcode<>'lfm') then mission:=9;
       end else
       if launchers>0 then
@@ -1470,7 +1475,9 @@ function SoldSupp (id:int) : long;
     for i:=1 to 999 do
       if splan[i]=id then
         with TTurn^.data^.ship[i]^ do
-        if owner=player then dec(dsupp,Sup+CS+TS);
+        if (ADDON.NUNS) and (ADDON.NUDTMC) then begin		{MC instead of Supplies}
+			 if owner=player then dec(dsupp,Sup); end
+		else if owner=player then dec(dsupp,Sup+CS+TS); 
     SoldSupp:=dsupp;
   end;
 
@@ -1497,18 +1504,25 @@ procedure BuildStructures (mfd:MFDtype);                        { M.O.T.}
       if amt=0 then Exit;
       with lplan^ do
       begin
-        amt:=MinL(MinL(amt,supplies),(funds+supplies) div (mfdCost[mfd]+1));
+		if (ADDON.NUNS) then
+			amt:=MinL(amt, funds div (mfdCost[mfd]+1))
+		else
+			amt:=MinL(MinL(amt,supplies),(funds+supplies) div (mfdCost[mfd]+1));
         if amt=0 then Exit;
-        ChgSupplies(-amt); ChgFunds(-amt*mfdCost[mfd]);
+		if (ADDON.NUNS) then
+			ChgFunds(-amt)
+		else
+			ChgSupplies(-amt);
+		ChgFunds(-amt*mfdCost[mfd]);
         if amt>0 then
         begin
-          if funds<0 then
+          if (funds<0) AND (NOT ADDON.NUNS) then
           begin
             dec(suppsold,funds);        { funds<0 here }
             SellSupplies(-funds);
           end;
         end
-        else if suppsold>0 then
+        else if (suppsold>0) AND (NOT ADDON.NUNS) then
         begin
           l:=MinL(suppsold,funds);
           dec(suppsold,l);
@@ -1893,7 +1907,7 @@ procedure BuyTF (y0:int; c:byte; tlv:byte; limit:int; var TFn:int; xt:xtype; xn:
             funds:=0;
           end;
         end
-        else if suppsold>0 then
+        else if (suppsold>0) AND (NOT ADDON.NUNS) then
         begin
           sl:=MinL(suppsold,funds);
           dec(suppsold,sl);
@@ -2080,7 +2094,7 @@ procedure Shipment (var a : SArray; x1,x2,xa,y:int; c2,lr:byte; xt:xtype; chgbur
   procedure MoveCargo (i1,i2,amt:int);  { move amt from i1 to i2 }
     var amt1,dm : int;
         s1,s2   : string[4];
-    begin
+    begin	
       if allowss and (i1=2) and (i=7) and (a[2,7]=0) and (a[2,5]>0) then
       begin { auto-sell supplies }
         if amt=0 then amt:=a[2,5];
@@ -2101,8 +2115,12 @@ procedure Shipment (var a : SArray; x1,x2,xa,y:int; c2,lr:byte; xt:xtype; chgbur
         Exit;
       end;
       if i=1 then amt1:=a[i2,9]-a[i2,1]
-      else if i=7 then amt1:=a[i2,11]-a[i2,7]
-      else if (i=8) and (i2=2) and (a[3,12]<>0) then amt1:=a[3,12]-a[2,8]
+      else if i=7 then begin
+		{if (ADDON.NUDTMC) and (ADDON.NUNS) and (TTurn^.data^.planet[PlanN]^.owner<>player) then {amt1:=amt }
+		{something wrong here SHIP/SHIP crashes - Check SHIP-Planet - No Planetinfo when SHIP/SHIP!}
+		{amt1:=a[i2,11]-a[i2,7] else }amt1:=a[i2,11]-a[i2,7];
+	
+      end else if (i=8) and (i2=2) and (a[3,12]<>0) then amt1:=a[3,12]-a[2,8]
       else amt1:=a[i2,10]-cargo[i2];
       amt:=Min(Min(amt,a[i1,i]),amt1);
       if amt=0 then Exit;
@@ -2144,7 +2162,7 @@ procedure Shipment (var a : SArray; x1,x2,xa,y:int; c2,lr:byte; xt:xtype; chgbur
     allowss:=(xt=Pl) and (PlanN<>0) and (TTurn^.data^.planet[PlanN]<>nil);
     if allowss then
       with TTurn^.data^.planet[PlanN]^ do
-      allowss:=(when=today) and (owner=player);
+      allowss:=(when=today) and ((owner=player) or ((ADDON.NUDTMC) and (ADDON.NUNS)));	{NU allows moneytransfer to any planet}
     Clear(x1,y,639,y+8*8-1);
     yy:=y;
     for i:=1 to 8 do
@@ -2157,6 +2175,14 @@ procedure Shipment (var a : SArray; x1,x2,xa,y:int; c2,lr:byte; xt:xtype; chgbur
     i:=1;
     yy:=y;
     xx:=IIF(lr=1,x1,x2);
+  
+    if (ADDON.NUUF) then begin
+		repeat
+		  inc(i); if i=9 then exit;
+		until (a[1,i]<>0) or (a[2,i]<>0) or ((i=7) and allowss);
+		yy:=y+(i-1)*8;
+	end;
+
     repeat
       if ((i=6) and showpop) then begin
         if (lr=2) then
@@ -2171,6 +2197,7 @@ procedure Shipment (var a : SArray; x1,x2,xa,y:int; c2,lr:byte; xt:xtype; chgbur
       repeat ArrowBlink(xa,yy) until KeyPressed;
       SetColor(Black);
       Line(xx,yy+7,xx+39,yy+7);
+
       ch:=ReadKey;
       case ch of
         $4800   : begin
@@ -2251,7 +2278,10 @@ procedure TransferCargo (t:xtype);
       with h^ do
       begin
         a[i,1]:=fuel; a[i,2]:=T; a[i,3]:=D; a[i,4]:=M;
-        a[i,5]:=Sup; a[i,6]:=colonists; a[i,7]:=credits;
+        a[i,5]:=Sup; a[i,6]:=colonists; 
+		{if credits=-1 then a[i,7]:=0 else } a[i,7]:=credits;
+		if ADDON.NUNS then a[i,5] := 0;
+		if ADDON.NUUF then a[i,1] := 0;
         a[i,12]:=TFnum;
         a[i,9]:=Hulls[hull].fuel;
         a[i,10]:=Hulls[hull].cargo-a[i,12];
@@ -2332,7 +2362,7 @@ procedure TransferCargo (t:xtype);
       begin
         Clear(MX0,CY0+88,639,CY0+88+7);
         SetColor(LightBlue);
-        OutTextXY(MX0,CY0+88,'Trans. to/from '+NStr0(pn));
+        OutTextXY(MX0,CY0+88,'to/from ship '+NStr0(pn));
         PrepareShipTransfer(a,h,2);
         if ((lship^.bays>0) and (h^.bays>0)) or
            ((lship^.Tl>0) and (lship^.Tl=h^.Tl)) then
@@ -2347,31 +2377,37 @@ Direct:
         SetColor(LightBlue);
         OutTextXY(MX0+12*8,CY0+88,NStr0(pn));
         a[2,1]:=TN; a[2,2]:=TT; a[2,3]:=TD; a[2,4]:=TM;
-        a[2,5]:=TS; a[2,6]:=TC; a[1,7]:=0;
+        a[2,5]:=TS; a[2,6]:=TC; 
+		if (ADDON.NUDTMC) and (ADDON.NUNS) then a[2,7]:=TS else a[2,7]:=0;  
         a[2,9]:=30000; a[2,10]:=30000;
       end;
     end
     else begin
       p:=nil; pn:=splan[number];
-      if pn=0 then OutTextXY(MX0,CY0+88,'Jettison cargo!')
-      else begin
+      if pn=0 then begin 
+		OutTextXY(MX0,CY0+88,'Jettison cargo!');
+		a[1,7]:=0;				{No money jettison}
+	  end else begin
         p:=TTurn^.data^.planet[pn];
         lplan:=p;
         if (p=nil) or (p^.when<>today) or (p^.owner<>player) then begin
-          p:=nil;
+          p:=nil; {transfer to unowned alloed in NU}
+		  a[2,11] := 10000; {max. 10000 MC}
           OutTextXY(MX0,CY0+88,'Unload to '+NStr0(pn));
+		  if (p^.Nrace>0) and (p^.natives>0) then OutTextXY(MX0,CY0+94,NStr(p^.natives)+' of '+NatRace[p^.Nrace]);
           showpop:=Yes;
         end else begin
-          OutTextXY(MX0,CY0+88,'Trans. to/from P'+NStr0(pn));
+          OutTextXY(MX0,CY0+88,'to/from planet '+NStr0(pn));
           lr:=1;
           showpop:=Yes;
         end;
       end;
       if p=nil then with lship^ do
       begin
-        a[2,1]:=CN; a[2,2]:=CT; a[2,3]:=CD; a[2,4]:=CM; a[2,5]:=CS;
-        {if pn<>0 then} a[2,6]:=CC {else a[1,6]:=0};
-        a[1,7]:=0;
+        a[2,1]:=CN; a[2,2]:=CT; a[2,3]:=CD; a[2,4]:=CM; 
+        if (ADDON.NUNS) and (ADDON.NUDTMC) then a[2,7]:=CS else a[2,5]:=CS;
+		{if pn<>0 then} a[2,6]:=CC {else a[1,6]:=0};
+        if not ((ADDON.NUDTMC) and (ADDON.NUNS)) then a[1,7]:=0;
         a[2,9]:=30000; a[2,10]:=30000;
       end
       else begin
@@ -2394,11 +2430,14 @@ Direct:
         end;
       end;
     end;
+	if (ADDON.NUUF) then begin
+		a[1,1]:=0; a[2,1]:=0; 
+	end;	{no fuel transfer}
     Shipment(a,MX0+4*8,ix1,ix2,CY0+8,c,lr,t,chgburn,showpop);
     if a[3,1] or a[3,2] or a[3,3] or a[3,4] or
        a[3,5] or a[3,6] or a[3,7] or a[3,8]<>0 then
     begin
-            if (lship^.mission=9) and ((lship^.fuel=0) or (a[1,1]=0)) then GSOP[1]:=0;
+	  if (lship^.mission=9) and ((lship^.fuel=0) or (a[1,1]=0)) then GSOP[1]:=0;
                 {Fuel zero manipulated, Reset GetShipsOverPlanet, Ships will be recalculated}               
       TransferShipCargo(a,lship,number,1);
       if t=Sh then
@@ -2408,7 +2447,7 @@ Direct:
           dec(TT,a[3,2]);
           dec(TD,a[3,3]);
           dec(TM,a[3,4]);
-          dec(TS,a[3,5]);
+          if (ADDON.NUDTMC) and (ADDON.NUNS) then dec(TS,a[3,7]) else dec(TS,a[3,5]);
           dec(TC,a[3,6]);
           if TN or TT or TD or TM or TS or TC = 0 then pn:=0;
           if TSh<>pn then TSh:=pn;
@@ -2422,8 +2461,8 @@ Direct:
           dec(CT,a[3,2]);
           dec(CD,a[3,3]);
           dec(CM,a[3,4]);
-          dec(CS,a[3,5]);
-          dec(CC,a[3,6]);
+          if (ADDON.NUNS) and (ADDON.NUDTMC) then dec(CS,a[3,7]) else dec(CS,a[3,5]);
+          dec(CC,a[3,6]);		  
           if CN or CT or CD or CM or CS or CC = 0 then pn:=0;
           if CPl<>pn then CPl:=pn;
           ChangeData(Sh,number);
@@ -2493,7 +2532,7 @@ procedure UpgradeBaseTech;                                      { M.O.T.}
         end
         else begin
           inc(funds,(level-1)*100);
-          if suppsold>0 then
+          if (suppsold>0) AND (NOT ADDON.NUNS) then
           begin
             k:=MinL(suppsold,funds);
             dec(suppsold,k);

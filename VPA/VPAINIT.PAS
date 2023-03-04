@@ -264,14 +264,20 @@ procedure LoadPlanetsData;
   f : file;
   begin
     Writeln('Loading PLANETS data...');
-
+	CheckMem(SizeOf(TPlanName)); New(PlanName);
+	FillChar(PlanName^, SizeOf(TPlanName), 0);
+	CheckMem(SizeOf(TStormName)); New(StormName);
+	FillChar(StormName^, SizeOf(TStormName), 0);
+  
     OpenData(f,'PLANET.NM',Yes);
-    BlockRead(f,PlanName,500*20);
+	BlockRead(f, PlanName^, SizeOf(TPlanName));
+    {BlockRead(f,PlanName,500*20);}
     CloseData(f);
 
     if OpenData(f,'STORM.NM',No) then
     begin
-      BlockRead(f,StormName,50*20);
+	  BlockRead(f, StormName^, SizeOf(TStormName));
+      {BlockRead(f,StormName,50*20);}
       CloseData(f);
     end
     else FillChar(StormName,SizeOf(StormName),' ');
@@ -297,11 +303,12 @@ procedure LoadPlanetsData;
     CloseData(f);
 
     OpenData(f,'TORPSPEC.DAT',Yes);
-    for i:=1 to 10 do
+    for i:=1 to 11 do
     begin
       BlockRead(f,Torps[i].name,20);
       BlockRead(f,Torps[i].cost,SizeOf(TorpType)-6);
       ProcessName(Torps[i].name,Sizeof(Torps[i].name));
+	  if (not ADDON.NU) and (i=10) then break; {NU shows 11 Torps}							
     end;
     CloseData(f);
 
@@ -327,7 +334,7 @@ procedure LoadPlanetsData;
     CloseData(f);
 
     OpenData(f,'HULLSPEC.DAT',Yes);
-    for i:=1 to 105 do
+    for i:=1 to NUM_HULLS do
     begin
       BlockRead(f,s[1],30); s[0]:=#30;
       ProcessName(s[1],30);
@@ -1306,7 +1313,7 @@ procedure OpenGraph;
     SetColor(Cyan);
     OutTextXY(MX0,26*8,   'Copyright (c) 1998');
     OutTextXY(MX0,26*8+12,' by Alex V. Ivlev');
-    OutTextXY(MX0,26*8+30, '  (c) 2002-2018');
+    OutTextXY(MX0,26*8+30, '  (c) 2002-2023');
     OutTextXY(MX0,26*8+42, '    VPA Group');
     if (PHOST) then s:='P' else s:='T';
     if (Addon.NU) then s:='NU';
@@ -1700,21 +1707,21 @@ procedure InitMarkers;
 
 function StartVPA : boolean;
   begin
-    ini_initialize;
-    InitVPAData;
+  ini_initialize;
+  InitVPAData;
 {    Writeln(ReadKey); Writeln(ReadKey); Writeln(ReadKey); writeln(readkey); readkey;}
   Writeln(#13#10'-= VGA Planets Assistant '+Version+'  (c) 1993-98 Alex V. Ivlev, 2002-18 VPA Team =-');
-  Writeln(      '=============================================================================='#13#10);
+  Writeln(      '========================    30 Years Anniversary !    ======================='#13#10);
   Parameters;
   Writeln('Running with ',MemAvail div 1024,'K of free memory');
   Writeln;
   CheckPlanetsRegistration;
   InitMarkers;
+  Ini_Read(ini_file_addon);
   ReadConfig1;
   Ini_Read(ini_file_cmistakes);
-  Ini_Read(ini_file_addon);
-	Ini_Read(ini_file_vpahelp);
-	Check_VPAHelp;
+  Ini_Read(ini_file_vpahelp);
+  Check_VPAHelp;
   LoadPlanetsData;
   CheckDataFiles;
   CheckNewRST;

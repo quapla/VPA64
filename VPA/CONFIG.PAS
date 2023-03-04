@@ -641,7 +641,7 @@ function ReadConfigFile (fnm:str79; sec:cfgSec) : boolean;
                 kAcceptData0..kAcceptData11     : AcceptData[byte(key)-byte(kAcceptData0)]:=YesNo;
                           end;
               sMap      : case key of
-                kmSize          : MapSize:=Min(Max(Value(s),1000),4000);
+                kmSize          : MapSize:=Min(Max(Value(s),500),4000);
                 kmWrap          : MapWrap:=YesNo;
                 kmExplMap       : ExplMap:=YesNo;
               end;
@@ -775,11 +775,13 @@ procedure ReadMIT;
         ls1     : byte absolute s1;
         m,m1    : MITptr;
         n       : int;
+
   begin
-    Assign(f,addir+'MISSION.INI');
+    if (ADDON.NU) then s := 'MISSION.NU' else s := 'MISSION.INI';
+    Assign(f,addir+s);
     Reset(f);
     if IOResult<>0 then Exit;
-    Writeln('Reading MISSION.INI...');
+    Writeln('Reading ' + s + '...');
     while not Eof(f) do
     begin
       Readln(f,s);
@@ -947,7 +949,7 @@ procedure InitHullFunc;
   var   f       : text;
         hs      : file;
         fnm     : str79;
-        HullFull: array [1..105,1..30] of char;
+        HullFull: array [1..NUM_HULLS,1..30] of char;
         s       : string;
         ls      : byte absolute s;
         s1,s2   : str79;
@@ -1026,7 +1028,7 @@ procedure InitHullFunc;
     Writeln('Reading ',fnm,'...');
 
     OpenData(hs,'HULLSPEC.DAT',Yes);
-    for hull:=1 to 105 do
+    for hull:=1 to NUM_HULLS do
     begin
       BlockRead(hs,HullFull[hull,1],30);
       BlockRead(hs,s,30);
@@ -1052,9 +1054,9 @@ procedure InitHullFunc;
       if StrCmp(s1,'Hull',Min(ls1,4)) then
       begin
         hull:=Value(s);
-        if (hull<1) or (hull>105) then
+        if (hull<1) or (hull>NUM_HULLS) then
         begin
-          hull:=105;
+          hull:=NUM_HULLS;
           while (hull>0) and (not StrCmp(s,HullFull[hull],Min(ls,30))) do dec(hull);
           if hull=0 then begin BadValue; Continue end;
         end;

@@ -18,7 +18,7 @@ procedure ExplainPlanet;
 	iswas	: string[3];
 	i,k,t0	: int;
   begin
-    OutTextXY(0,20,'Planet '+NStr(number)+' - '+PlanName[number]);
+    OutTextXY(0,20,'Planet '+NStr(number)+' - '+PlanName^[number]);
     with TTurn^.data^ do
     begin
       p:=planet[number];

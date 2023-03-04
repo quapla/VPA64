@@ -483,7 +483,7 @@ PROCEDURE TaskProgramming;
       Clear(0,HeadY,479,Prompt2Y+8-1);
       SetColor(White);
       if ltype=LockS then OutTextXY(0,HeadY,'PROGRAM FOR SHIP '+NStr(number)+' - '+lship^.name)
-		     else OutTextXY(0,HeadY,'PROGRAM FOR PLANET '+NStr(number)+' - '+PlanName[number]);
+		     else OutTextXY(0,HeadY,'PROGRAM FOR PLANET '+NStr(number)+' - '+PlanName^[number]);
       SetColor(LightGray);
       OutTextXY(0,StatusY,'STATUS: '+ProgramStatus[status]);
       DrawPrompt;

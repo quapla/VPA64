@@ -15,13 +15,15 @@ Interface
 
 uses    Mouse,AuxF,StrF,Graph, Config; 
 
-const   Version = '3.78b';
-        VerNum  = 378;
+const   Version = '3.80';
+        VerNum  = 380;
 
 const   NUM_SHIPS    = 999;
         NUM_PLANETS  = 500;
         NUM_MINES    = 500;
         NUM_MAX      = 999;
+		{ need at least 162 - better 220 - Can handle even 255 limit because auf 8bit}
+		NUM_HULLS	 = 220;		
         
 type    IArr11  = array [1..11] of int;
         fcstr   = array [1..3] of char;
@@ -63,7 +65,7 @@ type    pptr    = ^PRec;
                     El,Hl,Wl,Tl : int;
                     EE          : array [1..9] of int;
                     HH          : array [1..20] of int;
-                    WW,LL,TT    : array [1..10] of int;
+                    WW,LL,TT    : array [1..10] of int;			{11 TT not yet possible, save / build parts NU-TODU}
                     fighters    : int;
                     fShip,fOp   : int;
                     order       : int;
@@ -88,8 +90,8 @@ type    pptr    = ^PRec;
                     name        : array [1..20] of char;
                     fuel        : int;
                     T,D,M,Sup   : int;
-                    CN,CT,CD,CM,CC,CS,CPl       : int;  { Unload/Jettison }
-                    TN,TT,TD,TM,TC,TS,TSh       : int;  { Transfer }
+                    CN,CT,CD,CM,CC,CS,CPl       : int;  { Unload/Jettison - uses CS für $$ NU} 
+					TN,TT,TD,TM,TC,TS,TSh       : int;  { Transfer, uses TS for $$ NU }
                     intr_ship   : int;
 { dat---> }         credits     : int;
                     mass,mass1,mass2    : int;
@@ -362,10 +364,10 @@ type
         end;
         T11Costs = array[1..11] of TFullPrice;
 const
-                MIT_I   = $8000;
+        MIT_I   = $8000;
         MIT_T   = 1;
 
-                DBHeader        : array [1..14] of char = 'VPA Database'#13#10;
+        DBHeader        : array [1..14] of char = 'VPA Database'#13#10;
         DBVersion       : byte = 6;
         DBHeadLen       = 15;
 
@@ -473,7 +475,7 @@ const
 
         TurnVer : int = 0;
 
-    TRoot   : tptr = nil;
+		TRoot   : tptr = nil;
         TEnd    : tptr = nil;
 
         LockLo  = $07FF;        { lo and hi lock masks }
@@ -487,22 +489,22 @@ const
         LockW   = $3000;        { wormhole }
         LockU   = $3800;        { UFO }
    { Only used for actlist: }
-   LockSkipS    = $0001;
-   LockSkipP    = $0002;
+		LockSkipS    = $0001;
+		LockSkipP    = $0002;
 
-    addir   : string[67] = '';
-    lock    : int = 0;
-    ltype   : int = 0;
+		addir   : string[67] = '';
+		lock    : int = 0;
+		ltype   : int = 0;
         force   : int = 0;
-    distlock: int = 0;
+		distlock: int = 0;
         dll     : int = 468;
         SWPlan  : boolean = Yes;
         RegWP   : boolean = No;
         RegVPA  : boolean = No;
         RWMode  : boolean = Yes;
         NewTurn : boolean = No;
-    DFiles  : boolean = Yes;
-    GPause  : boolean = No;
+		DFiles  : boolean = Yes;
+		GPause  : boolean = No;
         Batch   : boolean = No;
         MaySave : boolean = No;
         PHOST   : boolean = No;
@@ -565,14 +567,22 @@ const
         today   : int = 0;
         Stamp   : TimeStamp = #0#0#0#0#0#0#0#0#0#0#0#0#0#0#0#0#0#0;
 
-{var     Planets : array [1..500] of Planett;}
+{var     Planets : array [1..500] of Planets;}
+{PlanName: array [1..500,1..20] of char;}
+{Bring Planetnames and Stromnames to HEAP - this saves a lot of DÁTA Memory, so we can use 162 Hulls and maybe more}
+{Quapla with help of ChatGPT 18.2.23}
+
+type
+	TPlanName   = array[1..500, 1..20] of Char;
+	TStormName = array [1..50,1..20] of char;
 var
-        PlanName: array [1..500,1..20] of char;
-        StormName:array [1..50,1..20] of char;
-        Hulls   : array [0..105] of HullType;
+		PlanName: ^TPlanName;
+		{PlanName wird in VPAINIt.PAS definiert}
+        StormName:^TStormName;
+        Hulls   : array [0..NUM_HULLS] of HullType;
         Engines : array [1..9] of EngType;
         Beams   : array [1..10] of BeamType;
-        Torps   : array [1..10] of TorpType;
+        Torps   : array [1..11] of TorpType;
         wmm,tmm : int;          { weap and torp max mass }
         RaceHull: array [1..11,1..20] of word;
         RaceName: array [0..12,1..12] of char;
@@ -708,9 +718,9 @@ const
         MaximumDefenseOnBase      : IArr11 = (200,200,200,200,200,200,200,200,200,200,200);
 
 var Addon : record
-   Unity, SB_Plus, Teleport,Orbiter        : boolean;
-   SB_PlusMM                               : int;           {Quapla Starbase+ Max Money }
-   NU										: boolean;		{Quapla changes for vgaplanets.nu Host}
+   Unity, SB_Plus, Teleport,Orbiter         : boolean;
+   SB_PlusMM                                : int;           {Quapla Starbase+ Max Money }
+   NU, NUUF, NUUA, NUNS, NUDTA, NUDTMC      : boolean;		{Quapla changes for vgaplanets.nu Host}
 {  abhost,raceplus   : boolean; more to come later}
 end;                                        { true = Enable Addon Quapla }
 
@@ -1118,12 +1128,12 @@ function PSearchNm (s:str20) : int;
     ls:=20;
     with TTurn^.data^ do begin
       for i:=1 to 500 do
-        if (xyplan[i,1]<>-1) and (StrCmp(PlanName[i],s,ls)) then
+        if (xyplan[i,1]<>-1) and (StrCmp(PlanName^[i],s,ls)) then
           begin found:=i; Break end;
       ls:=len;
       if (found=0) then
         for i:=1 to 500 do
-          if (xyplan[i,1]<>-1) and (StrCmp(PlanName[i],s,ls)) then
+          if (xyplan[i,1]<>-1) and (StrCmp(PlanName^[i],s,ls)) then
             begin found:=i; Break end;
     end;
     PSearchNm:=found;
@@ -1874,7 +1884,8 @@ function PlanetIncome (p:pptr; id:int; accurate:boolean) : long;
             l:=l*TaxRate[owner] div 100+      { Thost + Phost 2}
                Round(c*Ctax/1000)*TaxRate[owner] div 100;
           if l>MaxIncome then l:=MaxIncome;
-        end;
+		  if ADDON.NUNS then inc(l,factories);
+        end;		
     PlanetIncome:=l;
   end;
 
@@ -2262,7 +2273,7 @@ function ClimateType (t:int) : climate;
 function PlName (n:int; SayPlanet:boolean) : str20;
   var   s       : str20;
   begin
-    if PlanetNames then s:=PlanName[n]
+    if PlanetNames then s:=PlanName^[n]
     else begin
       s:=NStr0(n);
       if SayPlanet then s:='Planet '+s;
