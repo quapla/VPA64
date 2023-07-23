@@ -11,7 +11,23 @@ Version V3.80
 + 30th Anniverary added - thank you Alex Ivlev - I hope you're doing well!
 + Support NU-Features as: No Supplies needed, unlimied Fuel, unlimited Ammo, Unload Cash to Planets, lfm-Build fighter/torps 
 +                         Show Quaexitntum Torps (No build yet), all 220 NU Hulls recognized
-! mininmal mapsize reduced vom 1000 to 500
+! mininmal mapsize reduced from 1000 to 500
 ! heap-memory bug fixed (mission)
 + shows natives on unowned planets for unload
-+ MISSION.NU added - here are the stored extra Misssions, like travel Wormhole
++ MISSION.NU added - here are the stored extra Misssions, like travel Wormhole #24
+
+2023-03-19   Quapla (3.81)
+! NU: Support for Unload Cash to plantes reorganzied, now coded in extended Mission, works if "directtransferMC" is true
+! minor bugs fixed
+! minor changes at VPA.MSG
+! NU: possible overdrive with "UnlimitedFuel"-option marked (Bug or Feature?)
+
+2023-06-09  Quapla (3.82)
++ Common Mistakes (Shift F11): Shows Ships in Ion Storms with NU-Feature Ion Cloud
++ Common Mistakes : Shows (dangerous) Ion Storms
++ Redesign and bugfix of Ion Storm Calculator (Shift-i, while moving dstance set): Shows drag range and resets waypoint
+                                                                                   handles NU Ion Clouds aswell
++ Common Mistakes: Check 'trg' Kill needs no fuel with planets.nu
+
+2023-07-23  Quapla (3.83)
+! correct path shown, when ships arn tiwed and others chunelled

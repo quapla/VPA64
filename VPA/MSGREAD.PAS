@@ -319,14 +319,14 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
       s:=Copy(mm.text[k],i,40);
       Trim(s);
       pn:=1;
-      while pn<=500 do
+      while pn<=NUM_PLANETS do
       begin
         s1:=PlanName^[pn];
         Trim(s1);
         if s=s1 then Break;
         inc(pn);
       end;
-      if pn>500 then Warning('Actual planet name ("'+LeftWord(s)+'") is unknown',Yes);
+      if pn>NUM_PLANETS then Warning('Actual planet name ("'+LeftWord(s)+'") is unknown',Yes);
       GetPlanet:=pn;
       msgobj:=pn or LockP;
     end;
@@ -428,7 +428,7 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
       if o=oMark then Exit;
       Delete(s,1,byte(ObjName[o,0])+1);
       id:=Value(s);
-      if (id<=0) or (id>500) then
+      if (id<=0) or (id>NUM_PLANETS) then
       begin
         Warning('Data rejected: invalid object ID',Yes);
         Exit;
@@ -905,7 +905,7 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
     begin
       with TEnd^.data^ do
       case MsgRType[mt] of
-        'P'     : if (id>=1) and (id<=500) then
+        'P'     : if (id>=1) and (id<=NUM_PLANETS) then
                   begin
                     if planet[id]<>nil
                     then p:=planet[id]^
@@ -926,7 +926,7 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
                       if ion[id]<>nil then is:=ion[id]^
                                       else FillChar(is,SizeOf(is),#$FF);
                   end;
-        'E'     : if (id>=1) and (id<=500) then e:=eplan[id];
+        'E'     : if (id>=1) and (id<=NUM_PLANETS) then e:=eplan[id];
       end;
     end;
 
@@ -945,7 +945,7 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
     begin
       with TEnd^.data^ do 
       case MsgRType[mt] of
-        'P'     : if (id>=1) and (id<=500) and (owner<>player) and (not IsData[owner]) and
+        'P'     : if (id>=1) and (id<=NUM_PLANETS) and (owner<>player) and (not IsData[owner]) and
                      ((p.when<>today) or ((p.owner<>player) and not IsData[p.owner])) then
                   begin
                     newplan[id]:=newpln;
@@ -1021,7 +1021,7 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
                     msgobj:=id or LockW;
                     DataChg:=Yes;
                   end;
-        'E'     : if (id>=1) and (id<=500) and
+        'E'     : if (id>=1) and (id<=NUM_PLANETS) and
                      (e.owner<>player) and (not IsData[e.owner]) and
                      (owner<>player) and (not IsData[owner]) then
                   begin
@@ -1052,7 +1052,7 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
                       begin                            { FCode = PBx }
                         i := id;
                         repeat
-                          if i=1 then i:=500 else dec(i);
+                          if i=1 then i:=NUM_PLANETS else dec(i);
                           if base[i]<>NIL then begin
                             if i=BuildQ^[0] then PutBuildQ(0,id); { possibly built inline the Q, more checks necessary}
                           end;
@@ -1552,6 +1552,45 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
                       AddShipFunctions(util_buf, uh.rsize);
                     end;
                   end;
+{
+  procedure GetPBP;
+    var j,r     : byte;
+    begin
+      TEnd^.IsPBP:=Yes;
+      FillChar(TEnd^.PBP,SizeOf(PBPList),$FF);
+      DataChg:=Yes;
+      for j:=1 to 11 do
+      begin
+        s:=mm.text[k];
+        i:=Pos(':',s)+1;
+        if i=1 then Exit;
+        ls:=i-2; Trim(s);
+        if s[ls]='!' then dec(ls);
+        if s[ls]='+' then dec(ls);
+        RPad(s,12);
+        for r:=1 to 11 do
+          if s=RaceName[r] then begin TEnd^.PBP[r]:=GetNumber; Break end;
+        inc(k);
+      end;
+    end;
+
+--- Type 51 (Player Score) [PHost 3.4d / 4.0+] ---
++0  50 BYTEs   Name; player-readable description of this score.
++50     WORD    Identifier
+                 1      Per-game Score. This is intended to be used by
+                        the "main" scoring program in use for this game
+                        to report "the score".
+                 2      Build points (PAL / PBP)
+                 3      Minefields allowed
+                 4      Minefields laid
+                 5..99  reserved
+                 100+   available
+                 1000   (c2nu) Military Score
+                 1001   (c2nu) Inventory Score
++52     WORD    Turns-over-limit required to win, -1 if not known.
++54     DWORD   Win limit, -1 if none
++58  11 DWORDs  Scores for each player. -1 if not known.
+}
           57    : begin
                     BlockRead(f, util_sdef, sizeof(util_sdef));
                     AddSpecialDef(util_sdef);

@@ -130,16 +130,16 @@ function NextObject : boolean;
 		      p:=TTurn^.data^.planet[pnn];
 		      if (TPrev<>nil) and (TPrev^.data<>nil) then p0:=TPrev^.data^.planet[pnn];
 		      if (p0<>nil) and ((pptr(p0)^.owner<>player) or (pptr(p0)^.when<>turn-1)) then p0:=nil;
-		    until (pnn>500) or ((p<>nil) and (pptr(p)^.owner=player) and (pptr(p)^.when=turn));
-		    NextObject:=(pnn<=500);
+		    until (pnn>NUM_PLANETS) or ((p<>nil) and (pptr(p)^.owner=player) and (pptr(p)^.when=turn));
+		    NextObject:=(pnn<=NUM_PLANETS);
 		  end;
       _Bases	: begin
 		    repeat
 		      inc(pnn);
 		      p:=TTurn^.data^.base[pnn];
 		      if (TPrev<>nil) and (TPrev^.data<>nil) then p0:=TPrev^.data^.base[pnn];
-		    until (pnn>500) or (p<>nil);
-		    NextObject:=(pnn<=500);
+		    until (pnn>NUM_PLANETS) or (p<>nil);
+		    NextObject:=(pnn<=NUM_PLANETS);
 		  end;
       _Ships	: begin
 		    repeat

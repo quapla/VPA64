@@ -641,7 +641,7 @@ function ReadConfigFile (fnm:str79; sec:cfgSec) : boolean;
                 kAcceptData0..kAcceptData11     : AcceptData[byte(key)-byte(kAcceptData0)]:=YesNo;
                           end;
               sMap      : case key of
-                kmSize          : MapSize:=Min(Max(Value(s),500),4000);
+                kmSize          : MapSize:=Min(Max(Value(s),NUM_PLANETS),4000);
                 kmWrap          : MapWrap:=YesNo;
                 kmExplMap       : ExplMap:=YesNo;
               end;

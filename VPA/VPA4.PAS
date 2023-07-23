@@ -337,7 +337,7 @@ function NearestObject (var mx,my:int) : word;  { sets new mx,my }
       if not shift then
       begin
         lck:=LockP;
-        for i:=1 to 500 do Check(xyplan[i,1],xyplan[i,2]);
+        for i:=1 to NUM_PLANETS do Check(xyplan[i,1],xyplan[i,2]);
         lck:=LockS;
         if showS or showE then
           for i:=1 to 999 do
@@ -390,7 +390,7 @@ var CMistakes : record
    btm0mc,towwarn,inwarp,tooslow,hypwarn,lowfuel : boolean;
    chkchun,ahpwarn,da_max,rmt_tmx                : boolean;  
    chkmines,clone,base,pop,trg,build,teleport    : boolean; 
-	 oneclan,accurate 														 : boolean;
+	 oneclan,accurate,ion 												 : boolean;
 end;                                        { true = disable component }
 
 var VPAHELP : record
@@ -424,6 +424,7 @@ begin
    ini_add(ini_file_cmistakes,'Ships','S-Glorypop','',ini_size_boolinv,@CMistakes.pop);   
    ini_add(ini_file_cmistakes,'Ships','S-Glorytrg','',ini_size_boolinv,@CMistakes.trg);   
    ini_add(ini_file_cmistakes,'Setup','Accurate Pill/RGA','',ini_size_bool,@CMistakes.accurate);   
+   ini_add(ini_file_cmistakes,'Setup','S-IonStorm','',ini_size_bool,@CMistakes.ion);   
 end; { Ini_Init_CMistakes }
  
 procedure Ini_Init_Addon;
@@ -445,7 +446,8 @@ begin
    ini_add(ini_file_addon,'Host','NU-DirectTransferAmmo','',ini_size_bool,@Addon.NUDTA);
    ini_add(ini_file_addon,'Host','NU-DirectTransferMC','',ini_size_bool,@Addon.NUDTMC);
    {VPA reacts to special NU-Option direct transfer http://planets.nu/post/important-rule-change-for-standard-1}
-
+   ini_add(ini_file_addon,'Host','NU-NuIonStorms','',ini_size_bool,@Addon.NUION);
+   {VPA reacts to special Cloud Ions https://help.planets.nu/ion-storms}
 end; { Ini_Init_Addon }
 
 
@@ -463,7 +465,7 @@ var i,j,l,lo,los,lop,dplan,pn,nh,mline,tow,grav,
     b:bptr;
     s,tows,chs:sptr;
     income:longint;
-    dist:real;
+    dist, dist2:real;
     ids:array[1..maxids+2] of integer;
     clnerror: char;
     str : str20;
@@ -682,196 +684,265 @@ begin
             end; 
          end;
       end; 
+      
       if (lo=los) then begin
-         cln := 0; {No Clone yet}
-         for l:=ShipID(lship)+1 to ShipID(lship)+NUM_SHIPS do begin
-            if (l>NUM_SHIPS) then i:=l-NUM_SHIPS else i:=l;
-            if (mline>100) then break;
-            s:=TTurn^.data^.ship[i];
-            if ((s<>NIL)) then begin
-               with s^ do begin 
-               { Check Chunneling 24.2.2011 by Quapla 
-               1. Checks if own ships can chunnel
-               2. If yes, do they have a numeric FC? -> Write "Try Chunnel"
-               3. "Chunnel from" Conditions not true -> Write "No Chunnel From"
-               4. "Chunnel to" conditions not true   -> Write "No Chunnel to" }
-          if ((not CMistakes.chkchun) and (owner=player) and (IsShipFunc3(s^,SPC_Chunneling,-1,-1)) )
-          then begin
-            Val(fcode,fc,fa);
-            if (fa=0) and (fc>0) and (fc<=999) then begin
-              AddMenuItem('S-Chunnel:'+NStr(i),Green,No);
-              ids[mline]:=1000+i;
-              inc(mline);
-              if not ((warp=0) and (fuel>=50) and (damage<DamageLevelForChunnelFail) 
-                and (UnderTow(i)=0)) then begin
-                AddMenuItem('->NoStart:'+NStr(i),Red,No);
-                ids[mline]:=1000+i;
-                inc(mline);
-              end;
-              chs:=TTurn^.data^.ship[fc];
-              if not ( (chs<>nil) and (chs^.warp=0) and (chs^.fuel>0) and
-              ((owner=chs^.owner)or ((Phost)and(AllowAlliedChunneling)) )and
-              (damage<DamageLevelForChunnelFail) and (IsShipFunc3(chs^,SPC_Chunneling,-1,-1))
-              and (UnderTow(fc)=0) ) then begin
-                AddMenuItem('->No End: '+NStr(fc),Red,No);
-                ids[mline]:=1000+fc;
-                inc(mline);
-              end else if (Distance2(s^.x,s^.y,chs^.x,chs^.y)<MinimumChunnelDistance*MinimumChunnelDistance)
-              then begin
-                AddMenuItem('->LowDist:'+NStr(i),Red,No);
-                ids[mline]:=1000+i;
-                inc(mline);              
-              end;
-            end;
-          end;
-          { End check chunneluing }
-                  if ((not CMistakes.btm0mc) and (owner=player) and
-                      (fcode='btm') and (credits=0)) then begin
-                     AddMenuItem('S-btm0MC: '+NStr(i),Yellow,No);
-                     ids[mline]:=1000+i;
-                     inc(mline);
-                  end;
-                  tow:=UnderTow(i);
-                  if (tow>0) then tows:=TTurn^.data^.ship[tow] else tows:=NIL;
-                  if ((not CMistakes.towwarn) and (s^.owner=player) and
-                      (tow>0) and (warp>0)) then begin
-                     AddMenuItem('S-TowWarn:'+Nstr(i),Yellow,No);
-                     ids[mline]:=1000+i;
-                     inc(mline);
-                  end;
-{ Do not know for what this is/was good....
-                  p:=NIL;
-                  if (tows=NIL) then tows:=s;
-                  nx:=tows^.x+tows^.wx;
-                  ny:=tows^.y+tows^.wy;
-                  for j:=NUM_PLANETS downto 1 do begin
-                     xx:=TTurn^.data^.xyplan[j,1];
-                     yy:=TTurn^.data^.xyplan[j,2];
-                     gr2:=GravityRange*GravityRange;
-                     if (RoundWells and (Distance2(nx,nx,xx,yy)<=gr2)) or
-                        ((not RoundWells) and (Abs(nx-xx)<=GravityRange) and
-                        (Abs(ny-yy)<=GravityRange)) then begin
-                           p:=TTurn^.data^.planet[j];
-                           break;
-                     end;
-                  end;
-}
-                  pn:=PSearchXY(x,y);
-                  lWayX := abs(wx);
-                  lWayY := abs(wy);
-                  if ((not CMistakes.inwarp) and (s^.owner=player) and
-                      (pn<>0) and (warp>1) and ((wx<>0) or (wy<>0)) and (tow=0)) then begin
-                    if ((RoundWells and (Sqr(lWayX)+ Sqr(lWayY)<= gr2))
-                        or ((not RoundWells) and (lWayX <= GravityRange) and (lWayY <= GravityRange)))
-                    then begin
-                         AddMenuItem('S-InWarp :'+Nstr(i),Yellow,No);
-                         ids[mline]:=1000+i;
-                         inc(mline);
-                      end;
-                    end;
-                  dist:=Distance(0,0,wx,wy);
-                  if (IsShipFunc(s^,hfGravitonic)) then grav:=2 else grav:=1;
-                  if ((not CMistakes.tooslow) and (s^.owner=player) and
-                      (warp>0) and (dist<81*grav+1) and
-                      (dist>warp*warp*grav) and (tow=0)) then begin
-                         AddMenuItem('S-TooSlow:'+Nstr(i),Yellow,No);
-                         ids[mline]:=1000+i;
-                         inc(mline);
-                         {       OutTextXY(300,line*8,NStr(wx*wx+wy*wy)); }
-                      end;
-                  if ((not CMistakes.hypwarn) and (IsShipFunc(s^,hfHyperDrive))) then begin
-                    if (dist>=340) and (dist<=360) and ((fuel<50) or (fcode<>'HYP')) then begin
-                      AddMenuItem('S-HYPFuel:'+Nstr(i),Yellow,No);
-                      ids[mline]:=1000+i;
-                      inc(mline);
-                    end else if ((dist<340) or (dist>360)) and (fuel>50) and (fcode='HYP') then begin
-                      AddMenuItem('S-HYPDist:'+Nstr(i),Yellow,No);
-                      ids[mline]:=1000+i;
-                      inc(mline);
-                    end;
-                  end;
-                     
-                  if ((not CMistakes.ahpwarn) and (IsShipFunc(s^,hfHyperDrive)) and Addon.Unity) then begin
-                    if (dist>=690) and (dist<=710) and ((fuel<60) or (fcode<>'AHP')) then begin
-                      AddMenuItem('S-AHPFuel:'+Nstr(i),Yellow,No);
-                      ids[mline]:=1000+i;
-                      inc(mline);
-                    end else if ((dist<690) or (dist>710)) and (fuel>60) and (fcode='AHP') then begin
-                      AddMenuItem('S-AHPDist:'+Nstr(i),Yellow,No);
-                      ids[mline]:=1000+i;
-                      inc(mline);
-                    end;
-                  end;
+        cln := 0; {No Clone yet}
+        for l:=ShipID(lship)+1 to ShipID(lship)+NUM_SHIPS do begin
+          if (l>NUM_SHIPS) then i:=l-NUM_SHIPS else i:=l;
+          if (mline>100) then break;
+          s:=TTurn^.data^.ship[i];
+          if ((s<>NIL)) then begin
+            with s^ do begin 
 
-                  if ((not CMistakes.lowfuel) and (owner=player) and (warp>0)) then begin
-                     CalcMovement(s,StdTowPtr(s^),use,eta);
-                     if (use>fuel) then begin
-                        AddMenuItem('S-LowFuel:'+Nstr(i),Yellow,No);
-                        ids[mline]:=1000+i;
-                        inc(mline);
-                     end;
+              {Check Ship in IonStorm  - (not CMistakes.ion)}
+              if (owner=player) then begin
+
+              {  AddMenuItem(Nstr(i),White,No);
+                ids[mline]:=1000+i;
+                inc(mline);}
+
+                use := 0;
+                dist2 := 9999;
+                for j := 1 to 50 do begin
+                  if (TTurn^.data^.ion[j]<>nil) then begin           
+                    {OutTextXY(0,30*8,'SHIP: '+NStr0(i)+' X: '+NStr0(x)+' Y: '+NStr0(y)+' ION: '+NStr0(j));}
+                    if InStorm(TTurn^.data^.ion[j], x, y) then begin
+                      if (ADDON.NUION) then begin
+                        xx := TTurn^.data^.ion[j]^.x + Round(sin(TTurn^.data^.ion[j]^.heading*Pi/180.0)
+                                * long(TTurn^.data^.ion[j]^.warp * TTurn^.data^.ion[j]^.warp));
+                        yy := TTurn^.data^.ion[j]^.y + Round(cos(TTurn^.data^.ion[j]^.heading*Pi/180.0)
+                                * long(TTurn^.data^.ion[j]^.warp * TTurn^.data^.ion[j]^.warp));
+                        {dist := Distance2(x,y,xx,yy );}
+                        dist := Sqrt(Sqr(x - xx) + Sqr(y - yy));
+                        use := use + Round((1 - dist / TTurn^.data^.ion[j]^.radius) * TTurn^.data^.ion[j]^.voltage);
+                        if dist < dist2 then begin 
+                          nx := j;
+                          ny := TTurn^.data^.ion[j]^.heading;
+                          dist2 := dist;
+                        end;
+                      end else 
+                      if (TTurn^.data^.ion[j]^.voltage > use) then begin
+                        use := TTurn^.data^.ion[j]^.voltage;                      
+                        nx := j;
+                        ny := TTurn^.data^.ion[j]^.heading;
+                      end;
+                    end;
                   end;
-                  
-                  if ((not CMistakes.chkmines) and (owner=player) and (fcode='msc')) then begin
-                    if ((mission <> 2) or (fuel=0)) then begin
-                        AddMenuItem('S-NoSweep:'+Nstr(i),Red,No);
-                        ids[mline]:=1000+i;
-                        inc(mline);
+                end;
+                if (use>0) then begin
+                  if (use>=150) then begin
+                    if (use>=200) then c := Red else c := Yellow;
+                    if (use>=400) then AddMenuItem('S-DANGER :'+Nstr(i),c,No) else
+                                       AddMenuItem('S-Drag   :'+Nstr(i),c,No);                                       
+                    ids[mline]:=1000+i;
+                    inc(mline);
+                    eta := Round( long(TTurn^.data^.ion[nx]^.warp*TTurn^.data^.ion[nx]^.warp) * 0.75 );
+                    xx := Round(sin(ny*Pi/180.0)*eta);
+                    yy := Round(cos(ny*Pi/180.0)*eta);
+                    AddMenuItem('  x:'+Nstr(xx)+'  y:'+Nstr(yy),c,No);
+                    end else begin 
+                      c := Green;
+                      AddMenuItem('S-Ionstrm:'+Nstr(i),c,No);
                     end;
-                  end; 
-                  if ((not CMistakes.chkmines) and (owner=player) and ( (fcode[1]='m') and (fcode[2]='d') and 
-                            (fcode[3] in ['0', '1','2','3','4','5','6','7','8','9','h','q']) or 
-                            ( (fcode[1]='m') and (fcode[2]='i') and 
-                            (fcode[3] in ['1','2','3','4','5','6','7','8','9','a','b']))) ) then begin
-                    if ( (Race[realshipowner(i)]<>7) and (mission<>3) 
-                            or ((Race[realshipowner(i)]=7) and (not (mission in [3,9,ExtMissionsStartAt+11])) )
-                            or (fuel=0) ) then begin
-                        AddMenuItem('S-NoLayM.:'+Nstr(i),Red,No);
-                        ids[mline]:=1000+i;
-                        inc(mline);
-                    end;
-                  end; 
+                    ids[mline]:=1000+i;
+                    inc(mline);
+                    AddMenuItem('  Voltage:'+Nstr(use),c,No);
+                    ids[mline]:=1000+i;
+                    inc(mline);
+                  end;
+                end;
+
+            
+            
+              { Check Chunneling 24.2.2011 by Quapla 
+              1. Checks if own ships can chunnel
+              2. If yes, do they have a numeric FC? -> Write "Try Chunnel"
+              3. "Chunnel from" Conditions not true -> Write "No Chunnel From"
+              4. "Chunnel to" conditions not true   -> Write "No Chunnel to" }
+              if ((not CMistakes.chkchun) and (owner=player) and (IsShipFunc3(s^,SPC_Chunneling,-1,-1)) )
+              then begin
+                Val(fcode,fc,fa);
+                if (fa=0) and (fc>0) and (fc<=999) then begin
+                  AddMenuItem('S-Chunnel:'+NStr(i),Green,No);
+                  ids[mline]:=1000+i;
+                  inc(mline);
+                  if not ((warp=0) and (fuel>=50) and (damage<DamageLevelForChunnelFail) 
+                     and (UnderTow(i)=0)) then begin
+                    AddMenuItem('->NoStart:'+NStr(i),Red,No);
+                    ids[mline]:=1000+i;
+                    inc(mline);
+                  end;
+                  chs:=TTurn^.data^.ship[fc];
+                  if not ( (chs<>nil) and (chs^.warp=0) and (chs^.fuel>0) 
+                     and ((owner=chs^.owner)or ((Phost)and(AllowAlliedChunneling)) )
+                     and (damage<DamageLevelForChunnelFail) and (IsShipFunc3(chs^,SPC_Chunneling,-1,-1))
+                     and (UnderTow(fc)=0) ) then begin
+                    AddMenuItem('->No End: '+NStr(fc),Red,No);
+                    ids[mline]:=1000+fc;
+                    inc(mline);
+                  end else if (Distance2(s^.x,s^.y,chs^.x,chs^.y)<MinimumChunnelDistance*MinimumChunnelDistance)
+                  then begin
+                    AddMenuItem('->LowDist:'+NStr(i),Red,No);
+                    ids[mline]:=1000+i;
+                    inc(mline);              
+                  end;
+                end;
+              end;
+              { End check chunneluing }
+           
+              if ((not CMistakes.btm0mc) and (owner=player) and
+                 (fcode='btm') and (credits=0)) then begin
+                AddMenuItem('S-btm0MC: '+NStr(i),Yellow,No);
+                ids[mline]:=1000+i;
+                inc(mline);
+               end;
+           
+              tow:=UnderTow(i);
+              if (tow>0) then tows:=TTurn^.data^.ship[tow] else tows:=NIL;
+              if ((not CMistakes.towwarn) and (s^.owner=player) and
+                  (tow>0) and (warp>0)) then begin
+                 AddMenuItem('S-TowWarn:'+Nstr(i),Yellow,No);
+                 ids[mline]:=1000+i;
+                 inc(mline);
+              end;
+              { Do not know for what this is/was good....
+              p:=NIL;
+              if (tows=NIL) then tows:=s;
+              nx:=tows^.x+tows^.wx;
+              ny:=tows^.y+tows^.wy;
+              for j:=NUM_PLANETS downto 1 do begin
+                 xx:=TTurn^.data^.xyplan[j,1];
+                 yy:=TTurn^.data^.xyplan[j,2];
+                 gr2:=GravityRange*GravityRange;
+                 if (RoundWells and (Distance2(nx,nx,xx,yy)<=gr2)) or
+                    ((not RoundWells) and (Abs(nx-xx)<=GravityRange) and
+                    (Abs(ny-yy)<=GravityRange)) then begin
+                       p:=TTurn^.data^.planet[j];
+                       break;
+                 end;
+              end;
+              }
+           
+              pn:=PSearchXY(x,y);
+              lWayX := abs(wx);
+              lWayY := abs(wy);
+              if ((not CMistakes.inwarp) and (s^.owner=player) and
+                  (pn<>0) and (warp>1) and ((wx<>0) or (wy<>0)) and (tow=0)) then begin
+                if ((RoundWells and (Sqr(lWayX)+ Sqr(lWayY)<= gr2))
+                    or ((not RoundWells) and (lWayX <= GravityRange) and (lWayY <= GravityRange)))
+                then begin
+                  AddMenuItem('S-InWarp :'+Nstr(i),Yellow,No);
+                  ids[mline]:=1000+i;
+                  inc(mline);
+                end;
+              end;
+             
+              dist:=Distance(0,0,wx,wy);
+              if (IsShipFunc(s^,hfGravitonic)) then grav:=2 else grav:=1;
+              if ((not CMistakes.tooslow) and (s^.owner=player) and
+                  (warp>0) and (dist<81*grav+1) and
+                  (dist>warp*warp*grav) and (tow=0)) then begin
+                AddMenuItem('S-TooSlow:'+Nstr(i),Yellow,No);
+                ids[mline]:=1000+i;
+                inc(mline);
+                     {       OutTextXY(300,line*8,NStr(wx*wx+wy*wy)); }
+              end;
+               
+              if ((not CMistakes.hypwarn) and (IsShipFunc(s^,hfHyperDrive))) then begin
+                if (dist>=340) and (dist<=360) and ((fuel<50) or (fcode<>'HYP')) then begin
+                  AddMenuItem('S-HYPFuel:'+Nstr(i),Yellow,No);
+                  ids[mline]:=1000+i;
+                  inc(mline);
+                end else if ((dist<340) or (dist>360)) and (fuel>50) and (fcode='HYP') then begin
+                  AddMenuItem('S-HYPDist:'+Nstr(i),Yellow,No);
+                  ids[mline]:=1000+i;
+                  inc(mline);
+                end;
+              end;
+                      
+              if ((not CMistakes.ahpwarn) and (IsShipFunc(s^,hfHyperDrive)) and Addon.Unity) then begin
+                if (dist>=690) and (dist<=710) and ((fuel<60) or (fcode<>'AHP')) then begin
+                 AddMenuItem('S-AHPFuel:'+Nstr(i),Yellow,No);
+                  ids[mline]:=1000+i;
+                  inc(mline);
+                end else if ((dist<690) or (dist>710)) and (fuel>60) and (fcode='AHP') then begin
+                  AddMenuItem('S-AHPDist:'+Nstr(i),Yellow,No);
+                  ids[mline]:=1000+i;
+                  inc(mline);
+                end;
+              end;
+
+              if ((not CMistakes.lowfuel) and (owner=player) and (warp>0)) then begin
+                 CalcMovement(s,StdTowPtr(s^),use,eta);
+                 if (use>fuel) then begin
+                    AddMenuItem('S-LowFuel:'+Nstr(i),Yellow,No);
+                    ids[mline]:=1000+i;
+                    inc(mline);
+                 end;
+              end;
+              
+              if ((not CMistakes.chkmines) and (owner=player) and (fcode='msc')) then begin
+                if ((mission <> 2) or (fuel=0)) then begin
+                    AddMenuItem('S-NoSweep:'+Nstr(i),Red,No);
+                    ids[mline]:=1000+i;
+                    inc(mline);
+                end;
+              end; 
+
+              if ((not CMistakes.chkmines) and (owner=player) and ( (fcode[1]='m') and (fcode[2]='d') and 
+                       (fcode[3] in ['0', '1','2','3','4','5','6','7','8','9','h','q']) or 
+                       ( (fcode[1]='m') and (fcode[2]='i') and 
+                       (fcode[3] in ['1','2','3','4','5','6','7','8','9','a','b']))) ) then begin
+                if ( (Race[realshipowner(i)]<>7) and (mission<>3) 
+                       or ((Race[realshipowner(i)]=7) and (not (mission in [3,9,ExtMissionsStartAt+11])) )
+                       or (fuel=0) ) then begin
+                   AddMenuItem('S-NoLayM.:'+Nstr(i),Red,No);
+                   ids[mline]:=1000+i;
+                   inc(mline);
+                end;
+              end; 
+
               { Check Clone }
-               if ((not CMistakes.clone) and (owner=player) and (fcode='cln')) then begin
+              if ((not CMistakes.clone) and (owner=player) and (fcode='cln')) then begin
                 pn:=PSearchXY(x,y);
                 clnerror := ' ';
                 if (pn<>0) then begin
-                 p:=TTurn^.Data^.planet[pn];
-                 b:=TTurn^.Data^.base[pn]; 
-                 if ((b<>NIL) and (p<>NIL)) then {Planet und Base da?}
-                 if (b^.owner=player) and (not OwnShipDesign(p^.owner,hull)) then begin
-                  {check if cloning is possible} 
-                  Rt:=0;
-                  Rd:=0;
-                  Rm:=0;
-                  Rcash:=0; 
-                  if (weapons>0) then begin
-                    inc(Rt,weapons*Beams[Wl].T);
-                    inc(Rd,weapons*Beams[Wl].D);
-                    inc(Rm,weapons*Beams[Wl].M);
-                    inc(Rcash,weapons*Beams[Wl].cost);
-                  end;
-                  if (launchers>0) then begin
-                    inc(Rt,launchers*Torps[Tl].T);
-                    inc(Rd,launchers*Torps[Tl].D);
-                    inc(Rm,launchers*Torps[Tl].M);
-                    inc(Rcash,launchers*Torps[Tl].cost);
-                  end; 
-                  {engines minerals}
-                  inc(Rt,Hulls[hull].engines*Engines[El].T);
-                  inc(Rd,Hulls[hull].engines*Engines[El].D);
-                  inc(Rm,Hulls[hull].engines*Engines[El].M);
-                  inc(Rcash,Hulls[hull].engines*Engines[El].cost);
-                  {hull minerals} 
-                  inc(Rt,Hulls[hull].T);
-                  inc(Rd,Hulls[hull].D);
-                  inc(Rm,Hulls[hull].M);
-                  inc(Rcash,Hulls[hull].cost);
-                  Rcash := round((CloneCost[b^.owner]/100.0)*Rcash);
-                  {check tech levels} 
-                  if (Hulls[hull].tech<=b^.Hl) and (Engines[El].tech<=b^.El) and
-                     ((Torps[Tl].tech<=b^.Tl) or (launchers=0)) and
-                     ((Beams[Wl].tech<=b^.Wl)or (weapons=0)) then begin
+                  p:=TTurn^.Data^.planet[pn];
+                  b:=TTurn^.Data^.base[pn]; 
+                  if ((b<>NIL) and (p<>NIL)) then {Planet und Base da?}
+                  if (b^.owner=player) and (not OwnShipDesign(p^.owner,hull)) then begin
+                    {check if cloning is possible} 
+                    Rt:=0;
+                    Rd:=0;
+                    Rm:=0;
+                    Rcash:=0; 
+                    if (weapons>0) then begin
+                      inc(Rt,weapons*Beams[Wl].T);
+                      inc(Rd,weapons*Beams[Wl].D);
+                      inc(Rm,weapons*Beams[Wl].M);
+                      inc(Rcash,weapons*Beams[Wl].cost);
+                    end;
+                    if (launchers>0) then begin
+                      inc(Rt,launchers*Torps[Tl].T);
+                      inc(Rd,launchers*Torps[Tl].D);
+                      inc(Rm,launchers*Torps[Tl].M);
+                      inc(Rcash,launchers*Torps[Tl].cost);
+                    end; 
+                    {engines minerals}
+                    inc(Rt,Hulls[hull].engines*Engines[El].T);
+                    inc(Rd,Hulls[hull].engines*Engines[El].D);
+                    inc(Rm,Hulls[hull].engines*Engines[El].M);
+                    inc(Rcash,Hulls[hull].engines*Engines[El].cost);
+                    {hull minerals} 
+                    inc(Rt,Hulls[hull].T);
+                    inc(Rd,Hulls[hull].D);
+                    inc(Rm,Hulls[hull].M);
+                    inc(Rcash,Hulls[hull].cost);
+                    Rcash := round((CloneCost[b^.owner]/100.0)*Rcash);
+                    {check tech levels} 
+                    if (Hulls[hull].tech<=b^.Hl) and (Engines[El].tech<=b^.El) and
+                       ((Torps[Tl].tech<=b^.Tl) or (launchers=0)) and
+                       ((Beams[Wl].tech<=b^.Wl)or (weapons=0)) then begin
                       if (p^.T<Rt) or (p^.D<Rd) or (p^.M<Rm) then clnerror:='M' {No Clone: Not enough Minerals}
                       else if (p^.funds<Rcash) then clnerror:='$' {No Clone: Not enough Cash}
                       else if (warp > 0) then clnerror:='W' {No Clone: Not Warp 0}
@@ -880,63 +951,102 @@ begin
                         inc(cln);
                         clnerror:='-'; {No Clone: Not first Ship to clone}
                       end else clnerror:='!'; {Clone done}
-                     end else clnerror:='L'; {No Clone: Low Tec-Level}
-                    end else clnerror:='B'; {No Clone: No/Wrong Base}
-                  end else clnerror:='P'; {No Clone: Not over Planet}
-                  if (clnerror <> ' ') then begin
-                    if (clnerror = '!') then begin
-                      AddMenuItem('S-CloneOK:'+Nstr(i),Green,No);
-                      ids[mline]:=1000+i;
-                      inc(mline);
-                    end else begin
-                      AddMenuItem('S-NoCln_'+clnerror+':'+Nstr(i),Red,No);
-                      ids[mline]:=1000+i;
-                      inc(mline); 
-                    end; 
-                  end;
-               end; 
-               
-               if (IsShipFunc(s^,hfGloryDeviceH) or IsShipFunc(s^,hfGloryDeviceL)
-               and not GloryDevice) then begin
-                if (not CMistakes.pop) and (fcode='pop') then begin
-                  AddMenuItem('S-GlryPOP:'+Nstr(i),yellow,No);
-                  ids[mline]:=1000+i;
-                  inc(mline);
-                end;
-                if (not CMistakes.trg) and (fcode='trg') then begin
-                  if ((enemy<>player) and (enemy<>0)) 
-                  or ((mission=4) and (fuel>0)) then  begin
-                    AddMenuItem('S-GlryTRG:'+Nstr(i),Green,No);
+                    end else clnerror:='L'; {No Clone: Low Tec-Level}
+                  end else clnerror:='B'; {No Clone: No/Wrong Base}
+                end else clnerror:='P'; {No Clone: Not over Planet}
+                if (clnerror <> ' ') then begin
+                  if (clnerror = '!') then begin
+                    AddMenuItem('S-CloneOK:'+Nstr(i),Green,No);
                     ids[mline]:=1000+i;
                     inc(mline);
                   end else begin
-                    AddMenuItem('S-GlryTRG:'+Nstr(i),red,No);
+                    AddMenuItem('S-NoCln_'+clnerror+':'+Nstr(i),Red,No);
                     ids[mline]:=1000+i;
-                    inc(mline);
-                  end;
+                    inc(mline); 
+                  end; 
+                end;
+              end; 
+                
+              if (IsShipFunc(s^,hfGloryDeviceH) or IsShipFunc(s^,hfGloryDeviceL)
+              and not GloryDevice) then begin
+               if (not CMistakes.pop) and (fcode='pop') then begin
+                 AddMenuItem('S-GlryPOP:'+Nstr(i),yellow,No);
+                 ids[mline]:=1000+i;
+                 inc(mline);
+               end;
+
+              if (not CMistakes.trg) and (fcode='trg') then begin
+                if ((enemy<>player) and (enemy<>0)) 
+                or ((mission=4) and (ADDON.NU)) 
+                or ((mission=4) and (fuel>0)) then begin
+                  AddMenuItem('S-GlryTRG:'+Nstr(i),Green,No);
+                  ids[mline]:=1000+i;
+                  inc(mline);
+                end else begin
+                  AddMenuItem('S-GlryTRG:'+Nstr(i),red,No);
+                  ids[mline]:=1000+i;
+                  inc(mline);
                 end;
               end;
-{ The following needs GetRCOwner and is only usefull in team-games: 
-                  if ((p<>NIL) and (p^.CTax>=0) and (s^.T>=0)) then begin
-                   if ((s^.owner=player) and (realshipowner(i)=p^.owner) and
-                   (newshipcontroler(i)<>p^.owner)) then begin
-                   AddMenuItem('S-ReDrop :'+Nstr(i),Yellow,No);
-                   ids[mline]:=1000+i;
-                   inc(mline);
-                   end;
-                   if ((p^.owner=player) and (realshipowner(i)<>player) and
-                   (newshipcontroler(i)<>player)) then begin
-                   AddMenuItem('S-ReContr:'+Nstr(i),Yellow,No);
-                   ids[mline]:=1000+i;
-                   inc(mline);
-                   end;
-                   end;
-}
-               end; 
-            end; 
-         end; 
+                      
+           end;
+           { The following needs GetRCOwner and is only usefull in team-games: 
+           if ((p<>NIL) and (p^.CTax>=0) and (s^.T>=0)) then begin
+            if ((s^.owner=player) and (realshipowner(i)=p^.owner) and
+            (newshipcontroler(i)<>p^.owner)) then begin
+              AddMenuItem('S-ReDrop :'+Nstr(i),Yellow,No);
+              ids[mline]:=1000+i;
+            inc(mline);
+            end;
+            if ((p^.owner=player) and (realshipowner(i)<>player) and
+            (newshipcontroler(i)<>player)) then begin
+              AddMenuItem('S-ReContr:'+Nstr(i),Yellow,No);
+              ids[mline]:=1000+i;
+              inc(mline);
+              end;
+            end;
+            }
+            
+          end; 
+        end; 
+      end; 
+    end;
+  end;
+  
+{Check Ion-Storms}
+  if lo = 2 then begin
+    AddMenuItem('--------------',Green,No);
+    ids[mline]:=0;
+    inc(mline);
+    with TTurn^.data^ do begin
+      for i:=1 to 50 do begin
+        if (ion[i]<>nil) then begin        
+          if (ion[i]^.voltage>=150) then begin
+            if (ion[i]^.voltage>=200) then c := Red else c := Yellow;
+            if (ion[i]^.voltage>=400) then AddMenuItem('I-DANGER!:'+Nstr(i),c,No) else
+                                                        AddMenuItem('I-Drag:   '+Nstr(i),c,No);
+            ids[mline]:=3000+i;
+            inc(mline);
+          end;
+          if (ADDON.NUION) then begin
+            use := 0;
+            for j := 1 to 50 do begin
+              if (Distance2(ion[j]^.x, ion[j]^.y, ion[i]^.x, ion[j]^.y) <= (ion[j]^.radius*ion[j]^.radius)) then
+                 use := use + ion[j]^.voltage;
+            end;
+            if (use>=150) then begin
+              if (use>=200) then c := Red else c := Yellow;
+              if (use>=400) then AddMenuItem('I-Cloud!: '+Nstr(i),c,No) else
+                                 AddMenuItem('I-Cloud:  '+Nstr(i),c,No);
+              ids[mline]:=3000+i;
+              inc(mline);
+            end;
+          end;  
+        end;
       end;
-   end;
+    end;
+  end;
+
    AddMenuItem('--------------',Green,No);
    AddMenuItem('Configure',Green,No);
    ids[mline]:=0;
@@ -963,6 +1073,12 @@ begin
          ForceKey:=13;
          lbase:=TTurn^.data^.base[i-2000];
       end;
+      if ((i>3000) and (i<4000)) then begin
+         force:=(i-3000) or LockI;
+         ForceKey:=13;
+         lbase:=NIL;
+      end;
+      
    end;
 end;
 
@@ -985,7 +1101,7 @@ procedure PlanetInfo;
   begin
     if ltype<>LockP then Exit;
     number:=lock and LockLo;
-    if (number=0) or (number>500) then Exit;
+    if (number=0) or (number>NUM_PLANETS) then Exit;
     with TTurn^.data^ do
     begin
       p:=planet[number];
@@ -1372,7 +1488,7 @@ begin
         lap := 1;
         repeat
           inc(i);
-          if i>500 then begin i:=1; inc(lap); end;
+          if i>NUM_PLANETS then begin i:=1; inc(lap); end;
           if (lap=3) then i:=0;        { No base at all }
         until (TTurn^.data^.base[i]<>NIL) or (i=0);
         if (i=id) then begin SetColor(LightRed); built[2]:='N'; end;      
@@ -1389,7 +1505,7 @@ procedure BaseInfo;
   begin
     if ltype<>LockP then Exit;
     number:=lock and LockLo;
-    if (number=0) or (number>500) then Exit;
+    if (number=0) or (number>NUM_PLANETS) then Exit;
     lplan:=TTurn^.data^.planet[number];
     lbase:=TTurn^.data^.base[number];
     if lbase=nil then Exit;
@@ -2102,7 +2218,7 @@ begin
       for j := 1 to 7 do if (planet[pl]^.fcode[3]=TPFCode[j]) then begin
         GetTeleportDataTX:=-1;
         mineral:=j;
-        for i:=1 to 500 do begin
+        for i:=1 to NUM_PLANETS do begin
           if (planet[i]<>NIL) and (planet[i]^.owner=p_) and (planet[i]^.when=turn) and (planet[i]^.fcode[1]='R') and 
              (planet[i]^.fcode[2]='X') and (planet[i]^.fcode[3]=planet[pl]^.fcode[3]) then begin
             if (base[i]=NIL) then if (planet[i]^.build=0) then continue; {next one...}
@@ -2149,7 +2265,7 @@ begin
           exit; end;             {RX with lower ID}
         if count=-2 then exit;
         count:=0;
-        for i:=1 to 500 do begin
+        for i:=1 to NUM_PLANETS do begin
           if (planet[i]<>NIL) and (planet[i]^.owner=p_) and (planet[i]^.when=turn) and (planet[i]^.fcode[1]='T') and 
              (planet[i]^.fcode[2]='X') and (planet[i]^.fcode[3]=planet[pl]^.fcode[3]) and 
              ((base[i]<>NIL) or ((planet[i]^.build=1) and (base[i]=NIL))) then begin  {this one...}
@@ -2228,7 +2344,7 @@ begin
               7:  j:=funds+amo;
         end;
         ss:=': '+copy('   '+Nstr0(j),length(Nstr0(j)),4)+TPFCode[i];
-        for ii := PlanN+1 to 500 do begin
+        for ii := PlanN+1 to NUM_PLANETS do begin
           pla := GetTeleportDataRX(ii, c, amo);
           if (pla=-2) and (c=i) then begin
             ss:='-> #'+copy('  '+Nstr(ii),length(Nstr(ii)),3);
@@ -2286,7 +2402,7 @@ begin
 	for c2 := 1 to 7 do begin
     AddMenuItem('- - - - - - -',white,No);
     AddMenuItem('TX'+TPFcode[c2]+' / RX'+TPFcode[c2],yellow,No);
-    for count :=1 to 500 do begin
+    for count :=1 to NUM_PLANETS do begin
       pla := GetTeleportDataTX(count, c, amo);
       if (c=c2) then 
       if (pla>0) then begin
@@ -2296,7 +2412,7 @@ begin
         AddMenuItem('#'+copy('  '+Nstr(count),length(Nstr(count)),3)+' -- No RX'+TPFcode[c2],magenta,No);
       end;
     end;
-    for count :=1 to 500 do begin
+    for count :=1 to NUM_PLANETS do begin
       pla := GetTeleportDataRX(count, c, amo);
       if (c=c2) then
       if (pla>0) then begin
@@ -2311,7 +2427,7 @@ begin
   end;
   AddMenuItem('- - - - - - - -',white,No);
   AddMenuItem('No TX / RX',yellow,No);
-  for count :=1 to 500 do begin
+  for count :=1 to NUM_PLANETS do begin
     if (TTurn^.data^.planet[count]=NIL) or 
        ((TTurn^.data^.planet[count]^.build=0) and (TTurn^.data^.base[count]=NIL)) or 
        (TTurn^.data^.planet[count]^.owner<>player) then continue;
@@ -2323,7 +2439,7 @@ begin
   ChooseMenu(MX0,100,MX0,mx0+17*8,30,White,lightgreen,1,No,Yes,-2);
   if (MenuKey<>27) then begin
     val(copy(MENUstring,2,3),pla,amo);
-    if (amo=0) and (pla>0) and (pla<501) then begin
+    if (amo=0) and (pla>0) and (pla<NUM_PLANETS+1) then begin
       force:=pla or LockP; forcekey:=13; end;
   end;
   NewMenu;
@@ -2388,7 +2504,7 @@ var m: Extended; { Steigung der Schnittpunktgeraden }
 begin
 		if ltype=LockP then number:=lock and LockLo
 		else number:=PSearchXY(mmx,mmy);			
-    if (number<1) or (number>500) or (not Addon.Orbiter) then Exit;
+    if (number<1) or (number>NUM_PLANETS) or (not Addon.Orbiter) then Exit;
 		SetLineStyle(UserBitLn,$5B5B,NormWidth);
 		SetColor(yellow);
 		now.x:=TTurn^.data^.xyplan[number,1];

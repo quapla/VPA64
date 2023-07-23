@@ -199,7 +199,7 @@ procedure FindPlanet;
       else begin
         i:=PSearchNm(s);
       end;
-      if (i<=0) or (i>500) or (TTurn^.data^.xyplan[i,1]=-1) then
+      if (i<=0) or (i>NUM_PLANETS) or (TTurn^.data^.xyplan[i,1]=-1) then
         begin SetColor(LightGray); OutTextXY(MX0,104,'Planet not found') end
       else begin
         {CenterMap(Planets[i].x,Planets[i].y,No);}
@@ -841,7 +841,7 @@ procedure SetFCode (p_s:xtype; rnd:boolean);
     begin
       while ls<3 do s:=s+' ';
       for k:=1 to 999 do
-      if (p_s=Sh) or (k<=500) then
+      if (p_s=Sh) or (k<=NUM_PLANETS) then
       begin
         if p_s=Pl then p:=TTurn^.data^.planet[k]
                   else h:=TTurn^.data^.ship[k];
@@ -882,7 +882,7 @@ procedure RandAllPCodes;
   begin
     if (turn<>today) or (lplan=nil) or (lplan^.when<>today) or (lplan^.owner<>player) then Exit;
     p0:=lplan;
-    for i:=1 to 500 do
+    for i:=1 to NUM_PLANETS do
     begin
       p:=TTurn^.data^.planet[i];
       if (p<>nil) and (p^.when=today) and (p^.owner=player) and
@@ -1164,13 +1164,13 @@ end;
   
 procedure SetMission;
   var   number  : word;
-        mis     : int;
+        mis,tow : int;
         md1,md2 : boolean;
         xx0,yy0 : int;
         mx,my   : int;
         dd,nd   : long;
         xx,yy   : int;
-        gmt     : boolean;
+        gmt,NU  : boolean;
         h       : sptr;
         i       : word; { word! }
         orace   : word;
@@ -1183,6 +1183,8 @@ procedure SetMission;
     mis:=lship^.mission;
     md1:=No; md2:=No;
     orace := Race[RealShipOwner(number)];
+    NU := (mis >= 900);    { TRUE if unload $$$}
+    if (NU) then tow := lship^.tow_ship else tow := 0;  {unload $$}
     gmt:=ChooseMission(mis,md1,md2,lship,orace,(ShipN<2),(PlanN=0),MX0,192,MX0+6*8-8,lship^.tow_ship,lship^.intr_ship);
     LockReservedMemory;
     if gmt then
@@ -1191,6 +1193,12 @@ procedure SetMission;
                 {Reset GetShipsOverPlanet, Ships will be recalculated}
       if mis=7 then
       begin
+        if (lship^.mission >= 900) then begin
+          OutTextXY(MX0,ListY-8,'Unload MC first');   {Quapla find a better solution}
+          repeat ArrowBlink(640-2*8,CY0+96) until KeyPressed;
+          lship^.mission := lship^.mission - 900;   {will be added later again}
+          break;
+        end;
         Clear(MX0,ListY,639,ListY+7);
         SetColor(Yellow);
         OutTextXY(MX0,ListY,'Tow ship:');
@@ -1253,6 +1261,10 @@ procedure SetMission;
         end;
       end;
     until True;
+    if (NU) and (lship^.mission <> 7) then begin 
+      lship^.mission := lship^.mission + 900;
+      lship^.tow_ship := tow;
+    end;
     Clear(MX0-8,192-8,MX0-1,192+20*8+7);
     ShipInfo;
     MouseDisabled:=False;
@@ -1402,7 +1414,7 @@ procedure LoadForBuild;                                         { M.O.T.}
 			if (ADDON.NUNS)     and (p^.funds<5) then Exit; 
 			if (not ADDON.NUNS) and (p^.supplies<5) then Exit;
 		end;
-        if ADDON.NUNS then i:=MinL(MinL(Min(p^.T div 3,p^.M div 2),p^.funds div 5),i div 5) 
+    if (ADDON.NUNS) then i:=MinL(MinL(Min(p^.T div 3,p^.M div 2),p^.funds div 5),i div 5) 
 		else i:=MinL(MinL(Min(p^.T div 3,p^.M div 2),p^.supplies div 5),i div 10);
         HowMany(Yes);
         if i=0 then begin ShipInfo; Exit end;
@@ -1475,9 +1487,7 @@ function SoldSupp (id:int) : long;
     for i:=1 to 999 do
       if splan[i]=id then
         with TTurn^.data^.ship[i]^ do
-        if (ADDON.NUNS) and (ADDON.NUDTMC) then begin		{MC instead of Supplies}
-			 if owner=player then dec(dsupp,Sup); end
-		else if owner=player then dec(dsupp,Sup+CS+TS); 
+          if owner=player then dec(dsupp,Sup+CS+TS); 
     SoldSupp:=dsupp;
   end;
 
@@ -1508,37 +1518,37 @@ procedure BuildStructures (mfd:MFDtype);                        { M.O.T.}
 			amt:=MinL(amt, funds div (mfdCost[mfd]+1))
 		else
 			amt:=MinL(MinL(amt,supplies),(funds+supplies) div (mfdCost[mfd]+1));
-        if amt=0 then Exit;
+    if amt=0 then Exit;
 		if (ADDON.NUNS) then
 			ChgFunds(-amt)
 		else
 			ChgSupplies(-amt);
 		ChgFunds(-amt*mfdCost[mfd]);
-        if amt>0 then
-        begin
-          if (funds<0) AND (NOT ADDON.NUNS) then
-          begin
-            dec(suppsold,funds);        { funds<0 here }
-            SellSupplies(-funds);
-          end;
-        end
-        else if (suppsold>0) AND (NOT ADDON.NUNS) then
-        begin
-          l:=MinL(suppsold,funds);
-          dec(suppsold,l);
-          SellSupplies(-l);
-        end;
-        inc(mfdp^[mfd],amt);
-        ChangeData(Pl,lock and LockLo);
-        if mfd=_Mine then WriteMiningRate;
-        if mfd=_Defense then WritePlanCombatStrength(PlanetID(lplan));
-        if mfd<>_Defense then
-        begin
-          if Nrace<>0 then WriteHChange(Yes);
-          WriteHChange(No);
-        end;
+    if amt>0 then
+    begin
+      if (funds<0) AND (NOT ADDON.NUNS) then
+      begin
+        dec(suppsold,funds);        { funds<0 here }
+        SellSupplies(-funds);
       end;
+    end
+    else if (suppsold>0) AND (NOT ADDON.NUNS) then
+    begin
+      l:=MinL(suppsold,funds);
+      dec(suppsold,l);
+      SellSupplies(-l);
     end;
+    inc(mfdp^[mfd],amt);
+    ChangeData(Pl,lock and LockLo);
+    if mfd=_Mine then WriteMiningRate;
+    if mfd=_Defense then WritePlanCombatStrength(PlanetID(lplan));
+    if mfd<>_Defense then
+    begin
+      if Nrace<>0 then WriteHChange(Yes);
+      WriteHChange(No);
+    end;
+  end;
+end;
   
   begin
     if (turn<>today) or (lplan=nil) or (lplan^.when<>today) or (lplan^.owner<>player) then Exit;
@@ -2118,8 +2128,8 @@ procedure Shipment (var a : SArray; x1,x2,xa,y:int; c2,lr:byte; xt:xtype; chgbur
       else if i=7 then begin
 		{if (ADDON.NUDTMC) and (ADDON.NUNS) and (TTurn^.data^.planet[PlanN]^.owner<>player) then {amt1:=amt }
 		{something wrong here SHIP/SHIP crashes - Check SHIP-Planet - No Planetinfo when SHIP/SHIP!}
-		{amt1:=a[i2,11]-a[i2,7] else }amt1:=a[i2,11]-a[i2,7];
-	
+		{amt1:=a[i2,11]-a[i2,7] else }
+        amt1:=a[i2,11]-a[i2,7];
       end else if (i=8) and (i2=2) and (a[3,12]<>0) then amt1:=a[3,12]-a[2,8]
       else amt1:=a[i2,10]-cargo[i2];
       amt:=Min(Min(amt,a[i1,i]),amt1);
@@ -2160,9 +2170,11 @@ procedure Shipment (var a : SArray; x1,x2,xa,y:int; c2,lr:byte; xt:xtype; chgbur
       if a[1,i] or a[2,i] <> 0 then Break;
     if i>8 then Exit;
     allowss:=(xt=Pl) and (PlanN<>0) and (TTurn^.data^.planet[PlanN]<>nil);
+    {allowss:= allowss) and (ADDON.NUDTMC) and (lship^.mission <> 7);   {Quapla, Check... No Money transfer with TOW}
     if allowss then
       with TTurn^.data^.planet[PlanN]^ do
-      allowss:=(when=today) and ((owner=player) or ((ADDON.NUDTMC) and (ADDON.NUNS)));	{NU allows moneytransfer to any planet}
+      allowss:=(when=today) and (owner=player);
+      {NU allows moneytransfer to any planet - not for TOW (yet) no (ADDON.NUNS) anymore}
     Clear(x1,y,639,y+8*8-1);
     yy:=y;
     for i:=1 to 8 do
@@ -2378,16 +2390,17 @@ Direct:
         OutTextXY(MX0+12*8,CY0+88,NStr0(pn));
         a[2,1]:=TN; a[2,2]:=TT; a[2,3]:=TD; a[2,4]:=TM;
         a[2,5]:=TS; a[2,6]:=TC; 
-		if (ADDON.NUDTMC) and (ADDON.NUNS) then a[2,7]:=TS else a[2,7]:=0;  
+        if (ADDON.NUDTMC) and (mission <> 7) then {quapla not for tow yet}
+          a[2,7]:=0 else a[2,7]:=0;               {quapla not for transfer yet}
         a[2,9]:=30000; a[2,10]:=30000;
       end;
     end
     else begin
       p:=nil; pn:=splan[number];
       if pn=0 then begin 
-		OutTextXY(MX0,CY0+88,'Jettison cargo!');
-		a[1,7]:=0;				{No money jettison}
-	  end else begin
+        OutTextXY(MX0,CY0+88,'Jettison cargo!');
+        a[1,7]:=0;				{No money jettison}
+      end else begin
         p:=TTurn^.data^.planet[pn];
         lplan:=p;
         if (p=nil) or (p^.when<>today) or (p^.owner<>player) then begin
@@ -2404,10 +2417,10 @@ Direct:
       end;
       if p=nil then with lship^ do
       begin
-        a[2,1]:=CN; a[2,2]:=CT; a[2,3]:=CD; a[2,4]:=CM; 
-        if (ADDON.NUNS) and (ADDON.NUDTMC) then a[2,7]:=CS else a[2,5]:=CS;
+        a[2,1]:=CN; a[2,2]:=CT; a[2,3]:=CD; a[2,4]:=CM; a[2,5]:=CS;
+        if (ADDON.NUDTMC) and (mission <> 7) then a[2,7]:=tow_ship else a[2,7]:=0; 
 		{if pn<>0 then} a[2,6]:=CC {else a[1,6]:=0};
-        if not ((ADDON.NUDTMC) and (ADDON.NUNS)) then a[1,7]:=0;
+        if not ((ADDON.NUDTMC) and (mission <> 7)) then a[1,7]:=0;  {No Unload $$ with TOW, 1.5.23}
         a[2,9]:=30000; a[2,10]:=30000;
       end
       else begin
@@ -2447,7 +2460,8 @@ Direct:
           dec(TT,a[3,2]);
           dec(TD,a[3,3]);
           dec(TM,a[3,4]);
-          if (ADDON.NUDTMC) and (ADDON.NUNS) then dec(TS,a[3,7]) else dec(TS,a[3,5]);
+          {if (ADDON.NUDTMC) and (mission != 7) then dec(<transfer>,a[3,7]) not yet quapla}
+          dec(TS,a[3,5]);
           dec(TC,a[3,6]);
           if TN or TT or TD or TM or TS or TC = 0 then pn:=0;
           if TSh<>pn then TSh:=pn;
@@ -2461,9 +2475,14 @@ Direct:
           dec(CT,a[3,2]);
           dec(CD,a[3,3]);
           dec(CM,a[3,4]);
-          if (ADDON.NUNS) and (ADDON.NUDTMC) then dec(CS,a[3,7]) else dec(CS,a[3,5]);
+          if (ADDON.NUDTMC) and (Mission <> 7) then begin
+            dec(tow_ship,a[3,7]);
+            if (tow_ship <> 0) and (mission < 900) then mission := mission + 900;
+            if (tow_ship = 0) and (mission > 900) then mission := mission - 900;
+          end;
+          dec(CS,a[3,5]);
           dec(CC,a[3,6]);		  
-          if CN or CT or CD or CM or CS or CC = 0 then pn:=0;
+          if (CN or CT or CD or CM or CS or CC or tow_ship = 0)  then pn:=0;
           if CPl<>pn then CPl:=pn;
           ChangeData(Sh,number);
         end
@@ -2669,7 +2688,7 @@ procedure NextPlanet (dn:int);
     n0:=n;
     repeat
       inc(n,dn);
-      if n>500 then n:=1 else if n<1 then n:=500;
+      if n>NUM_PLANETS then n:=1 else if n<1 then n:=NUM_PLANETS;
       p:=TTurn^.data^.planet[n];
     until (n=n0) or ((p<>nil) and (p^.when=turn) and SameOwner(lplan^.owner,p^.owner)
                      and (TTurn^.data^.xyplan[n,1]<>-1));
@@ -2688,7 +2707,7 @@ procedure NextBase (dn:int);
     n0:=n;
     repeat
       inc(n,dn);
-      if n>500 then n:=1 else if n<1 then n:=500;
+      if n>NUM_PLANETS then n:=1 else if n<1 then n:=NUM_PLANETS;
       p:=TTurn^.data^.base[n];
     until (n=n0) or ((p<>nil) and SameOwner(lbase^.owner,p^.owner) and (TTurn^.data^.xyplan[n,1]<>-1));
     if n=n0 then Exit;
@@ -2725,7 +2744,7 @@ procedure NextActivePlanet (dn:int);
     n0:=n;
     repeat
       inc(n,dn);
-      if n>500 then n:=1 else if n<1 then n:=500;
+      if n>NUM_PLANETS then n:=1 else if n<1 then n:=NUM_PLANETS;
       p:=TTurn^.data^.planet[n];
     until (n=n0) or ((p<>nil) and (p^.when=turn) and SameOwner(lplan^.owner,p^.owner)
            and (TTurn^.data^.xyplan[n,1] <> -1)
@@ -2745,7 +2764,7 @@ procedure NextActiveBase (dn:int);
     n0:=n;
     repeat
       inc(n,dn);
-      if n>500 then n:=1 else if n<1 then n:=500;
+      if n>NUM_PLANETS then n:=1 else if n<1 then n:=NUM_PLANETS;
       p:=TTurn^.data^.base[n];
     until (n=n0) or ((p<>nil) and SameOwner(lbase^.owner,p^.owner)
            and (TTurn^.data^.xyplan[n,1] <> -1)

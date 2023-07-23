@@ -94,7 +94,7 @@ procedure Parameters;
         #13#10'         dir           is  current game directory'+
         #13#10'Use      /B            to  run VPA in batch mode'+
         #13#10'         /F            to  run VPA without Forecast'+
-        #13#10'         /K            for keyboard-only mode (no mouse)',
+        #13#10'         /K            for keyboard-only mode (no mouse)'+
         #13#10'         /M            to  enforce incoming message processing'+
         #13#10'         /O            to  read the specified race data only'+
         #13#10'         /P            for pause before switching to graphics'+
@@ -109,6 +109,7 @@ procedure Parameters;
         {$IFDEF VPACC} WriteFeature('command messages (VPACC)'); {$ENDIF}
         {$IFDEF VPAMM} WriteFeature('mixed mode (VPAMM)'); {$ENDIF}
         {$IFDEF TASKS} WriteFeature('auto tasks (TASKS)'); {$ENDIF}
+        {$IFDEF VPA510} WriteFeature('playing with 510 planets'); {$ENDIF} 
       end;
       Halt;
     end;
@@ -264,13 +265,13 @@ procedure LoadPlanetsData;
   f : file;
   begin
     Writeln('Loading PLANETS data...');
-	CheckMem(SizeOf(TPlanName)); New(PlanName);
-	FillChar(PlanName^, SizeOf(TPlanName), 0);
-	CheckMem(SizeOf(TStormName)); New(StormName);
-	FillChar(StormName^, SizeOf(TStormName), 0);
+    CheckMem(SizeOf(TPlanName)); New(PlanName);
+    FillChar(PlanName^, SizeOf(TPlanName), 0);
+    CheckMem(SizeOf(TStormName)); New(StormName);
+    FillChar(StormName^, SizeOf(TStormName), 0);
   
     OpenData(f,'PLANET.NM',Yes);
-	BlockRead(f, PlanName^, SizeOf(TPlanName));
+    BlockRead(f, PlanName^, SizeOf(TPlanName));
     {BlockRead(f,PlanName,500*20);}
     CloseData(f);
 
@@ -450,32 +451,33 @@ procedure MapInit;
 
 procedure LoadMap;
   type  xypair  = array [1..2] of int;
-  var pxy : array [1..500] of xypair;
+  var pxy : array [1..NUM_PLANETS] of xypair;
   r : byte;
   f : file;
+  xx : int;
   nMaps : byte;
         mapFound: boolean;
   procedure LoadXYPlan; { f must be opened; f gets closed }
     var i,a : int;
   xy  : xypair;
     begin
-      for i:=1 to 500 do
+      for i:=1 to NUM_PLANETS do
       begin
-  BlockRead(f,xy,4);
-  if (xy[1]>=MapX0) and (xy[1]<=MapY0) and
-     (xy[2]>=MapX0) and (xy[2]<=MapY0) then pxy[i]:=xy;
-  BlockRead(f,a,2);
-      end;
-      CloseData(f);
+        BlockRead(f,xy,4);
+        if (xy[1]>=MapX0) and (xy[1]<=MapY0) and
+           (xy[2]>=MapX0) and (xy[2]<=MapY0) then pxy[i]:=xy;
+          BlockRead(f,a,2);
+        end;
+        CloseData(f);
     end;
   procedure MergeMaps;
     const Xsum  = 998681;
-    var   pxy1  : array [1..500] of xypair;
+    var   pxy1  : array [1..NUM_PLANETS] of xypair;
     xs  : long;
     i,n : int;
     begin
       xs:=Xsum; n:=0;
-      for i:=1 to 500 do
+      for i:=1 to NUM_PLANETS do
       begin
   pxy1[i]:=pxy[i];
   if pxy1[i,1]=-1 then
@@ -488,11 +490,11 @@ procedure LoadMap;
       end;
       if n<>0 then
       begin
-  while (xs>=20000) and (i<=500) do
+  while (xs>=20000) and (i<=NUM_PLANETS) do
   begin
     i:=1;
-    while (i<=500) and (pxy1[i,1]<>0) do inc(i);
-    if i<=500 then
+    while (i<=NUM_PLANETS) and (pxy1[i,1]<>0) do inc(i);
+    if i<=NUM_PLANETS then
     begin
       pxy1[i,1]:=10000;
       dec(xs,10000);
@@ -505,7 +507,7 @@ procedure LoadMap;
       else begin
   Writeln('Merging multiple maps into a single file '+addir+XYPLAN1+XYPLAN2+'...');
   n:=0;
-  for i:=1 to 500 do
+  for i:=1 to NUM_PLANETS do
   begin
     BlockWrite(f,pxy1[i],4);
     BlockWrite(f,n,2);
@@ -521,18 +523,18 @@ procedure LoadMap;
     mapFound := false;
     if DFiles and ExplMap then begin
       for r:=1 to 11 do begin
-  if (r=player) or IsData[r] then begin
-    if (OpenRW(f,XYPLAN1+NStr(r)+XYPLAN2, False)) then begin
-       LoadXYPlan;
-             mapFound:=true;
-       inc(nMaps);
+        if (r=player) or IsData[r] then begin
+          if (OpenRW(f,XYPLAN1+NStr(r)+XYPLAN2, False)) then begin
+            LoadXYPlan;
+            mapFound:=true;
+            inc(nMaps);
           end
           else begin
             writeln('warning: ' + XYPLAN1+NStr(r)+XYPLAN2 + ' not found');
           end;
-  end;
+        end;
       end;
-    end;
+    end;        
     if (not mapFound) and OpenData(f,XYPLAN1+XYPLAN2,TEnd^.data^.xyplan[1,1]=-30000)
     then LoadXYPlan;
     if ReadMsg or Diff(pxy,TEnd^.data^.xyplan,SizeOf(pxy)) then
@@ -564,7 +566,7 @@ procedure ReadData;
   mk  : MKRec;
   u : URec;
   t0 : tptr;                      { get old Turn Data}
-  ep  : array [1..500] of EPln;
+  ep  : array [1..NUM_PLANETS] of EPln;
   f : file;
   s : string[12] absolute ep;
   sig : array [1..4] of char;
@@ -631,7 +633,7 @@ procedure ReadData;
 
       Move(eplan,ep,SizeOf(eplan));
 
-      for i:=1 to 500 do    { clear epln data for our planets }
+      for i:=1 to NUM_PLANETS do    { clear epln data for our planets }
       if (eplan[i].owner=player) or IsData[eplan[i].owner] then
       begin
         eplan[i].when:=0;
@@ -706,7 +708,7 @@ procedure ReadData;
 
       if NewTurn then
       begin
-        for i:=1 to 500 do begin
+        for i:=1 to NUM_PLANETS do begin
           k:=eplan[i].owner;
           if (planet[i]=nil) and (eplan[i].activity=0) then k:=0
           else if planet[i]<>nil then
@@ -723,11 +725,11 @@ procedure ReadData;
           buildq^[i] := 0;     {Reset last built ships to 0}
         end;
 
-        for i:=1 to 500 do      { dispose old base data! }
+        for i:=1 to NUM_PLANETS do      { dispose old base data! }
           if base[i]<>nil then
             begin Dispose(base[i]); base[i]:=nil end;
 
-        for i:=1 to 500 do      { clear old base builds }
+        for i:=1 to NUM_PLANETS do      { clear old base builds }
           with planet[i]^ do
           if (planet[i]<>nil) and (when<>today) then build:=0;
         end;
@@ -947,7 +949,7 @@ procedure ReadData;
           end;
         end;
 
-        for k:=1 to 500 do
+        for k:=1 to NUM_PLANETS do
         if eplan[k].owner=255 then eplan[k].owner:=0;
         if RWMode then
         begin
@@ -1044,7 +1046,7 @@ procedure ReadData;
           if n<>today then Continue;
           kore_r[k]:=Yes;
           Seek(f,$66);
-          for i:=1 to 500 do
+          for i:=1 to NUM_PLANETS do
           begin
             BlockRead(f,mk,SizeOf(MKRec));
             if mk.owner<>0 then
@@ -1191,7 +1193,7 @@ procedure ReadData;
         Break;
             end;
          if ufo[k]<>nil then
-          for i:=1 to 500 do
+          for i:=1 to NUM_PLANETS do
             with planet[i]^ do
             if (planet[i]<>nil) and (when=today) and
          ((owner=player) or IsData[owner]) and
@@ -1318,6 +1320,7 @@ procedure OpenGraph;
     if (PHOST) then s:='P' else s:='T';
     if (Addon.NU) then s:='NU';
     OutTextXY(MX0,29*8+42, '  Playing '+s+'-Host');
+    {$IFDEF VPA510} OutTextXY(MX0,30*8+42, 'using '+NStr0(NUM_PLANETS)+' planets'); {$ENDIF}
     SetColor(Blue);
     OutTextXY(MX0,46*8,'  VGA Planets game');
     OutTextXY(MX0,47*8,'       was created');
@@ -1348,7 +1351,7 @@ procedure CheckOutMap;
       begin
   if not was then
   begin
-    for i:=1 to 500 do
+    for i:=1 to NUM_PLANETS do
     if xyplan[i,1]<>-1 then
     begin
       Abs2Scr(xyplan[i,1],xyplan[i,2],xx,yy);
@@ -1460,8 +1463,8 @@ procedure CheckDataFiles;
       CloseData(f);
       if (stmp=Stamp) and (i=today) then
       begin
-  Writeln('Running in HOST mode. Password protection is OFF');
-  HostMode:=Yes;
+        Writeln('Running in HOST mode. Password protection is OFF');
+        HostMode:=Yes;
       end;
     end;
 
@@ -1511,7 +1514,7 @@ procedure CheckDataFiles;
       BlockWrite(f,sums[Sh],4);
       for j:=1 to 2 do
       for i:=1 to 25 do
-  regd[j,i]:=long(PlanetsRegInfo[j,i])*i*13;
+        regd[j,i]:=long(PlanetsRegInfo[j,i])*i*13;
       regdata[51]:=668;
       for i:=1 to 50 do
   inc(regdata[51],regdata[i]);
@@ -1710,7 +1713,7 @@ function StartVPA : boolean;
   ini_initialize;
   InitVPAData;
 {    Writeln(ReadKey); Writeln(ReadKey); Writeln(ReadKey); writeln(readkey); readkey;}
-  Writeln(#13#10'-= VGA Planets Assistant '+Version+'  (c) 1993-98 Alex V. Ivlev, 2002-18 VPA Team =-');
+  Writeln(#13#10'-= VGA Planets Assistant '+Version+'  (c) 1993-98 Alex V. Ivlev, 2002-23 VPA Team =-');
   Writeln(      '========================    30 Years Anniversary !    ======================='#13#10);
   Parameters;
   Writeln('Running with ',MemAvail div 1024,'K of free memory');

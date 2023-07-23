@@ -266,6 +266,36 @@ procedure DrawWXCircle (x,y,r:int);
     end;
   end;
 
+procedure HatchCircle(x, y, radius, nul: Integer);
+var
+  lineSpacing: Integer;
+  halfLineSpacing: Integer;
+begin
+  lineSpacing := radius div 2;
+  halfLineSpacing := round( lineSpacing / pi)-1;
+
+  Line(x - radius , y, x + radius, y);
+  Line(x, y - radius , x, y + radius );
+
+  Line(x - radius + halfLineSpacing, y - lineSpacing, x + radius - halfLineSpacing, y - lineSpacing);
+  Line(x - radius + halfLineSpacing, y + lineSpacing, x + radius - halfLineSpacing, y + lineSpacing);
+
+  Line(x - lineSpacing, y - radius + halfLineSpacing, x - lineSpacing, y + radius - halfLineSpacing);
+  Line(x + lineSpacing, y - radius + halfLineSpacing, x + lineSpacing, y + radius - halfLineSpacing);
+end;
+procedure HatchWCircle(x, y, r, lineSpacing: int);
+  var   xw,yw   : boolean;
+  begin
+    HatchCircle(x,y,r, lineSpacing);
+    if MapWrap and (ratioN=1) then
+    begin
+      xw:=(x-r<0) or (x+r>479);
+      yw:=(y-r<0) or (y+r>479);
+      if xw then HatchCircle(x-Sign(x-r)*480,y,r,lineSpacing);
+      if yw then HatchCircle(x,y-Sign(y-r)*480,r,lineSpacing);
+      if xw and yw then HatchCircle(x-Sign(x-r)*480,y-Sign(y-r)*480,r,lineSpacing);
+    end;
+  end;
 
 procedure DrawFlyPath (h:sptr; sx1,sy1,heading,warp,wx,wy:int; c:byte; var DrawChunnel: boolean);
   var   sx2,sy2         : int;
@@ -288,13 +318,14 @@ procedure DrawFlyPath (h:sptr; sx1,sy1,heading,warp,wx,wy:int; c:byte; var DrawC
         if Chunnel and chuns and (ltype=LockS) and (_eta<=1) then { check for chunnel }
         begin
           xx:=h^.x; yy:=h^.y;
-          if warp>0 then begin inc(xx,wx); inc(yy,wy) end;
+          if warp>0 then begin inc(xx,wx); inc(yy,wy) end;          
           if warp>1 then
           begin
             Location(xx,yy);
             xx:=LocationX;
             yy:=LocationY;
           end;
+          if (UnderTow(h^.ship_id)<>0) then xx:=999;            {Ship may be towed away}
           if1:=(h^.warp=0) or
                ShipIsCloaking(h^.owner, h^.mission) or
                (h^.fuel=0) or
@@ -393,8 +424,8 @@ procedure DrawFlyPath (h:sptr; sx1,sy1,heading,warp,wx,wy:int; c:byte; var DrawC
             end;
           end;
         end;
-
       end
+      
       else if warp>0 then
       begin
         hk:=long(warp*warp)*ratio2/ratio1;
@@ -679,8 +710,8 @@ procedure DrawMark (x,y:int; c:byte; t:MarkType);       { XREF to VPA 3 }
 procedure DrawMap (clr:boolean);
   var   xx,yy     : int;
         oxx,oyy   : int;
-        x2,y2   : int;
-        i       : int;
+        x2,y2     : int;
+        i,r       : int;
         l0,l1   : int;
         c       : byte;
         sh0     : boolean;
@@ -727,10 +758,10 @@ procedure DrawMap (clr:boolean);
     begin
       if showG and (ratioN>=GWRatio) then
       begin
-        for i:=1 to 500 do
+        for i:=1 to NUM_PLANETS do
           if (xyplan[i,1]<>-1) and Abs2Scr(xyplan[i,1],xyplan[i,2],xx,yy) then
             DrawGravityWellEnv(xx,yy);
-        for i:=1 to 500 do
+        for i:=1 to NUM_PLANETS do
           if (xyplan[i,1]<>-1) and Abs2Scr(xyplan[i,1],xyplan[i,2],xx,yy) then          
             DrawGravityWell(xx,yy);          
       end;
@@ -796,10 +827,15 @@ procedure DrawMap (clr:boolean);
         begin
           Abs2Scr(x,y,xx,yy);
           SetColor(IIF(showM,RaceColor[owner,_M_],Black));
-          if (web and 4=4) then
-            DrawWCircle(xx,yy,Round(Sqrt(MaxL(DecayMineUnits(units,(web and 1=1)),0))*ratio2/ratio1))
-          else
-            DrawWCircle(xx,yy,Round(Sqrt(MaxL(units,0))*ratio2/ratio1));
+          if (web and 4=4) then begin
+            r := Round(Sqrt(MaxL(DecayMineUnits(units,(web and 1=1)),0))*ratio2/ratio1);
+            DrawWCircle(xx,yy,r);
+            HatchWCircle(xx, yy, r, round(r/5)); 
+          end else begin
+            r := Round(Sqrt(MaxL(units,0))*ratio2/ratio1);
+            DrawWCircle(xx,yy,r);
+            if (web and 1=1) then HatchWCircle(xx, yy, r, round(r/5));
+          end;
         end;
 
       if ((showP) or (showN))  and (ratioN>=PNRatio) then
@@ -807,7 +843,7 @@ procedure DrawMap (clr:boolean);
         if UseSmallFont then SetTextStyle(SmallFont,HorizDir,4);
         SetTextJustify(CenterText,BottomText);
         SetColor(LightGray);
-        for i:=1 to 500 do if (planet[i]<>NIL) then 
+        for i:=1 to NUM_PLANETS do if (planet[i]<>NIL) then 
           if (xyplan[i,1]<>-1) and Abs2Scr(xyplan[i,1],xyplan[i,2],xx,yy) then
           begin
             if showP then begin
@@ -934,7 +970,7 @@ procedure DrawMap (clr:boolean);
       
       if showV and Addon.Teleport then begin         {View Teleport}
         if UseSmallFont then SetTextStyle(SmallFont,HorizDir,4);
-        for i := 1 to 500 do begin
+        for i := 1 to NUM_PLANETS do begin
           l0 := GetTeleportDataTX(i,c,l1);
           if (l0=0) then begin                            {No TX, check RX}
             l0 := GetTeleportDataRX(i,c,l1);
@@ -981,7 +1017,7 @@ procedure DrawMap (clr:boolean);
             SetColor(c); Circle(xx,yy,IIF(owner=player,3,2));
           end;
 
-      for i:=1 to 500 do
+      for i:=1 to NUM_PLANETS do
       if (xyplan[i,1]<>-1) and Abs2Scr(xyplan[i,1],xyplan[i,2],xx,yy) then
       begin
         c:=eplan[i].owner;
@@ -1968,6 +2004,18 @@ procedure SayMoving;            { currently called for lship only }
         else if (damage>19) and (warp>IIF(race[owner]=2,15,10)-Trunc((damage-Sup div 5)/10)) then
           SetColor(LightRed)
         else if (El<>-1) and (warp<>GetSafeWarp(El)) then SetColor(IIF(warp>GetSafeWarp(El),LightRed,Yellow));
+        if (ADDON.NUUF) and (warp>El) then begin 
+          SetColor(LightMagenta);
+          if (damage>0) then begin
+            warp := El;  
+            CalcMovement(lship,StdTowPtr(lship^),f,e); 
+            {! NU: possible overdrive with "UnlimitedFuel"-option marked (Bug or Feature?)          }
+          end;
+          if e>0 then begin 
+            Clear(640-7*8,136,639,136+7);
+            OutTextXY(640-7*8,136,'ETA:'+NStrMax(e,3,'+'));
+          end;
+        end;
         OutTextXY(MX0+6*8,136,NStr0(warp));
         if RWMode and (turn=today) and (distlock=0) and (owner=player) then
         begin
@@ -1983,10 +2031,15 @@ procedure SayMission (h:sptr; number:int);
   var   s       : str20;
         mp      : MITptr;
         xx      : int;
+        NU      : boolean;
   begin
     SetColor(cSInfo);
     with h^ do begin
       if mission>=0 then begin
+        if (mission>=900) and (owner = player) then begin
+          NU := true;
+          mission := mission-900;
+        end else NU := false;
         if mission<=15 then begin
           if mission<>9 then s:=Missions[mission]
                         else begin
@@ -1997,7 +2050,7 @@ procedure SayMission (h:sptr; number:int);
                         end;
         end else begin
           mp:=MIT;
-          while (mp<>nil) and (mp^.mission<>mission) do mp:=mp^.next;
+          while (mp<>nil) and (mp^.mission<>mission) and (mission = 899) do mp:=mp^.next;
           if mp<>nil then s:=mp^.name
                      else s:='Mission '+NStr0(mission);
           xx:=MX0+6*8;
@@ -2020,8 +2073,10 @@ procedure SayMission (h:sptr; number:int);
            (Sup<(damage-CloakPreventDamage+1)*5) then SetColor(LightRed);
         OutTextXY(MX0+6*8,192,s);
         SetColor(cSInfo);
-        OutTextXY(MX0,192,'Misn:');
+        if (NU) then s:='Misn+' else s:='Misn:'; 
+        OutTextXY(MX0,192,s);
       end;
+      if (NU) and (owner=player) then mission := mission + 900;
     end;
   end;
 
@@ -2334,28 +2389,29 @@ procedure ShipInfo;
           if bays=0 then s:='Tp: ' else s:='Fg: ';
           if ADDON.NUUA then OutTextXY(MX0,CY0+64,s+'(max)') else OutTextXY(MX0,CY0+64,s+NStr(TFnum));
         end;
-        if CN or CT or CD or CM or CC or CS <>0 then
+        if (CN or CT or CD or CM or CC or CS <>0) or ((mission>=900) and (tow_ship<>0)) then
         begin
           SetColor(cPInfo);
           OutTextXY(MX0+9*8,CY0+8,NStr(CN));
           OutTextXY(MX0+9*8,CY0+16,NStr(CT));
           OutTextXY(MX0+9*8,CY0+24,NStr(CD));
           OutTextXY(MX0+9*8,CY0+32,NStr(CM));
-          if (ADDON.NUNS) and (ADDON.NUDTMC) then 	{print $$ instead of Supplies}
-			OutTextXY(MX0+9*8,CY0+56,NStr(CS)) else OutTextXY(MX0+9*8,CY0+40,NStr(CS));
+          if (ADDON.NUDTMC) then	OutTextXY(MX0+9*8,CY0+56,NStr(tow_ship));
+          OutTextXY(MX0+9*8,CY0+40,NStr(CS));
           OutTextXY(MX0+9*8,CY0+48,NStr(CC));
           if CPl=0 then OutTextXY(MX0,CY0+88,'Jettison cargo!')
                    else OutTextXY(MX0,CY0+88,'Unload to '+NStr0(CPl));
         end;
-        if TN or TT or TD or TM or TC or TS<>0 then
+        if TN or TT or TD or TM or TC or TS<>0 then           {add <field for cash>}
         begin
           SetColor(LightBlue);
           OutTextXY(MX0+14*8,CY0+8,NStr(TN));
           OutTextXY(MX0+14*8,CY0+16,NStr(TT));
           OutTextXY(MX0+14*8,CY0+24,NStr(TD));
           OutTextXY(MX0+14*8,CY0+32,NStr(TM));
-          if (ADDON.NUNS) and (ADDON.NUDTMC) then 	  {print $$ instead of Supplies}
-			OutTextXY(MX0+14*8,CY0+56,NStr(TS)) else OutTextXY(MX0+14*8,CY0+40,NStr(TS));       
+          {if (ADDON.NUDTMC) then OutTextXY(MX0+14*8,CY0+56,NStr(<field for cash>));}
+          {print transfered $$ not yet implemented Quapla!}
+          OutTextXY(MX0+14*8,CY0+40,NStr(TS));       
           OutTextXY(MX0+14*8,CY0+48,NStr(TC));
           OutTextXY(MX0,CY0+80,'Transfer to '+NStr0(TSh));
           SetColor(red);
@@ -2587,7 +2643,7 @@ procedure MineInfo;
       with TTurn^.data^ do
       begin
         k:=0; nd:=1000000000;
-        for i:=1 to 500 do
+        for i:=1 to NUM_PLANETS do
         begin
           if ( ((owner=player) or IsData[owner]) and ((planet[i]=nil) or (planet[i]^.when<>turn)) ) or
              ((eplan[i].when=turn) and (eplan[i].owner<>owner)) or
@@ -2609,7 +2665,7 @@ procedure MineInfo;
           end;
         end;
         k:=0;
-        for i:=1 to 500 do
+        for i:=1 to NUM_PLANETS do
           if (eplan[i].owner=owner) and (planet[i]<>nil) and (planet[i]^.when=turn) and
              (Copy(planet[i]^.fcode,1,2)='mf') then k:=i;
         if k<>0 then
@@ -2706,6 +2762,8 @@ procedure MineInfo;
 procedure IonInfo;
   var   ii      : iptr;
         number  : word;
+        i,j,k   : int;
+          
   begin
     ClearInfo;
     if ltype<>LockI then Exit;
@@ -2728,7 +2786,10 @@ procedure IonInfo;
       SetColor(IIF(voltage<50,cmIWeak,IIF(voltage<150,cmIMod,cmIDang)));
       OutTextXY(MX0+3*8,160,IonLevel[Min(voltage div 50+1,5)]);
     end;
-    if not DSdrawn then DrawPath;
+    if not DSdrawn then begin 
+      DrawPath;
+{      if (ADDON.NUION) then  SetIonStormColors; }
+    end;
     ObjList;
   end;
 
@@ -3692,8 +3753,8 @@ procedure TurnsInMemory;
         begin
           for i:=1 to 999 do
           begin
-            if (i<=500) and (planet[i]<>nil) then inc(m,SizeOf(PRec));
-            if (i<=500) and (base[i]<>nil) then inc(m,SizeOf(BRec));
+            if (i<=NUM_PLANETS) and (planet[i]<>nil) then inc(m,SizeOf(PRec));
+            if (i<=NUM_PLANETS) and (base[i]<>nil) then inc(m,SizeOf(BRec));
             if ship[i]<>nil then inc(m,SizeOf(SRec));
             if (i<=500) and (mines[i]<>nil) then inc(m,SizeOf(MRec));
             if (i<=50) and (ion[i]<>nil) then inc(m,SizeOf(IRec));
@@ -4180,7 +4241,7 @@ begin
 {_f11}  $8700   : MyMax;
 
       end;
-      {Write(ord(ch),' ',ch,' ',hi(ch),' ',lo(ch),' / ');         { for adding new functions - print keycode of unknown key } 
+      {Write(ord(ch),' ',ch,' ',hi(ch),' ',lo(ch),' / ');         { for adding new functions - print keycode of unknown key }
       ExtFeatKeyHook(ch);
       LastActivityTime:=Timer;
     end;

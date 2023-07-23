@@ -11,10 +11,15 @@ INTERFACE
 USES Screen, VPAData;
 
 CONST NUM_SHIPS   = 999;
-CONST NUM_PLANETS = 500;
+       {$IFDEF VPA510}
+          NUM_PLANETS = 510;       {experimental for 510 planets}
+       {$ELSE}
+          NUM_PLANETS = 500;       {Standard 500 planets}
+       {$ENDIF}
+                                   {redundant not needed, Quapla 19.3.23?}
 
-CONST MaxHulls = 105;
-CONST HullCnt  = 105;
+CONST MaxHulls = NUM_HULLS;
+CONST HullCnt  = NUM_HULLS;
 
 { type aliases }
 TYPE Str15 = STRING[15];

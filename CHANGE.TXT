@@ -1067,6 +1067,25 @@ Known bugs/improvemets:
 + shows natives on unowned planets for unload
 + MISSION.NU added - here are the stored extra Misssions, like travel Wormhole
 
+2023-03-19   Quapla (3.81)
+! NU: Support for Unload Cash to plantes reorganzied, now coded in extended Mission, works if "directtransferMC" is true
+! minor bugs fixed
+! minor changes at VPA.MSG
+! NU: possible overdrive with "UnlimitedFuel"-option marked (Bug or Feature?)
+
+2023-06-09  Quapla (3.82)
++ Common Mistakes (Shift F11): Shows Ships in Ion Storms with NU-Feature Ion Cloud
++ Common Mistakes : Shows (dangerous) Ion Storms
++ Redesign and bugfix of Ion Storm Calculator (ALT-i, while moving distance set): Shows drag range and resets waypoint
+                                                                                    handles NU Ion Clouds aswell
++ Common Mistakes: Check 'trg' Kill needs no fuel with planets.nu
+
+2023-06-12  Quapla (3.83a)
++ Webmines are now shown hatched
++ ALT-o show moving Ion Clouds on map 
++ Edited help file (F1)
+
+
 TODO:
 · Enlarge Data-Field of Common Mistakes, and give better names
 · Read Allies from Messages with VPA.MSG

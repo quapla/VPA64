@@ -113,7 +113,7 @@ procedure SaveData;
       pn:=0; bn:=0; sn:=0; mn:=0; isn:=0; un:=0; wn:=0;
       for i:=0 to 999 do
       begin
-	if (i>=1) and (i<=500) then
+	if (i>=1) and (i<=NUM_PLANETS) then
 	begin
 	  if planet[i]<>nil then inc(pn);
 	  if base[i]<>nil then inc(bn);
@@ -132,7 +132,7 @@ procedure SaveData;
 	b.size:=long(pn)*(SizeOf(PRec)+2);
 	b.number:=pn;
 	BlockWrite(f,b,SizeOf(b));
-	for i:=1 to 500 do
+	for i:=1 to NUM_PLANETS do
 	  if planet[i]<>nil then
 	  begin
 	    BlockWrite(f,i,2);
@@ -147,7 +147,7 @@ procedure SaveData;
 	b.size:=long(bn)*(SizeOf(BRec)+2);
 	b.number:=bn;
 	BlockWrite(f,b,SizeOf(b));
-	for i:=1 to 500 do
+	for i:=1 to NUM_PLANETS do
 	  if base[i]<>nil then
 	  begin
 	    BlockWrite(f,i,2);
@@ -233,21 +233,21 @@ procedure SaveData;
 
       b.tag:=E_TAG;
       b.size:=SizeOf(eplan);
-      b.number:=500;
+      b.number:=NUM_PLANETS;
       BlockWrite(f,b,SizeOf(b));
       BlockWrite(f,eplan,SizeOf(eplan));
       if IOResult<>0 then RunError(252);
 
       b.tag:=N_TAG;
       b.size:=SizeOf(newplan);
-      b.number:=500;
+      b.number:=NUM_PLANETS;
       BlockWrite(f,b,SizeOf(b));
       BlockWrite(f,newplan,SizeOf(newplan));
       if IOResult<>0 then RunError(252);
 
       b.tag:=XY_TAG;
       b.size:=SizeOf(xyplan);
-      b.number:=500;
+      b.number:=NUM_PLANETS;
       BlockWrite(f,b,SizeOf(b));
       BlockWrite(f,xyplan,SizeOf(xyplan));
       if IOResult<>0 then RunError(252);
@@ -645,7 +645,8 @@ procedure SaveChanges;
 
 procedure QuitVPA;
   var	save	: boolean;
-		m,m1	: MITptr;
+		m,m1	: MITptr;    
+
   begin
     save:=(KbdFlags and KbdCtrl=0);
     if not Batch then
@@ -671,7 +672,7 @@ procedure QuitVPA;
 		Dispose(m1);
 	end;
 	MIT := nil;					{Pointer disposed}
-    WriteGreeting;
+  WriteGreeting;
   end;
 
 End.

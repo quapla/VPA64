@@ -2730,7 +2730,7 @@ begin
    if (turn<>today) or (ltype<>LockP) or (lplan=nil) or (lbase=nil) then Exit;
 
    number := lock and LockLo;
-   if (number=0) or (number>500) then Exit;
+   if (number=0) or (number>NUM_PLANETS) then Exit;
 
    tempbldN[bldH] := bldN[bldH];
    tempbldN[bldE] := bldN[bldE];
@@ -2933,7 +2933,7 @@ begin
   end else begin
     {make proxy planet}
     number:=PSearchXY(x_,y_);
-    if (number>0) and (number<501) then
+    if (number>0) and (number<NUM_PLANETS+1) then
      if (TTurn^.data^.planet[number] <> nil) then begin 
         if (lplan=nil) then forcePlanet := true;
         {ltype      := LockP;}
@@ -3504,7 +3504,7 @@ begin
   if (lplan <>nil) then begin
     if (ltype=LockP) then  number:=lock and LockLo
     else number:=PSearchXY(x,y);
-    if (number=0) or (number>500) then Exit;
+    if (number=0) or (number>NUM_PLANETS) then Exit;
       {check for base}    
     if (lbase=nil) then 
     if (TTurn^.data^.base[number]<>nil) then begin 

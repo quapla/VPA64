@@ -627,7 +627,7 @@ Procedure CenterPlanetID(var n:int);
     if i=nil then Exit;
     pla2:=0;
     val(copy(i^.text,2,3),pla2,xx2);
-    if (xx2=0) and (pla2>0) and (pla2<501) then begin
+    if (xx2=0) and (pla2>0) and (pla2<NUM_PLANETS+1) then begin
       GetObjectCoord(pla2 or LockP,xx2,yy2);      
       CenterMap(xx2,yy2,yes);
     end;

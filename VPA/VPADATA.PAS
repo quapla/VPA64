@@ -15,15 +15,22 @@ Interface
 
 uses    Mouse,AuxF,StrF,Graph, Config; 
 
-const   Version = '3.80';
-        VerNum  = 380;
+const   VerNum  = 383;
 
 const   NUM_SHIPS    = 999;
-        NUM_PLANETS  = 500;
+       {$IFDEF VPA510}
+          NUM_PLANETS = 510;       {experimental for 510 planets}
+          Version = '3.83*';
+       {$ELSE}
+          NUM_PLANETS = 500;       {Standard 500 planets}
+          Version = '3.83a';
+       {$ENDIF}
+
+
         NUM_MINES    = 500;
         NUM_MAX      = 999;
-		{ need at least 162 - better 220 - Can handle even 255 limit because auf 8bit}
-		NUM_HULLS	 = 220;		
+		{ need at least 162 - better 220 (planets.nu) - Can handle even 255 limit because auf 8bit}
+        NUM_HULLS	 = 220;		
         
 type    IArr11  = array [1..11] of int;
         fcstr   = array [1..3] of char;
@@ -90,8 +97,8 @@ type    pptr    = ^PRec;
                     name        : array [1..20] of char;
                     fuel        : int;
                     T,D,M,Sup   : int;
-                    CN,CT,CD,CM,CC,CS,CPl       : int;  { Unload/Jettison - uses CS für $$ NU} 
-					TN,TT,TD,TM,TC,TS,TSh       : int;  { Transfer, uses TS for $$ NU }
+                    CN,CT,CD,CM,CC,CS,CPl       : int;  { Unload/Jettison - uses tow_ship für $$ NU} 
+                    TN,TT,TD,TM,TC,TS,TSh       : int;  { Transfer, $$ NU not implemented }
                     intr_ship   : int;
 { dat---> }         credits     : int;
                     mass,mass1,mass2    : int;
@@ -268,16 +275,16 @@ type
 type
         tdptr           = ^TurnData;
         TurnData        = record
-                            planet      : array [1..500] of pptr;
-                            base        : array [1..500] of bptr;
-                            ship        : array [1..999] of sptr;
-                            mines       : array [1..500] of mptr;
+                            planet      : array [1..NUM_PLANETS] of pptr;
+                            base        : array [1..NUM_PLANETS] of bptr;
+                            ship        : array [1..NUM_SHIPS] of sptr;
+                            mines       : array [1..NUM_MINES] of mptr;
                             ion         : array [1..50]  of iptr;
                             worm        : array [0..199] of wptr;
                             ufo         : array [1..100] of uptr;
-                            eplan       : array [1..500] of EPln;
-                            newplan     : array [1..500] of byte;
-                            xyplan      : array [1..500,1..2] of int;
+                            eplan       : array [1..NUM_PLANETS] of EPln;
+                            newplan     : array [1..NUM_PLANETS] of byte;
+                            xyplan      : array [1..NUM_PLANETS,1..2] of int;
 
                             nmark       : int;
                             mark        : ^Marks;
@@ -567,17 +574,16 @@ const
         today   : int = 0;
         Stamp   : TimeStamp = #0#0#0#0#0#0#0#0#0#0#0#0#0#0#0#0#0#0;
 
-{var     Planets : array [1..500] of Planets;}
-{PlanName: array [1..500,1..20] of char;}
+{var     Planets : array [1..NUM_PLANETS] of Planets;}
+{PlanName: array [1..NUM_PLANETS,1..20] of char;}
 {Bring Planetnames and Stromnames to HEAP - this saves a lot of DÁTA Memory, so we can use 162 Hulls and maybe more}
 {Quapla with help of ChatGPT 18.2.23}
 
 type
-	TPlanName   = array[1..500, 1..20] of Char;
+	TPlanName   = array[1..NUM_PLANETS, 1..20] of Char;
 	TStormName = array [1..50,1..20] of char;
 var
-		PlanName: ^TPlanName;
-		{PlanName wird in VPAINIt.PAS definiert}
+        PlanName: ^TPlanName;       {PlanName wird in VPAINIt.PAS definiert}
         StormName:^TStormName;
         Hulls   : array [0..NUM_HULLS] of HullType;
         Engines : array [1..9] of EngType;
@@ -718,9 +724,9 @@ const
         MaximumDefenseOnBase      : IArr11 = (200,200,200,200,200,200,200,200,200,200,200);
 
 var Addon : record
-   Unity, SB_Plus, Teleport,Orbiter         : boolean;
-   SB_PlusMM                                : int;           {Quapla Starbase+ Max Money }
-   NU, NUUF, NUUA, NUNS, NUDTA, NUDTMC      : boolean;		{Quapla changes for vgaplanets.nu Host}
+   Unity, SB_Plus, Teleport,Orbiter           : boolean;
+   SB_PlusMM                                  : int;           {Quapla Starbase+ Max Money }
+   NU, NUUF, NUUA, NUNS, NUDTA, NUDTMC, NUION : boolean;		{Quapla changes for vgaplanets.nu Host}
 {  abhost,raceplus   : boolean; more to come later}
 end;                                        { true = Enable Addon Quapla }
 
@@ -784,7 +790,7 @@ type
                     defense     : int;
                     supplies    : long; { total supp on the pl and all ships }
             end;
-                PDArr   = array [1..500] of PDRec;
+                PDArr   = array [1..NUM_PLANETS] of PDRec;
 const
                 PDis    : ^PDArr = nil;
         PDisN   : int = 0;
@@ -794,7 +800,7 @@ type
                     fpos        : long;         { -> owner }
                     TF          : array [0..10] of int;  { 0 - fighters }
                   end;                  { total on base and all ships }
-                BDArr   = array [1..500] of BDRec;
+                BDArr   = array [1..NUM_PLANETS] of BDRec;
 const
                 BDis    : ^BDArr = nil;
         BDisN   : int = 0;
@@ -1112,7 +1118,7 @@ function PSearchXY (xx,yy:int) : int;
     if (TTurn=nil) or (TTurn^.data=nil) then data:=TEnd^.data
                                         else data:=TTurn^.data;
     with data^ do
-    for i:=1 to 500 do
+    for i:=1 to NUM_PLANETS do
       if (xyplan[i,1]=xx) and (xyplan[i,2]=yy) then
         begin PSearchXY:=i; Break end;
   end;
@@ -1127,12 +1133,12 @@ function PSearchNm (s:str20) : int;
       s[i]:=' ';
     ls:=20;
     with TTurn^.data^ do begin
-      for i:=1 to 500 do
+      for i:=1 to NUM_PLANETS do
         if (xyplan[i,1]<>-1) and (StrCmp(PlanName^[i],s,ls)) then
           begin found:=i; Break end;
       ls:=len;
       if (found=0) then
-        for i:=1 to 500 do
+        for i:=1 to NUM_PLANETS do
           if (xyplan[i,1]<>-1) and (StrCmp(PlanName^[i],s,ls)) then
             begin found:=i; Break end;
     end;
@@ -1488,7 +1494,7 @@ procedure DisposeTurnData (t:tptr);
     begin
       for i:=0 to 999 do          {Bug? This should't be on 500, Quapla}
       begin
-        if (i>=1) and (i<=500) then
+        if (i>=1) and (i<=NUM_PLANETS) then
         begin
           if planet[i]<>nil then Dispose(planet[i]);
           if base[i]<>nil then Dispose(base[i]);
@@ -1571,7 +1577,7 @@ function LoadTurnData (t:tptr) : boolean;
           for i:=1 to b.number do
           begin
             BlockRead(f,k,2);
-            if (k<1) or (k>500) or NoMem(SizeOf(PRec)) then Exit;
+            if (k<1) or (k>NUM_PLANETS) or NoMem(SizeOf(PRec)) then Exit;
             if planet[k]=nil then New(planet[k]);
             BlockRead(f,planet[k]^,SizeOf(PRec));
           end   else
@@ -1579,7 +1585,7 @@ function LoadTurnData (t:tptr) : boolean;
           for i:=1 to b.number do
           begin
             BlockRead(f,k,2);
-            if (k<1) or (k>500) or NoMem(SizeOf(BRec)) then Exit;
+            if (k<1) or (k>NUM_PLANETS) or NoMem(SizeOf(BRec)) then Exit;
             if base[k]=nil then New(base[k]);
             BlockRead(f,base[k]^,SizeOf(BRec));
           end   else
@@ -1626,7 +1632,7 @@ function LoadTurnData (t:tptr) : boolean;
           end   else
         if b.tag=E_TAG then BlockRead(f,eplan,SizeOf(eplan)) else
         if b.tag=N_TAG then BlockRead(f,newplan,SizeOf(newplan)) else
-        if b.tag=XY_TAG then BlockRead(f,xyplan,SizeOf(xyplan)) else { number=500, size=2000 }
+        if b.tag=XY_TAG then BlockRead(f,xyplan,SizeOf(xyplan)) else { number=NUM_PLANETS, size=2000 }
         if b.tag=A_TAG then
         begin
           if mark<>nil then FreeMem(mark,nmark*SizeOf(MapMark));
@@ -2298,7 +2304,7 @@ function Location (x,y:int) : str20;
         if (TTurn=nil) or (TTurn^.data=nil) then data:=TEnd^.data
                                             else data:=TTurn^.data;
         with data^ do
-        for k:=500 downto 1 do
+        for k:=NUM_PLANETS downto 1 do
         begin
           xx:=xyplan[k,1];
           yy:=xyplan[k,2];
@@ -2994,7 +3000,7 @@ end;
 
 function ControlPosition(xt:xtype; id:int):long;
 begin
-  if (xt=Sh) and (id>500) then
+  if (xt=Sh) and (id>NUM_PLANETS) then
    ControlPosition := (1499+id)*4
   else
    ControlPosition := int(xt)*2000+(id-1)*4;

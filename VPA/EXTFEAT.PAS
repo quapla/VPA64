@@ -77,7 +77,8 @@ function GetActList( obj: int ): boolean;
 function TRound( d: double ): long;
 function DecayMineUnits( units: long; web: boolean ): long;
 function MineRadius( units: long ): int;
-function SupplyProduction(p: pptr): long;     
+function SupplyProduction(p: pptr): long; 
+function InStorm(ion: iptr; sx,sy: int): boolean;    
 
 {PlanetEconomy}
 procedure ReCalcPlanet (new: pptr; old: pptr);
@@ -226,9 +227,9 @@ type
   {We need to allocate this dynamically since free memory in the data segment
    is very rare...}
   PConnArrPtr = ^PConnArr;
-  PConnArr = array[1..500] of PConnPtr;
+  PConnArr = array[1..NUM_PLANETS] of PConnPtr;
 var
-  {pCon           : array[1..500] of PConnPtr;}
+  {pCon           : array[1..NUM_PLANETS] of PConnPtr;}
   pCon           : PConnArrPtr;
   pConDist       : int;
   pConDistIsWarp : boolean;
@@ -456,7 +457,7 @@ var
   note      : boolean;
 begin
   DrawCommonItem(offs);
-  if (number<1) or (number>500) then Exit;
+  if (number<1) or (number>NUM_PLANETS) then Exit;
 
   with TTurn^.data^ do begin
     p:=planet[number];
@@ -519,7 +520,7 @@ var
   amount    : int;
 begin
   DrawCommonItem(offs);
-  if (number<1) or (number>500) then Exit;
+  if (number<1) or (number>NUM_PLANETS) then Exit;
   if (TTurn^.data^.planet[number]=nil) then Exit;
   with TTurn^.data^.planet[number]^ do begin
   
@@ -587,7 +588,7 @@ var
   sh        : sptr;
 begin
   DrawCommonItem(offs);
-  if (number<1) or (number>500) then Exit;
+  if (number<1) or (number>NUM_PLANETS) then Exit;
 
   b:=TTurn^.data^.base[number];
   if (b=nil) then Exit;
@@ -633,7 +634,7 @@ var
   note      : boolean;
 begin
   DrawCommonItem(offs);
-  if (number<1) or (number>500) then Exit;
+  if (number<1) or (number>NUM_SHIPS) then Exit;
 
   sh:=TTurn^.data^.ship[number];
   if (sh=nil) then Exit;
@@ -696,7 +697,7 @@ var
   i       : int;
 begin
   count:=0;
-  for i:=1 to 500 do begin
+  for i:=1 to NUM_PLANETS do begin
     plan:=TTurn^.data^.planet[i];
     if (plan<>nil) and (plan^.owner=player) and (plan^.when=turn) then begin
       base:=TTurn^.data^.base[i];
@@ -741,7 +742,7 @@ begin
   DrawCredits;
   DrawChoice(filter);
   count:=0;
-  for i:=1 to 500 do begin
+  for i:=1 to NUM_PLANETS do begin
     plan:=TTurn^.data^.planet[i];
     if (plan<>nil) and (plan^.owner=player) and (plan^.when=turn) then begin
       base:=TTurn^.data^.base[i];
@@ -797,7 +798,7 @@ var
   count   : int;
 begin
   count:=0;
-  for i:=1 to 500 do begin
+  for i:=1 to NUM_PLANETS do begin
     plan:=TTurn^.data^.planet[i];
     if (plan<>nil) and (plan^.owner=player) and (plan^.when=turn) then begin
       base:=TTurn^.data^.base[i];
@@ -1072,7 +1073,7 @@ begin
       smapsz := smapsz div ratio1;
     end;
     with TTurn^.data^ do
-      for i:=1 to 500 do
+      for i:=1 to NUM_PLANETS do
         if (pCon^[i]<>nil) then
           for n:=1 to MAX_NEIGHBORS do begin
             j:=pCon^[i]^.neighbor[n];
@@ -1497,7 +1498,7 @@ begin
     turn := trec^.turn;
 
     n1:=0; n2:=0;
-    for i:=1 to 500 do begin
+    for i:=1 to NUM_PLANETS do begin
       p:=trec^.data^.planet[i];
       b:=trec^.data^.base[i];
       if (p<>nil) and (p^.owner = player) and (p^.when=rec^.turn) then
@@ -2367,7 +2368,7 @@ var
 
         if sec=dxcsPlanets then begin
           id := GetId(s);
-          if (id>0) and (id<=500) then begin
+          if (id>0) and (id<=NUM_PLANETS) then begin
             TransmitObjectTo( id or LockP, receiver );
           end;
         end;
@@ -3910,7 +3911,7 @@ var
   i,t0    : int;
 begin
   number:=item and LockLo;
-  if (number=0) or (number>500) then Exit;
+  if (number=0) or (number>NUM_PLANETS) then Exit;
   Clear(MX0,72,639,NoteY*NoteLineHeight-7);
   SetColor(White);
   OutTextXY(MX0,72,'Planet '+NStr(number));
@@ -4096,6 +4097,107 @@ end;
 
 {*****************************************************************************}
 {** ion storm navigation ** }
+function InStorm(ion: iptr; sx,sy: int): boolean;
+var
+  r      : long;
+  h      : double;
+  ix,iy   : int;
+begin
+  with ion^ do begin
+    r  := radius;
+    ix := x + Round(sin(heading*Pi/180.0)*long(warp*warp));
+    iy := y + Round(cos(heading*Pi/180.0)*long(warp*warp));
+    if (Distance2(ix, iy, sx, sy) <= (r*r)) then
+      InStorm:=true
+    else
+      InStorm:=false;
+  end;
+end;
+
+procedure SetIonStormColors;
+  var     x1, y1          : int;     {Screen 0-479}
+          x2, y2          : int;        {Mapped Screen by Scr2Abs}
+          x3, y3          : int;        {Moved Ion}
+          x4, y4, x5, y5  : int;        {Mapped Screen by Scr2Abs +/- radius}
+          r2              : int;        {Mapped Screen radius}
+          k, k2           : int;      {ion counter}
+          xa, xb, ya, yb  : int;      {Ion Storm inside square}
+          color, sumvolt  : int;
+          dist            : long;
+          MyIon: array [1..50] of iptr;  {Moved ion}
+          
+  begin
+    k2 := 0;
+    xa := 479; xb := 0;   { Umgekehrte Anfangswerte für die Begrenzungen }
+    ya := 479; yb := 0;   { Umgekehrte Anfangswerte für die Begrenzungen }
+    for k := 1 to 50 do begin          
+      if (TTurn^.data^.ion[k] <> NIL) then begin
+        with TTurn^.data^.ion[k]^ do begin
+          x3 := x + Round(sin(heading*Pi/180.0) * long(warp * warp));
+          y3 := y + Round(cos(heading*Pi/180.0) * long(warp * warp));          
+          Abs2Scr(x3,y3,x2,y2);
+          Abs2Scr(x3+radius,y3+radius,x4,y4);
+          Abs2Scr(x3-radius,y3-radius,x5,y5);
+          if (x4<0) or (x5>479) or (y5<0) or (y4>479) then Continue; {completely outside}
+          inc(k2);
+          New(MyIon[k2]);
+          MyIon[k2]^ := TTurn^.data^.ion[k]^;
+          MyIon[k2]^.x := x3;
+          MyIon[k2]^.y := y3;
+          xa := min(xa, x5);  { Neuen Minimumwert festlegen }
+          xb := max(xb, x4);  { Neuen Maximumwert festlegen }
+          ya := min(ya, y4);  { Neuen Minimumwert festlegen }
+          yb := max(yb, y5);  { Neuen Maximumwert festlegen }
+          xa := max(0, xa);
+          ya := max(0, ya);
+          xb := min(479, xb);
+          yb := min(479, yb);
+{            writeln(k,' ',x,' ',y,' ',x3,' ',y3,' ',radius,' ',x2,' ',y2,' ',x4,' ',x5,' ',y4,' ',y5, ' ',
+                   xa,' ',ya,' ',xb,' ',yb);}
+        end;
+      end;
+    end;
+    if k2 < 1 then exit;           {no Ion Clouds on Screen}
+      
+    for x1 := xa to xb do begin
+      for y1 := ya to yb do begin
+        sumvolt := 0;
+        for k := 1 to k2 do begin          
+          if (MyIon[k] <> NIL) then begin
+            with MyIon[k]^ do begin
+              Scr2Abs(x1,y1,x2,y2);
+              dist := distance(x,y,x2,y2);
+              {dist := round(Sqrt(Sqr(x2 - x3) + Sqr(y2 - y3)));}
+              if dist < radius then begin
+                {sumvolt := sumvolt + Round(voltage * (radius - dist) / radius);}
+                if (ADDON.NUION) then 
+                  sumvolt  := sumvolt + Round((1 - dist / radius) * voltage)
+                else
+                  sumvolt := max(sumvolt,voltage);
+              end;
+            end;
+          end;
+        end;
+        if sumvolt > 0 then begin
+          if sumvolt < 150 then
+            color := Green
+          else if sumvolt < 200 then
+            color := Yellow
+          else
+            color := Red;
+          PutPixel(x1, y1, color);          
+        end;        
+      end;
+    end;
+
+    for k := 1 to k2 do begin
+      Dispose(MyIon[k]);
+    end;
+    DrawMap(No);
+  end;
+
+
+
 
 procedure IonStormWayPoint;
 var
@@ -4104,27 +4206,13 @@ var
   mx,my   : int;
   sx,sy   : int;
   px,py   : int;
-  d       : long;
+  xx,yy   : int;
+  nuvolt, nuion : int;
+  dist,dist2    : real;
   dstr    : int;
   PrTurn  : tptr;
-
-  function InStorm(ion: iptr; sx,sy: int): boolean;
-  var
-    r      : long;
-    h      : double;
-    ix,iy   : int;
-  begin
-    with ion^ do begin
-      r  := radius;
-      ix := x + Round(sin(heading*Pi/180.0)*long(warp*warp));
-      iy := y + Round(cos(heading*Pi/180.0)*long(warp*warp));
-      if (Distance2(ix, iy, sx, sy) <= (r*r)) then
-        InStorm:=true
-      else
-        InStorm:=false;
-    end;
-  end;
-
+  inside  : boolean;
+  
   procedure CompensateDrag(var mx, my: int; heading, dist: int);
   begin
     dec( mx, Round(sin(heading*Pi/180.0)*dist) );
@@ -4142,7 +4230,7 @@ var
     MaxChange = 20;
     Change1   = 15;
     Change2   = 10;
-    Change3   = 5;
+    Change3   = 5;    
   var
     d       : long;
     x,y     : int;
@@ -4150,7 +4238,8 @@ var
     x1,y1   : int;
     px,py   : int;
     i       : int;
-    color   : int;
+    color   : int;    
+    
   begin
     {storms drag for 75% of own movement}
     d:=Round( long(ion^.warp*ion^.warp) * 0.75 );
@@ -4190,29 +4279,50 @@ begin
 
   Scr2Abs(MouseX,MouseY,mx,my);
   sx := dlx; sy := dly;
-  Clear(0,0,100,40);
-
+  Clear(0,0,400,24); 
+  inside := false;
+  dist2 := 9999;
+  nuvolt := 0;
+  
   with TTurn^.data^ do
   begin
-    for i:=1 to 50 do
+    for i:=1 to 50 do begin
       if (ion[i]<>nil) then begin
         {TODO: when exactly do ion storms increase/decrease in strength?}
-        {
-        dstr:=0;
-        PrTurn := TSearch(TTurn^.turn-1);
-        if (PrTurn^.turn=TTurn^.turn-1) then begin
-          if (PrTurn^.data=nil) then LoadTurnData(PrTurn);
-          if ( (PrTurn^.data<>nil) and (PrTurn^.data^.ion[i]<>nil) ) then begin
-            dstr:=ion[i]^.voltage-PrTurn^.data^.ion[i]^.voltage;
+        if InStorm(ion[i], sx, sy) then begin        
+          if (ADDON.NUION) then begin
+            xx := ion[i]^.x + Round(sin(ion[i]^.heading*Pi/180.0)
+                    * long(ion[i]^.warp * ion[i]^.warp));
+            yy := ion[i]^.y + Round(cos(ion[i]^.heading*Pi/180.0)
+                    * long(ion[i]^.warp * ion[i]^.warp));
+            {dist := Distance2(x,y,xx,yy );}
+            dist := Sqrt(Sqr(sx - xx) + Sqr(sy - yy));
+            nuvolt := nuvolt + Round((1 - dist / ion[i]^.radius) * ion[i]^.voltage);
+            if dist < dist2 then begin 
+              nuion := i;
+              dist2 := dist;
+            end;
+          end else begin 
+            dstr:=0;
+            PrTurn := TSearch(TTurn^.turn-1);
+            if (PrTurn^.turn=TTurn^.turn-1) then begin
+              if (PrTurn^.data=nil) then LoadTurnData(PrTurn);
+              if ( (PrTurn^.data<>nil) and (PrTurn^.data^.ion[i]<>nil) ) then begin
+                dstr:=ion[i]^.voltage-PrTurn^.data^.ion[i]^.voltage;
+              end;
+            end;
+            if ((ion[i]^.voltage>=150) or (ion[i]^.voltage+dstr>=143)) then begin 
+              nuvolt := min(150,ion[i]^.voltage);
+              nuion  := i;
+            end;
           end;
         end;
-        if ((ion[i]^.voltage>=150) or (ion[i]^.voltage+dstr>=150))}
-        if ((ion[i]^.voltage>=150) or ((ion[i]^.voltage+dstr>=143) and ion[i]^.grow))
-          and InStorm(ion[i], sx, sy)
-        then begin
-          HandleStorm(mx, my, ion[i]);
-        end;
-      end;
+      end; 
+    end;
+    if (nuvolt>=150) then begin { and ion[i]^.grow}
+      OutTextXY(0,4,'inside Ion Storm '+NStr0(nuion)+' - voltage at ship: '+NStr0(nuvolt)+' meV');  
+      HandleStorm(mx, my, ion[nuion]);
+    end else OutTextXY(0,4,'Not inside any Ion Storms');
   end;
 end;
 
@@ -4761,7 +4871,7 @@ begin
   ResetDummyShip(dummyShip);
   {Init connection data structure.}
   new(pCon);
-  for i:=1 to 500 do
+  for i:=1 to NUM_PLANETS do
     pCon^[i] := nil;
   pConDist := -1;
   pConDistIsWarp := false;
@@ -4772,7 +4882,7 @@ procedure DisposeConnectionData;
 var
   i       : int;
 begin
-  for i:=1 to 500 do begin
+  for i:=1 to NUM_PLANETS do begin
     if pCon^[i] <> nil then Dispose(pCon^[i]);
     pCon^[i] := nil;
   end;
@@ -4847,7 +4957,7 @@ begin
   with TTurn^.data^ do begin
 
     {clear data}
-    for i:=1 to 500 do begin
+    for i:=1 to NUM_PLANETS do begin
       if pCon^[i] <> nil then Dispose(pCon^[i]);
       if (xyplan[i,1] = -1) then begin
         pCon^[i] := nil;
@@ -4860,8 +4970,8 @@ begin
     end;
 
     {build data}
-    for i:=1 to 500 do
-      for j:=i+1 to 500 do
+    for i:=1 to NUM_PLANETS do
+      for j:=i+1 to NUM_PLANETS do
         if (pCon^[i]<>nil) and (pCon^[j]<>nil) then
           if IsConnected(xyplan[i,1], xyplan[i,2], xyplan[j,1], xyplan[j,2], dist, dist_is_warp, Gravity) then begin
             AddNeighbor(i,j);
@@ -4965,7 +5075,7 @@ begin
     BuildConnectionData(radius*2, false);
   SetViewPort(0,0,479,479,ClipOn);
   MouseOff;
-  for i:=1 to 500 do
+  for i:=1 to NUM_PLANETS do
     if (pCon^[i]<>nil) then
       DrawPlanet(i);
   MouseOn;
@@ -5024,6 +5134,7 @@ begin
 {^f11}  $8900   : ShowFleetReport;
 
 {~i}    $1700   : IonStormWayPoint;
+{~o}    $1800   : SetIonStormColors;
 
 {^e}    5       : begin
                     DrawTerritory;
@@ -5049,7 +5160,7 @@ var
   b       : byte;
 begin
   number:=lock and LockLo;
-  if (number=0) or (number>500) then Exit;
+  if (number=0) or (number>NUM_PLANETS) then Exit;
 
   if (ltype=LockP) and (lbase<>nil) then begin
     {nothing do do for starbases right now}
