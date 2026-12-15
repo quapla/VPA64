@@ -1,0 +1,5 @@
+All these files are protected by the GPL. Read the file COPYING (text only version) to find out more about GPL.
+
+If you like, you can read it directly from internet:
+http://www.gnu.org/copyleft/gpl.html (HTML version)
+http://www.gnu.org/licenses/gpl.txt  (text only version)
