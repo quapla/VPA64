@@ -1,13 +1,16 @@
 # Licenses
 
-| Part | License | Where it is stated |
-|---|---|---|
-| VPA, VPA64 | Mozilla Public License 1.1 | project page of VPA at SourceForge (<https://sourceforge.net/projects/vpa/>); the VPA sources carry no license text of their own |
-| Randgen, Randgen64 | GNU General Public License, version 2 | `randgen64/COPYING`, `randgen64/licence.txt` |
-| c2nu.pl, c2connect.pl | MIT License, (c) Stefan Reuther | `c2nu/LICENSE-c2nu.txt` |
-| Randmax, Randmax64 | none stated by the authors (Steffen Pietsch, Thomas Voigt) | the "Copying" section of `randmax64/randmax.htm` is empty |
-| VPA64 Suite, port scripts | not chosen yet | - |
+The package is published under the **Mozilla Public License 2.0** (file
+[LICENSE](LICENSE)), with two parts that keep the license of their authors.
 
-Randmax is published here by its current maintainer without a license
-statement of the original authors. `RESOURCE.PLN` of VGA Planets is not part
-of this repository.
+| Part | License | Notes |
+|---|---|---|
+| VPA64 (`src/vpa64`, `vpa64`) | MPL 2.0 | VPA 3.83a was published under the MPL 1.1 (<https://sourceforge.net/projects/vpa/>); section 6.2 of the MPL 1.1 allows its use under a later version. The files that come from VPA are "Incompatible With Secondary Licenses" (MPL 2.0, section 1.5 b) - see `src/vpa64/LICENSE.txt` |
+| VPA64 Suite (`src/suite`) | MPL 2.0 | `src/suite/LICENSE.txt` |
+| Randmax64 (`src/randmax64`, `randmax64`) | MPL 2.0, by the current maintainer | the original authors (Steffen Pietsch, Thomas Voigt) did not state a license - see `src/randmax64/LICENSE.txt` |
+| Randgen, Randgen64 (`src/randgen64`, `randgen64`) | **GNU GPL, version 2** | Randgen is GPL; Randgen64 is a translation of it and therefore stays GPL (`randgen64/COPYING`, `randgen64/licence.txt`) |
+| c2nu.pl, c2connect.pl (`c2nu`) | **MIT License**, (c) Stefan Reuther | `c2nu/LICENSE-c2nu.txt`; the changes for VPA64 are under the same license |
+| Perl, OpenSSL (release package only) | Artistic License / GPL, Apache 2.0 | `perl/licenses` in the package |
+
+`RESOURCE.PLN` of VGA Planets (ship pictures, by Tim Wisseman) is not part of
+the repository or the package.

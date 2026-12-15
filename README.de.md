@@ -121,9 +121,13 @@ auf einem echten Windows.
 
 ## Lizenzen
 
-- VPA: laut VPA-FAQ seit 3.60 unter der Mozilla-Lizenz veröffentlicht.
-- Perl: Artistic License/GPL, OpenSSL: Apache 2.0 (`perl/licenses/`).
-- Randgen/Randgen64: GPL Version 2 (`randgen64/COPYING`).
+Das Paket steht unter der **Mozilla Public License 2.0** (Datei `LICENSE`);
+zwei Teile behalten die Lizenz ihrer Autoren. Einzelheiten: `LICENSES.md`.
+
+- VPA64, VPA64 Suite, Randmax64: MPL 2.0. VPA 3.83a stand unter der MPL 1.1,
+  die die Nutzung unter einer späteren Fassung erlaubt. Für Randmax haben die
+  Autoren (Steffen Pietsch, Thomas Voigt) keine Lizenz angegeben; Randmax64
+  veröffentlicht der heutige Betreuer unter der MPL 2.0.
+- Randgen/Randgen64: GPL Version 2 (`randgen64/COPYING`) - bleibt GPL.
 - c2nu.pl, c2connect.pl: MIT-Lizenz, (c) Stefan Reuther (`c2nu/LICENSE-c2nu.txt`).
-- Randmax: (c) Steffen Pietsch / Thomas Voigt; die Autoren sind im Programm
-  und in `randmax64/randmax.htm` genannt.
+- Perl: Artistic License/GPL, OpenSSL: Apache 2.0 (`perl/licenses/`).

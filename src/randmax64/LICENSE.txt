@@ -1,0 +1,12 @@
+Randmax64
+
+Randmax is (c) Steffen Pietsch and Thomas Voigt. The authors did not state a
+license (the "Copying" section of randmax.htm is empty). Version 3.4 and
+Randmax64 are maintained by Steffen Frey, who publishes this directory under
+the Mozilla Public License 2.0:
+
+  This Source Code Form is subject to the terms of the Mozilla Public
+  License, v. 2.0. If a copy of the MPL was not distributed with this
+  file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+The full text is the file LICENSE at the top of the repository / package.

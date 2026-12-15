@@ -1,0 +1,26 @@
+VPA64 - license notice for the files in this directory and below
+
+  This Source Code Form is subject to the terms of the Mozilla Public
+  License, v. 2.0. If a copy of the MPL was not distributed with this
+  file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+The full text is the file LICENSE at the top of the repository / package.
+
+Origin: VPA (VGA Planets Assistant) 3.83a, (c) Alex V. Ivlev and the VPA
+team, published under the Mozilla Public License 1.1
+(https://sourceforge.net/projects/vpa/). Section 6.2 of that license allows
+the use of the code under any subsequent version of the license; VPA64 is
+distributed under version 2.0.
+
+For the files that come from VPA 3.83a - everything in src/vpa, src/cc and
+src/vhlp, and auxf.pas, strf.pas, keyboard.pas and mouse.pas in src/unit -
+the following applies in addition (section 1.5 (b) of the MPL 2.0, code that
+was available under version 1.1 only):
+
+  This Source Code Form is "Incompatible With Secondary Licenses", as
+  defined by the Mozilla Public License, v. 2.0.
+
+New in VPA64, MPL 2.0 without that restriction: tpcompat.pas, portwin.pas,
+ptccrt.pas, pcspk.pas and nugame.pas in src/unit, and everything in werkzeuge.
+
+64-bit rewrite 2026 by Steffen Frey and Claude.ai
