@@ -1,10 +1,10 @@
-{$I switches.inc}
+{$V-}{$I-}{$PACKRECORDS 1}{$CODEALIGN VARMIN=1}{$CODEALIGN VARMAX=1}{$CODEALIGN CONSTMIN=1}{$CODEALIGN CONSTMAX=1}{$I switches.inc}
 Unit	Tasks;		(* VPA Task Processor *)
 {$I-}
 
 Interface
 
-uses	AuxF;
+uses TPCompat,	AuxF;
 
 const	TaskChg	: boolean = No;
 
@@ -27,7 +27,7 @@ procedure TaskProgramming;
 
 Implementation
 
-uses	StrF,Mouse,Keyboard,Screen,Graph,VPAData,VPA2,VPA3,VPA4;
+uses	StrF,Mouse,Keyboard,Screen,ptcgraph,VPAData,VPA2,VPA3,VPA4;
 
 {
 	Task file structure:
@@ -132,7 +132,7 @@ procedure TaskInit;
 		  end;
 	t,t0	: taskptr;
   begin
-    if not OpenRW(f,'VPATSK'+plstr+'.DAT',No) then Exit;
+    if not OpenRW(f,'VPA64TSK'+plstr+'.DAT',No) then Exit;
     t0:=nil;
     while not Eof(f) do
     begin
@@ -160,7 +160,7 @@ procedure SaveTasks;
 	t	: taskptr;
   begin
     if not TaskChg then Exit;
-    OpenW(f,'VPATSK'+plstr+'.DAT',Yes);
+    OpenW(f,'VPA64TSK'+plstr+'.DAT',Yes);
     t:=TaskRoot;
     while t<>nil do
     begin
@@ -606,7 +606,7 @@ PROCEDURE TaskProgramming;
 	ls	: byte absolute s;
 	op1	: optr;
 	md1,md2	: boolean;
-	is	: word;
+	is	: long;
 	p	: pointer;
 	o	: operation;
     procedure ClearLine;

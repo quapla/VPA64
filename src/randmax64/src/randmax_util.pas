@@ -94,8 +94,8 @@ const
   ********************************************************}
 
 const
-  RM_NUM_PLANETS=500;
-  RM_NUM_SHIPS=999;
+  RM_NUM_PLANETS=2047; {RANDMAX64: was 500}
+  RM_NUM_SHIPS=2047; {RANDMAX64: was 999}
   RM_FC_LIMIT =  1000;
   rm_TAX_UNSPECIFIED = 0;
   rm_TAX_GROWTH = 1;

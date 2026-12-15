@@ -1,0 +1,190 @@
+c2nu.pl 0.4.20 und c2connect.pl 0.3.7-vpa64.1 fuer VPA64
+=========================================================
+Stand: 15.12.2026
+
+Neu in c2nu.pl 0.4.20
+---------------------
+Fremde Planeten (UTIL-Eintrag 12): Der Besitzer wird als Rasse geschrieben,
+nicht mehr als Spielernummer von planets.nu. In Spielen, in denen beides nicht
+uebereinstimmt (z. B. Roboter als Spieler 2), zeigte VPA64 die falsche Rasse
+("Lizard"). Unbekannte Temperatur und unbekannte Eingeborene werden als
+"nicht bekannt" geschrieben (bisher "Cool -1" und "no native life").
+Wirkt ab dem naechsten geholten Zug; der Zug, den VPA64 schon eingelesen hat,
+behaelt die alte Anzeige.
+
+Neu in c2nu.pl 0.4.19
+---------------------
+VPA64NU.INI bekommt [VCRS]: zu jedem aufgezeichneten Kampf (Reihenfolge wie in
+VCRx.DAT) fuer links und rechts Crew-Faktor der Strahler, Ladegeschwindigkeit
+der Strahler und der Rohre, Fehlquote der Torpedos, Crew-Schutz - die Werte,
+die planets.nu mitliefert. VPA64 4.1.15 spielt die Kaempfe damit ab.
+
+Neu in c2nu.pl 0.4.18
+---------------------
+"info [SPIEL] --brief": gibt Zugnummer, Status und "fertig"-Meldungen der
+Spieler als Zeilen "info.NAME=WERT" aus, ohne weitere Ausgaben. Die VPA64
+Suite 0.15 fragt damit ab, ob ein neuer Zug bereitliegt.
+
+Neu in c2nu.pl 0.4.17
+---------------------
+VPA64NU.INI bekommt zwei Abschnitte fuer VPA64 4.1.14:
+[WORMHOLES]  id = x,y,Ziel-x,Ziel-y,Stabilitaet,Zug des letzten Scans,Name
+             (Ziel 0,0 = anderes Ende nicht bekannt)
+[BASETYPES]  Planet = Art der Sternbasis (0 normal, 1 strahlungsgeschuetzt,
+             2 Bergbaustation, 3 Kommandozentrale)
+
+Neu in c2nu.pl 0.4.16
+---------------------
+Neuer Befehl "nuini": schreibt VPA64NU.INI aus dem gespeicherten Zug
+(c2rst.txt) neu, ohne zu entpacken - Spieldateien und Befehle bleiben, wie
+sie sind. Gedacht fuer den Wechsel auf eine neuere VPA64-Version mitten im Zug.
+
+Neu in c2nu.pl 0.4.15
+---------------------
+VPA64NU.INI bekommt die Sternkarte fuer VPA64 4.1.1: [STARS], [NEBULAS],
+[BLACKHOLES] und [DEBRIS] (Planetoiden mit dem Wert "debrisdisk").
+Sternhaufen werden nicht mehr als Ufo geschrieben (davon blieb in VPA nur
+ein Kreis uebrig).
+
+Neu in c2nu.pl 0.4.14
+---------------------
+Rohre und Torpedos der Art 11 (Quantum) im Lager der Sternenbasis:
+- unpack schreibt VPA64BASEn.INI ([NOW] und [OLD]: Planet=Rohre,Torpedos),
+  weil BDATAn.DAT nur 10 Plaetze hat. Baukosten und gebaute Torpedos der
+  Art 11 gehen in die Verrechnung ein wie bei den anderen Arten.
+- maketurn liest [NOW] und schickt Lager und gebaute Torpedos der Art 11 mit
+  (bisher fielen an der Basis geladene Quantum-Torpedos unter den Tisch).
+  Ohne die Datei bleibt das Lager, wie planets.nu es geschickt hat.
+Gehoert zu VPA64 4.1.0.
+
+Neu in c2nu.pl 0.4.13
+---------------------
+VPA64NU.INI bekommt zwei Abschnitte fuer den Kampfsimulator von VPA64 4.0.29:
+[TORPS]      Kampfreichweite der Torpedoarten 1-11 (aus "combatrange")
+[HULLFLAGS]  Rumpffaehigkeiten aus dem Text "special": G Gravitonic,
+             E Elusive, S Squadron, P Planet Immunity
+
+Neu in c2nu.pl 0.4.12
+---------------------
+- VPA64NU.INI nennt im Abschnitt [GAME] jetzt den naechsten Hostlauf, so wie
+  planets.nu ihn mit dem Zug mitschickt: HostDays, HostTime, NextHost,
+  LastHost (alle in der Zeit des Servers), TimeToHost, TimeToHostShort und
+  NextHostUnix.
+  NextHostUnix ist der naechste Hostlauf in Sekunden seit 1970 (UTC),
+  berechnet aus der Restzeit (nexthost minus lastloadeddate, beides Serverzeit)
+  und der Uhr dieses Rechners - also unabhaengig von der Zeitzone des Servers.
+  0 = kein fester Termin (z. B. "On Ready").
+  Die VPA64 Suite traegt daraus nach jedem Holen NextHost= beim Spiel ein.
+
+Neu in c2nu.pl 0.4.11 / c2connect.pl 0.3.7-vpa64.1
+--------------------------------------------------
+- Das Programm "gzip" wird nicht mehr gebraucht. Der Server schickt die Daten
+  gepackt; bisher riefen beide Skripte dafuer ein fremdes gzip auf ("Der Befehl
+  gzip ist entweder falsch geschrieben oder konnte nicht gefunden werden",
+  danach "JSON syntax error"). Jetzt entpackt Perl selbst
+  (IO::Uncompress::Gunzip, in jedem Perl ab 5.10 enthalten). Nur wenn das
+  Modul fehlt, wird wie bisher gzip aufgerufen.
+- c2nu.pl: Die Warnungen neuerer Perl-Versionen ("Redundant argument in
+  sprintf", "Use of uninitialized value $scores[11]") sind weg.
+- c2connect.pl ist damit nicht mehr die unveraenderte Fassung von Stefan
+  Reuther; die Aenderung steht in c2connect-0.3.7-vpa64.patch.
+
+Der folgende Text beschreibt c2nu.pl 0.4.10 (die Patch-Dateien dazu liegen im
+Entwicklungspaket von VPA64).
+
+
+Dateien
+-------
+c2nu.pl                          Fertige Datei, Version 0.4.10 =
+                                 upstream (github.com/stefanreuther/c2nu, Stand 03.11.2024)
+                                 + alle Aenderungen deiner 0.4.5
+                                 + die Aenderungen fuer VPA64 (siehe unten)
+c2nu-upstream-auf-0.4.10.patch    Dasselbe als Patch gegen den upstream-Stand
+                                 (z. B. fuer einen Pull Request)
+c2nu-0.4.5-vpa64.patch           Nur die VPA64-Aenderungen, als Patch gegen deine 0.4.5
+Alle Dateien haben LF-Zeilenenden.
+
+Aenderungen fuer VPA64
+----------------------
+1. $USE_Hulls 220 -> 232, $USE_Planets 510 -> 2047.
+2. Rumpfnummern bleiben erhalten. Ruempfe 1..105 behalten ihre Nummer. Jeder
+   planets.nu-Rumpf ueber 105 bekommt einen eigenen Platz in 106..232; ein einmal
+   vergebener Platz (steht in c2nu.ini) wird in jedem Zug wieder benutzt, auch
+   wenn planets.nu Ruempfe ergaenzt oder die Reihenfolge seiner Liste aendert.
+   Bisher wurden die Plaetze in jedem Lauf der Reihe nach neu vergeben.
+3. Behoben: Bisher hatten nur die ersten 116 Ruempfe ueber 105 einen eigenen Platz
+   (106..221). Die uebrigen 11 zeigten auf Plaetze, die schon belegt waren, oder
+   hatten keinen. In HS541612 betrifft das auch deine eigenen Schiffe 8, 43 und
+   53: "Galactic Trade Station" und "Trade Station" lagen auf den Plaetzen von
+   "Enlighten Class Research Vessel" (217) und "D9 Usva Class Stealth Raider"
+   (218) und wurden mit deren Rumpfdaten angezeigt. Diese 11 Ruempfe bekommen
+   jetzt die Plaetze 222..232; alle 116 anderen behalten ihre Nummer.
+4. Neu in 0.4.7: Die Einstellungsdatei fuer VPA64 heisst VPA64ADDON.INI (bisher
+   VPAADDON.INI). Eine vorhandene VPAADDON.INI wird beim ersten Lauf einmal als
+   VPA64ADDON.INI uebernommen und bleibt selbst unveraendert. VPA64 4.0.5 kommt
+   auch mit einer aelteren c2nu.pl zurecht: ist VPAADDON.INI neuer als
+   VPA64ADDON.INI, uebernimmt VPA64 sie beim Start.
+5. Neu in 0.4.8: Sondermissionen von planets.nu behalten ihre beiden Ziele.
+   Bisher gingen bei allen Missionen ausser Tow und Intercept die Ziele verloren:
+   beim Auspacken kamen sie nicht in VPA an, und beim Zurueckschreiben wurde
+   Mission1Target/Mission2Target = 0 gesendet - auch wenn du das Schiff in VPA
+   gar nicht angefasst hast.
+   Jetzt gilt fuer planets.nu-Missionen ab 15 (in VPA Nummer 16 und hoeher):
+   Mission1Target steht in VPA als "I", Mission2Target als "T", und beide gehen
+   so wieder zurueck. Ausnahme: Laeuft gleichzeitig die MC-Uebergabe (+900),
+   belegt der Betrag das Feld "T"; dann wird das zweite Ziel einer unveraenderten
+   Mission aus den Nu-Daten uebernommen.
+   Die Primary Order der Sternenbasis (auch Werte ueber 6) wurde schon bisher
+   unveraendert in beide Richtungen durchgereicht.
+6. Neu in 0.4.9: Klare Meldung, wenn ein Spiel noch nicht gestartet ist
+   (Status "Joining"): "game '...' has not started yet (... slots still open)"
+   statt "result does not contain player name". Getestet mit dem gespeicherten
+   Abruf von NU-NEWB (691670).
+   Nicht enthalten: Das Ziel einer Sternenbasis-Order (z. B. Send Fighters an eine
+   bestimmte Basis) wird nicht uebertragen; VPA64 kennt dafuer kein Feld.
+7. Neu in 0.4.10: Bei jedem Auspacken wird VPA64NU.INI ins Spielverzeichnis
+   geschrieben (komplett neu, nicht von Hand aendern):
+     [GAME]        Spielnummer, Zug, Spieler, Rasse, Ruempfe der eigenen Rasse,
+                   Anzahl Artefakte und Wurmloecher
+     [ADVANTAGES]  alle Vorteile des Spiels: Nummer = Yes/No ; Name
+                   (Yes = fuer dich aktiv, gleiche Regel wie im planets.nu-Client)
+     [SETTINGS]    alle Spieleinstellungen, wie planets.nu sie liefert
+                   (ohne Passwort)
+     [HULLS]       Rumpfnummer in VPA64 = Rumpfnummer bei planets.nu
+   VPA64 4.0.12 blendet damit Sondermissionen und Basis-Orders passend ein.
+   Getestet offline (unpack2) mit HS541612: 86 Vorteile, 243 Einstellungen,
+   232 Ruempfe; alle anderen erzeugten Dateien sind gleich wie mit 0.4.9
+   (bis auf die Versionsangabe in der Konfigurationsnachricht).
+   Die Befehle "ready"/"unready" sind NICHT enthalten.
+
+Beim Zusammenfuehren mit upstream gab es zwei Konflikte, beide in der Nachricht
+"Game Settings (3)": uebernommen sind deine Textzeilen (FOF-Angaben, NU-Ionstorms)
+in der neuen upstream-Schreibweise (%y fuer Yes/No). Die Nachrichtentexte sind
+dadurch unveraendert.
+
+Getestet
+--------
+Offline mit "unpack2" auf dem gespeicherten Zug 270 von HS541612:
+- Deine unveraenderte 0.4.5 erzeugt dabei genau die Dateien aus dem Spielverzeichnis
+  (Vergleichsbasis).
+- 0.4.6 erzeugt dieselben Dateien wie die gepatchte 0.4.5; einziger Unterschied ist
+  die Versionsangabe in der Konfigurationsnachricht.
+- hullspec.dat hat 232 Saetze, jeder Rumpfname steht am zugeordneten Platz;
+  xyplan.dat und planet.nm haben 2047 Eintraege. Ein zweiter Lauf vergibt
+  dieselben Plaetze.
+- VPA64 4.0.3 startet mit diesen Dateien und zeigt Schiff 8 als "Trade Station".
+- 0.4.7 erzeugt dieselben Dateien wie 0.4.6 (Unterschied nur die Versionsangabe in
+  der Konfigurationsnachricht) und zusaetzlich VPA64ADDON.INI mit dem Inhalt der
+  bisherigen VPAADDON.INI.
+- 0.4.8: unpack2 erzeugt dieselben Dateien wie 0.4.7 (in Zug 270 hat keine
+  Sondermission ein Ziel). Rueckweg offline mit maketurn1: Schiff 53 in VPA64 auf
+  Mission 32 mit I=7, T=9 gesetzt -> gesendet wird Mission 31, Mission1Target 7,
+  Mission2Target 9; Schiff 8 unveraendert -> Mission 32; Sternenbasis 1 -> Mission 8.
+
+NICHT getestet: Anmeldung und Abruf bei planets.nu, maketurn/Hochladen, die neuen
+upstream-Befehle serve und query.
+
+Noch nicht enthalten (braucht auch Aenderungen an den Dateiformaten in VPA64)
+---------------------------------------------------------------------------
+- race.nm fuer 12 Rassen, Punktestaende fuer Besitzer 12
+- eigene Schiffe ueber 999 (Pruefsummen, shipxy)

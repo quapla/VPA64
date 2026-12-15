@@ -1,4 +1,4 @@
-{$I switches.inc}
+{$V-}{$I-}{$PACKRECORDS 1}{$CODEALIGN VARMIN=1}{$CODEALIGN VARMAX=1}{$CODEALIGN CONSTMIN=1}{$CODEALIGN CONSTMAX=1}{$I switches.inc}
 Unit    Config;         { INI maintenance unit }
 
 {       Format:
@@ -16,11 +16,11 @@ Unit    Config;         { INI maintenance unit }
 
 Interface
 
-uses    StrF,AuxF;
+uses TPCompat,    StrF,AuxF;
 
 const   PCONFIG_SRC     : array [1..11] of char = 'PCONFIG.SRC';
-var     VPADATA_INI     : string[12];
-        VPACLR_INI      : string[12];
+var     VPADATA_INI     : string[24]; {4.0a5: was 12}
+        VPACLR_INI      : string[24];
 const   HConfChg        : boolean = No;
         OptimizeFuel    : boolean = No;
         AutoAdjustWarp  : boolean = No;
@@ -56,12 +56,12 @@ const ModeLine:array[1..8] of integer = (
 
 Implementation
 
-uses    Screen,Graph,VPAData,Messages,VPAInit,RST_TRN,ExtFeat
+uses    Screen,ptcgraph,VPAData,Messages,VPAInit,RST_TRN,ExtFeat
 {$IFDEF VPACC},
         Hullfunc
 {$ENDIF};
 
-const   VPA_INI         : array [1..7] of char = 'VPA.INI';
+const   VPA_INI         : array [1..9] of char = 'VPA64.INI'; {4.0a5}
         HCONFIG_INI     : array [1..11] of char = 'HCONFIG.INI';
         RACES_INI       : array [1..9] of char = 'RACES.INI';
 
@@ -467,7 +467,7 @@ function ReadConfigFile (fnm:str79; sec:cfgSec) : boolean;
                 kiShowMineTrack : ShowMineTrack := YesNo;
                           end;
               sSystem   : case key of
-                kHelpFile       : begin Trim(s); HelpName:=s end;
+                kHelpFile       : begin Trim(s); HelpName:=V64('',s) end; {4.0a5}
                 kResFile        : begin Trim(s); ResName:=s end;
                 kBadVideoOrMouse: BadVideoOrMouse:=YesNo;
                 kFont           : begin Trim(s); FontName:=s; end;
@@ -641,7 +641,7 @@ function ReadConfigFile (fnm:str79; sec:cfgSec) : boolean;
                 kAcceptData0..kAcceptData11     : AcceptData[byte(key)-byte(kAcceptData0)]:=YesNo;
                           end;
               sMap      : case key of
-                kmSize          : MapSize:=Min(Max(Value(s),NUM_PLANETS),4000);
+                kmSize          : MapSize:=Min(Max(Value(s),500),4000); {4.0: smallest map size, not the planet count}
                 kmWrap          : MapWrap:=YesNo;
                 kmExplMap       : ExplMap:=YesNo;
               end;
@@ -776,21 +776,71 @@ procedure ReadMIT;
         m,m1    : MITptr;
         n       : int;
 
+  procedure NuMission (num:int; nm:str20; races:word; ina,tna:str20);
+    { 4.0a11: built-in planets.nu mission; num = planets.nu number + 1 }
+    begin
+      New(m); m^.next:=nil;
+      if MIT=nil then MIT:=m else m1^.next:=m;
+      m1:=m;
+      m^.mission:=num;
+      m^.param:=races;
+      m^.name:=nm;
+      m^.iname:=ina; m^.tname:=tna;
+      if ina[0]<>#0 then m^.param:=m^.param or MIT_I;
+      if tna[0]<>#0 then m^.param:=m^.param or MIT_T;
+    end;
+
+  const AllR = $1FFE;                   { races 1..12 }
   begin
-    if (ADDON.NU) then s := 'MISSION.NU' else s := 'MISSION.INI';
+    m1:=nil;
+    if ADDON.NU then
+    begin
+      NuMission(16,'Repair Ship',     AllR,   'Ship','');
+      NuMission(17,'Destroy Planet',  AllR,   '','');
+      NuMission(18,'Tantrum',         AllR,   '','');
+      NuMission(19,'Send Fighters',   AllR,   'Target','');
+      NuMission(20,'Recv Fighters',   AllR,   '','');
+      NuMission(21,'Cloak+Intercpt',  AllR,   'Ship','');
+      NuMission(22,'Push Minefield',  AllR,   '','');
+      NuMission(23,'Pull Minefield',  AllR,   '','');
+      NuMission(24,'Enter Wormhole',  AllR,   '','');
+      NuMission(25,'Load Artifact',   AllR,   '','Artifact');
+      NuMission(26,'Xfer Artifact',   AllR,   'Target','Artifact');
+      NuMission(27,'Build Robots',    AllR,   '','');
+      NuMission(28,'Hide in Well',    AllR,   '','');
+      NuMission(29,'Hidden Mines',    AllR,   '','');
+      NuMission(30,'Call to Hive',    AllR,   '','');
+      NuMission(31,'Stack Ships',     AllR,   'Ship','');
+      NuMission(32,'Send Money',      AllR,   '','');
+      NuMission(33,'Receive Money',   AllR,   '','');
+      NuMission(34,'Interdict',       AllR,   '','');
+      NuMission(35,'Build Ftrs',      AllR,   '','');
+    end;
+    if (ADDON.NU) then s := 'NU-MISSION.INI' else s := 'MISSION.INI';   {4.0a12: was MISSION.NU}
     Assign(f,addir+s);
     Reset(f);
+    if (IOResult<>0) and ADDON.NU then
+    begin                               { the old name still works }
+      s:='MISSION.NU';
+      Assign(f,addir+s);
+      Reset(f);
+    end;
     if IOResult<>0 then Exit;
     Writeln('Reading ' + s + '...');
     while not Eof(f) do
     begin
       Readln(f,s);
       n:=Value(Copy(s,1,3));
-      if (n>=20) and (n<=999) then
+      if ((n>=20) or (ADDON.NU and (n>=16))) and (n<=999) then {4.0a8: planets.nu missions start at 16}
       begin
-        New(m); m^.next:=nil;
-        if MIT=nil then MIT:=m else m1^.next:=m;
-        m1:=m;
+        m:=MIT;                         {4.0a11: a line of the file replaces the built-in entry}
+        while (m<>nil) and (m^.mission<>n) do m:=m^.next;
+        if m=nil then
+        begin
+          New(m); m^.next:=nil;
+          if MIT=nil then MIT:=m else m1^.next:=m;
+          m1:=m;
+        end;
         m^.mission:=n;
         Delete(s,1,3); Trim(s);
         n:=Pos('/',s);
@@ -849,6 +899,7 @@ procedure FinishColorSetup;
     RaceColor[0,_S_]:=LightGray;
     RaceColor[0,_M_]:=LightGray;
     AssignRaceColors(12,'ENEMY');
+    AssignRaceColors(RACE_UNKNOWN,'ENEMY');
     for r:=1 to 11 do
       if RaceColor[r,_P_]=0 then
         if r=player then AssignRaceColors(r,'OWN') else
@@ -880,9 +931,11 @@ procedure FinishColorSetup;
 procedure ReadConfig1;
   begin
     InitColorProfiles;
-    VPADATA_INI:='VPADAT'+plstr+'.INI';
-    VPACLR_INI:='VPACLR'+plstr+'.INI';
-    FileMode:=0;
+    VPADATA_INI:=V64(addir,'VPADAT'+plstr+'.INI'); {4.0a5}
+    VPACLR_INI:=V64(addir,'VPACLR'+plstr+'.INI');
+    if V64('',VPA_INI)='' then ;
+    if addir[0]<>#0 then if V64(addir,VPA_INI)='' then ;
+    FileMode:=0 or $40; {PORT: allow shared open}
     ReadConfigFile(VPA_INI,sUnknown);
     if addir[0]<>#0 then ReadConfigFile(addir+VPA_INI,sUnknown);
     ReadConfigFile(addir+VPACLR_INI,sColor);
@@ -1028,7 +1081,8 @@ procedure InitHullFunc;
     Writeln('Reading ',fnm,'...');
 
     OpenData(hs,'HULLSPEC.DAT',Yes);
-    for hull:=1 to NUM_HULLS do
+    FillChar(HullFull,SizeOf(HullFull),' ');
+    for hull:=1 to Min(FileSize(hs) div 60,NUM_HULLS) do
     begin
       BlockRead(hs,HullFull[hull,1],30);
       BlockRead(hs,s,30);

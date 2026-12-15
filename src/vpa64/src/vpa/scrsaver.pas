@@ -1,4 +1,4 @@
-Unit	ScrSaver;	{* VPA Screen Saver *}
+{$V-}{$I-}{$PACKRECORDS 1}{$CODEALIGN VARMIN=1}{$CODEALIGN VARMAX=1}{$CODEALIGN CONSTMIN=1}{$CODEALIGN CONSTMAX=1}Unit	ScrSaver;	{* VPA Screen Saver *}
 
 Interface
 
@@ -6,7 +6,7 @@ procedure ScreenSaver;
 
 Implementation
 
-uses	AuxF,Graph,Keyboard,Mouse,Screen,VPAData,TCombat;
+uses TPCompat,	AuxF,ptcgraph,Keyboard,Mouse,Screen,VPAData,TCombat;
 
 const	ShipPic	: set of byte =
 		[ 5..7,9..20,29..33,45..47,49,50,54..69,72..74,76..80,
@@ -214,30 +214,28 @@ procedure ScreenSaver;
 	if lr=Right then begin x:=639-sx; dx:=-1 end
 		    else begin x:=1; dx:=1 end;
       end;
-{      PutImage(x,y,img[Right]^,NormalPut);
+{      PortPutPic(x,y,img[Right]^,NormalPut);
       Delay(500);}
       repeat
 {	if dx<=0 then begin}
 {	end;}
 	Delay(18);
-	asm
-	  int	28h
-	end;
+        {PORT: DOS idle call removed}
 	inc(x,dx); inc(y,dy);
 	WaitRetrace;
-        if not useSVGA then PutImage(x,y,img[lr]^,NormalPut)
+        if not useSVGA then PortPutPic(x,y,img[lr]^,NormalPut)
                        else
                          begin
 	                   convertImage(img[lr]^,img256);
-                           PutImage(x,y,img256,NormalPut);
+                           PortPutPic(x,y,img256,NormalPut);
                          end;
 	  until (x<=0) or (x>=640-sx) or (y<=0) or KeyPressed or (mEvent<>0);
       {delete ship picture}
-        if not useSVGA then PutImage(x,y,img[lr]^,XORPut)
+        if not useSVGA then PortPutPic(x,y,img[lr]^,XORPut)
                        else
                          begin
 	                   convertImage(img[lr]^,img256);
-                           PutImage(x,y,img256,XORPut);
+                           PortPutPic(x,y,img256,XORPut);
                          end;
 	  dx:=Min(Max(x+sx div 2-52,0),640-104);
       dy:=Max(y+sy div 2-46,0);
@@ -246,17 +244,17 @@ procedure ScreenSaver;
       SetPal;
         if not useSVGA then
                          begin
-	                   PutImage(dx,dy,img[lr]^,XORPut);	{ draw expl }
+	                   PortPutPic(dx,dy,img[lr]^,XORPut);	{ draw expl }
 	                   Delay(500);
-	                   PutImage(dx,dy,img[lr]^,XORPut);
+	                   PortPutPic(dx,dy,img[lr]^,XORPut);
                          end
                        else
                          begin
 	                   convertImage(img[lr]^,img256);
-	                   PutImage(dx,dy,img256,XORPut);	{ draw expl }
+	                   PortPutPic(dx,dy,img256,XORPut);	{ draw expl }
 	                   Delay(500);
 	                   convertImage(img[lr]^,img256);
-	                   PutImage(dx,dy,img256,XORPut);
+	                   PortPutPic(dx,dy,img256,XORPut);
                          end;
     until KeyPressed or (mEvent<>0);
     if KeyPressed then ReadKey;
@@ -264,12 +262,12 @@ procedure ScreenSaver;
 {    FreeMem(eimg,ImgSize);}
     TCombatFinish;
     LockReservedMemory;
-    if BadVideoOrMouse then RestoreCrtMode;
+    if BadVideoOrMouse then PortRestoreCrtMode;
 	if useSVGA then
-    	SetGraphMode(3)
+    	PortSetGraphMode(3)
     else	
-      if customBGI then SetGraphMode(bgiMode)
-      else SetGraphMode(VGAHi);
+      if customBGI then PortSetGraphMode(bgiMode)
+      else PortSetGraphMode(VGAHi);
     DrawRightScreen;
     MouseOn;
     ResetMouse;

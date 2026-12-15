@@ -1,4 +1,4 @@
-{---------------------------------------------------------------------------}
+{$V-}{$I-}{$PACKRECORDS 1}{$CODEALIGN VARMIN=1}{$CODEALIGN VARMAX=1}{$CODEALIGN CONSTMIN=1}{$CODEALIGN CONSTMAX=1}{---------------------------------------------------------------------------}
 {                                                                           }
 {               P l a n e t s   C o m m a n d   C e n t e r                 }
 {                                                                           }
@@ -17,7 +17,7 @@ UNIT ccFileUtil;
 INTERFACE
 
 {$IFDEF VPA}
-USES VPACC;
+USES TPCompat, VPACC;
 {$ELSE}
 USES Objects;
 {$ENDIF}
@@ -168,13 +168,10 @@ BEGIN
     Dec(count, n);
     Inc(read, n);
     Inc(Buf.Ptr, n);
-    ASM
-        mov ax, n
-        add d.word, ax
-    END;
+    {PORT: D is advanced by n below instead of patching the parameter}
   END;
   IF count > 0 THEN BEGIN
-    Inc(read, H^.PRead(D, count));
+    Inc(read, H^.PRead((PChar(@D)+read)^, count));
   END;
   ReadBuf := read;
 END;
@@ -207,22 +204,7 @@ END;
 }
 FUNCTION GetFAttr(Name:TFileName):WORD;
 BEGIN
-  FrobFN(name);
-  ASM
-                push    ds
-                push    ss
-                pop     ds
-                lea     dx,Name
-                mov     ax,4300h
-                int     21h
-                pop     ds
-                jc      @@Error
-                xor     ax,ax
-                jmp     @@OK
-  @@Error:      xor     cx,cx
-  @@OK:         mov     @Result,cx
-                mov     FileError,ax
-  END;
+  GetFAttr := DosGetAttr(Name, FileError);
 END;
 
 {
@@ -231,20 +213,8 @@ END;
 }
 FUNCTION EraseFile(Name:TFileName):WORD;
 BEGIN
-  FrobFN(name);
-  ASM
-                push    ds
-                push    ss
-                pop     ds
-                lea     dx,Name
-                mov     ah,41h
-                int     21h
-                pop     ds
-                jc      @@Error
-                xor     ax,ax
-  @@Error:      mov     @Result,ax
-                mov     FileError,ax
-  END;
+  FileError := DosErase(Name);
+  EraseFile := FileError;
 END;
 
 {
@@ -253,23 +223,8 @@ END;
 }
 FUNCTION RenameFile(old,new:TFileName):WORD;
 BEGIN
-  FrobFN(old);
-  FrobFN(new);
-  ASM
-                push    ds
-                mov     ax, ss
-                mov     ds, ax
-                mov     es, ax
-                lea     dx, old
-                lea     di, new
-                mov     ah, 56h
-                int     21h
-                pop     ds
-                jc      @error
-                xor     ax, ax
-  @error:       mov     @Result, ax
-                mov     FileError, ax
-  END;
+  FileError := DosRename(old, new);
+  RenameFile := FileError;
 END;
 
 END.

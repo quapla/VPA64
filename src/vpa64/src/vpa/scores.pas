@@ -1,8 +1,8 @@
-Unit	Scores;
+{$V-}{$I-}{$PACKRECORDS 1}{$CODEALIGN VARMIN=1}{$CODEALIGN VARMAX=1}{$CODEALIGN CONSTMIN=1}{$CODEALIGN CONSTMAX=1}Unit	Scores;
 
 Interface
 
-uses	VPAData,AuxF;
+uses TPCompat,	VPAData,AuxF;
 
 type	Score2          =       array [1..11,1..2] of int;
 	Scor	= record
@@ -17,7 +17,7 @@ procedure WriteScores;
 
 Implementation
 
-uses	Graph,StrF,Screen,Mouse,Keyboard;
+uses	ptcgraph,StrF,Screen,Mouse,Keyboard;
 
 const	RaceColor	: array [1..11] of byte =
 			(White,Yellow,LightGreen,Brown,Cyan,LightMagenta,

@@ -1,8 +1,8 @@
-Program	VHLPShow;	(* VHLP Show Utility *)
+{$V-}{$I-}{$PACKRECORDS 1}{$CODEALIGN VARMIN=1}{$CODEALIGN VARMAX=1}{$CODEALIGN CONSTMIN=1}{$CODEALIGN CONSTMAX=1}Program	VHLPShow;	(* VHLP Show Utility *)
 {$I-}
 {$M 8192,20000,20000}
 
-uses	AuxF,StrF,VHLP,Graph;
+uses TPCompat,	AuxF,StrF,VHLP,ptcgraph;
 
 procedure EGAVGADriverProc; external;
 {$L egavga.obj}
@@ -26,7 +26,7 @@ Begin
   if ParamCount=0 then
     begin Writeln('Usage:   VHLPSHOW file.hlp'); Halt end;
 
-  FileMode:=0;
+  FileMode:=0 or $40; {PORT: allow shared open}
   Assign(f,ParamStr(1));
   Reset(f,1);
   if IOResult<>0 then

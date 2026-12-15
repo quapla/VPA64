@@ -1,4 +1,4 @@
-{---------------------------------------------------------------------------}
+{$V-}{$I-}{$PACKRECORDS 1}{$CODEALIGN VARMIN=1}{$CODEALIGN VARMAX=1}{$CODEALIGN CONSTMIN=1}{$CODEALIGN CONSTMAX=1}{---------------------------------------------------------------------------}
 {                                                                           }
 {               P l a n e t s   C o m m a n d   C e n t e r                 }
 {                                                                           }
@@ -36,7 +36,7 @@ UNIT Hullfunc;
 
 INTERFACE
 
-USES UtilFmt;
+USES TPCompat, UtilFmt;
 
 { Underlying hull function names, same as in PHost }
 CONST
@@ -1091,7 +1091,7 @@ FUNCTION GetBasicFunctionTitle(f : INTEGER):STRING;
 {$I hullfunc.inc}
 BEGIN
   IF (f >= 0) AND (f <= NUM_FUNCTIONS) THEN BEGIN
-    GetBasicFunctionTitle := STRING(Ptr(DSeg, HullfuncNames[f+1])^);
+    GetBasicFunctionTitle := STRING(HullfuncNames[f+1]^);
   END ELSE BEGIN
     GetBasicFunctionTitle := GetBasicFunctionName(f);
   END;

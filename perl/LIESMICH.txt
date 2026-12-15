@@ -1,0 +1,21 @@
+Perl fuer die VPA64 Suite
+=========================
+Dieser Ordner enthaelt ein verkleinertes Strawberry Perl 5.40.2.2 (64 Bit),
+nur das, was c2nu.pl (planets.nu) und c2connect.pl (PlanetsCentral) brauchen:
+perl.exe, den Perl-Kern mit den Standardmodulen sowie IO::Socket::SSL,
+Net::SSLeay, Mozilla::CA und OpenSSL 3.3.0 fuer verschluesselte Verbindungen.
+
+Quelle: strawberry-perl-5.40.2.2-64bit-portable.zip von
+https://github.com/StrawberryPerl/Perl-Dist-Strawberry/releases
+(SHA1 der Originaldatei geprueft: 7d7071e1a10b7ad3e7f54fc0cae407e7ce477de1).
+Weggelassen sind Compiler, Dokumentation, CPAN-Werkzeuge und alle uebrigen
+Zusatzmodule. An den verbliebenen Dateien ist nichts geaendert; die drei
+OpenSSL/zlib-DLLs liegen neben Net\SSLeay, damit sie ohne PATH-Eintrag
+gefunden werden.
+
+Die Suite benutzt dieses Perl von selbst, solange in VPA64SUITE.INI
+"Perl=perl.exe" steht. Ein anderes Perl: dort den vollen Pfad eintragen.
+
+Lizenzen: Perl (Artistic License / GPL), OpenSSL (Apache 2.0), zlib - siehe
+licenses\. Die Laufzeitbibliotheken libgcc, libstdc++ und libwinpthread
+stammen aus GCC/mingw-w64 (GPL mit Runtime Library Exception bzw. MIT/BSD).

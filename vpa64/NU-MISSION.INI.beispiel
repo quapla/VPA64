@@ -1,0 +1,9 @@
+; Beispiel fuer NU-MISSION.INI (ins Spielverzeichnis legen; der alte Name MISSION.NU geht auch)
+; Die planets.nu-Missionen 16-35 sind eingebaut. Diese Datei wird nur gebraucht,
+; um einen Namen zu aendern oder eine neue Mission nachzutragen:
+; eine Zeile mit derselben Nummer ersetzt den eingebauten Eintrag.
+; Spalte 1-3: Missionsnummer wie VPA64 sie anzeigt = planets.nu-Nummer + 1
+; *  = Mission hat ein erstes Ziel (I, Mission1Target)
+; #  = Mission hat ein zweites Ziel (T, Mission2Target)
+; /123456789AB hinter dem Namen = nur fuer diese Rassen
+ 36 Neue Mission *

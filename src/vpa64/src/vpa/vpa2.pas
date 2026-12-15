@@ -1,4 +1,4 @@
-{
+{$V-}{$I-}{$PACKRECORDS 1}{$CODEALIGN VARMIN=1}{$CODEALIGN VARMAX=1}{$CODEALIGN CONSTMIN=1}{$CODEALIGN CONSTMAX=1}{
 *******************************************************************
 * VPA 2 - Main Part Display
 *
@@ -14,7 +14,7 @@ Unit    VPA2;           (* VPA Main Part - Display *)
 
 Interface
 
-uses    AuxF,VPAData,Building;
+uses TPCompat,    AuxF,VPAData,Building;
 
 const   ListY   = 362;
         BL1     = 208;
@@ -36,6 +36,11 @@ function  GoToShipXYSorted (var h:sptr; x,y,k:int) : int;
 procedure MouseMove;
 procedure DrawWLine (x1,y1,x2,y2:int; FindMin:boolean);
 procedure DrawWCircle (x,y,r:int);
+function  StellarWarning (sh:sptr; var fatal:boolean) : string;   {4.1.1}
+function  StellarFatal (sh:sptr) : boolean;
+function  StellarRadiation (sh:sptr) : long;     {4.1.14: crew and clans the radiation of star clusters kills on the course}
+function  StellarNoMines (sh:sptr) : boolean;    {4.1.14: lays mines where none can lie}
+function  WormCheck (sh:sptr; var k:int) : int;  {4.1.14: 0 no wormhole mission, 1 fine, 2 no entry at the destination, 3 unstable}
 procedure DrawWXCircle (x,y,r:int);
 procedure DrawMark (x,y:int; c:byte; t:MarkType);       { XREF to VPA 3 }
 procedure DrawPath;
@@ -62,7 +67,8 @@ procedure Main;
 
 Implementation
 
-uses    Graph,Screen,Mouse,StrF,Keyboard,VPA3,
+uses    NuGame, {4.0.29}
+        ptcgraph,Screen,Mouse,StrF,Keyboard,VPA3,
 {$IFDEF TASKS}
         Tasks,
 {$ENDIF}
@@ -140,43 +146,7 @@ procedure DrawWLine (x1,y1,x2,y2:int; FindMin:boolean);
     var p1,p2   : byte;
         outta   : boolean;
     begin
-      asm
-        mov     outta,Yes
-        xor     cx,cx           { cx = 0 }
-        mov     dx,479          { dx = 479 }
-
-        mov     ax,x1           { ax = Min(x1,x2) }
-        mov     bx,x2           { bx = Max(x1,x2) }
-        cmp     ax,bx
-        jle     @@1
-        xchg    ax,bx
-@@1:    cmp     ax,cx           { ax = Max(ax,0) }
-        jge     @@2
-        mov     ax,cx
-@@2:    cmp     bx,dx           { bx = Min(bx,479) }
-        jle     @@3
-        mov     bx,dx
-@@3:    cmp     ax,bx           { if ax>bx then outta }
-        jg      @@9
-
-        mov     ax,y1           { ax = Min(y1,y2) }
-        mov     bx,y2           { bx = Max(y1,y2) }
-        cmp     ax,bx
-        jle     @@4
-        xchg    ax,bx
-@@4:    cmp     ax,cx           { ax = Max(ax,0) }
-        jge     @@5
-        mov     ax,cx
-@@5:    cmp     bx,dx           { bx = Min(bx,479) }
-        jle     @@6
-        mov     bx,dx
-@@6:    cmp     ax,bx           { if ax>bx then outta }
-        jg      @@9
-
-        mov     outta,No
-
-@@9:
-      end;
+      outta:=No; {PORT: the clipping test here was computed but never used}
       {if outta then Exit;}
       p1:=GetPixel(x1,y1); p2:=GetPixel(x2,y2);
       Line(x1,y1,x2,y2);
@@ -224,6 +194,85 @@ procedure DrawWCircle (x,y,r:int);
       if xw then DrawCircle(x-Sign(x-r)*480,y,r);
       if yw then DrawCircle(x,y-Sign(y-r)*480,r);
       if xw and yw then DrawCircle(x-Sign(x-r)*480,y-Sign(y-r)*480,r);
+    end;
+  end;
+
+{ 4.0.29: planets.nu, crystalwebimmunity = 0 (classic rule): a Crystal player
+  is immune to all web mines; 2 (standard since 2021): only to his own }
+{ 4.1.3, after the planets.nu client: 0 immune to all webs, 1 immune to the
+  webs of non-Crystal players, 2 immune only to the own webs }
+function NuWebImmune (webowner:int) : boolean;
+  var lv : int;
+  begin
+    NuWebImmune:=No;
+    if (not ADDON.NU) or (Race[player]<>7) then Exit;
+    lv:=NuSetInt('crystalwebimmunity');
+    if lv=0 then NuWebImmune:=Yes
+    else if (lv=1) and (webowner>=1) and (webowner<=NUM_RACES) then NuWebImmune:=(Race[webowner]<>7);
+  end;
+
+{ 4.0.28: the map points around a web mine field (centre x,y in map
+  coordinates) on which a ship sweeps the web but stands outside the circle }
+procedure DrawWebSweetSpots (x,y:int; units:long; color:byte);
+  var   dx,dy,px,py,rt : int;
+        n,lim          : long;
+  begin
+    if units<=0 then Exit;
+    rt:=Trunc(Sqrt(units));
+    lim:=long(rt+1)*(rt+1);
+    for dx:=-(rt+1) to rt+1 do
+    begin
+      n:=units-long(dx)*dx;
+      if n<0 then dy:=0 else dy:=Trunc(Sqrt(n));
+      repeat
+        n:=long(dx)*dx+long(dy)*dy;
+        if n>=lim then Break;
+        if n>units then
+        begin
+          if Abs2Scr(x+dx,y+dy,px,py) then PutPixel(px,py,color);
+          if dy<>0 then if Abs2Scr(x+dx,y-dy,px,py) then PutPixel(px,py,color);
+        end;
+        Inc(dy);
+      until False;
+    end;
+  end;
+
+{ 4.0a19: circle with a dash-dot outline, for aged mine fields }
+procedure DashDotCircle (x,y,r:int);
+  var   x1,y1,n,i,k : int;
+        a,p         : real;
+  begin
+    if (x<-r) or (x>479+r) or (y<-r) or (y>479+r) then Exit; {completely outside}
+    x1:=x-IIF(x<240,479,0);
+    y1:=y-IIF(y<240,479,0);
+    if long(r)*r>long(x1)*x1+long(y1)*y1 then Exit;     {completely inside}
+    if r<3 then begin Circle(x,y,r); Exit end;
+    n:=Round(2*Pi*r/14);                        {one dash and one dot every 14 pixels}
+    if n<6 then n:=6;
+    if n>700 then n:=700;
+    p:=2*Pi/n;
+    for i:=0 to n-1 do
+    begin
+      a:=i*p;
+      for k:=0 to 3 do                          {dash: 55 % of the period}
+        Line(x+Round(r*Cos(a+p*0.55*k/4)),    y+Round(r*Sin(a+p*0.55*k/4)),
+             x+Round(r*Cos(a+p*0.55*(k+1)/4)),y+Round(r*Sin(a+p*0.55*(k+1)/4)));
+      x1:=x+Round(r*Cos(a+p*0.78)); y1:=y+Round(r*Sin(a+p*0.78));   {dot}
+      Line(x1,y1,x1,y1);
+    end;
+  end;
+
+procedure DashDotWCircle (x,y,r:int);
+  var   xw,yw   : boolean;
+  begin
+    DashDotCircle(x,y,r);
+    if MapWrap and (ratioN=1) then
+    begin
+      xw:=(x-r<0) or (x+r>479);
+      yw:=(y-r<0) or (y+r>479);
+      if xw then DashDotCircle(x-Sign(x-r)*480,y,r);
+      if yw then DashDotCircle(x,y-Sign(y-r)*480,r);
+      if xw and yw then DashDotCircle(x-Sign(x-r)*480,y-Sign(y-r)*480,r);
     end;
   end;
 
@@ -707,7 +756,433 @@ procedure DrawMark (x,y:int; c:byte; t:MarkType);       { XREF to VPA 3 }
     end;
   end;
 
-procedure DrawMap (clr:boolean);
+{ 4.1.1: planets.nu stellar cartography.
+  star cluster: core (yellow, double line) and the reach of its radiation
+                (red dash-dot); a neutron star in cyan
+  nebula:       a marker in the centre of every circle - click it for the data
+  black hole:   core and the bands of the ergosphere as concentric circles
+  debris disk:  brown circle around the planetoid that carries the radius }
+const NuNebOn : int = 0;                 {4.1.6: nebula whose circle is on the map, 0 = none}
+
+{ 4.1.10: the debris disks become stellar objects (kind stDebris), so that they
+  can be clicked like a circle marker (Shift+click, the planetoid in the centre
+  keeps the plain click) and show their radius }
+procedure NuAddDebris;
+  var i,k : int;
+  begin
+    if NuDebrisAdded or (TTurn=nil) then Exit;
+    NuDebrisAdded:=Yes;
+    { 4.1.13: 4.1.12 stored the disks as brown radius markers - take them out again }
+    if (NuDebrisN>0) and (TEnd<>nil) and (TEnd^.data<>nil) then
+      with TEnd^.data^ do
+      for i:=1 to nmark do
+        if (mark^[i].mtype=mrkRCircle) and (mark^[i].color=Brown) and (mark^[i].bind=0) then
+          for k:=1 to NUM_PLANETS do
+            if (k<=NuMaxPlan) and (NuDebris[k]>1) and (NuDebris[k]=mark^[i].radius) and
+               (xyplan[k,1]=mark^[i].x) and (xyplan[k,2]=mark^[i].y) then
+            begin mark^[i].mtype:=mrkNone; DataChg:=Yes; Break end;
+    if NuDebrisN>0 then
+      with TTurn^.data^ do
+      for i:=1 to NUM_PLANETS do
+        if (i<=NuMaxPlan) and (NuDebris[i]>1) and (NuStN<NuStMax) and (xyplan[i,1]>=0) then
+        begin
+          Inc(NuStN);
+          with NuSt[NuStN] do
+          begin
+            kind:=stDebris; x:=xyplan[i,1]; y:=xyplan[i,2];
+            r1:=NuDebris[i]; r2:=r1; a:=i; b:=0;
+            name:='Asteroid field';
+          end;
+        end;
+  end;
+
+procedure DrawStellar (erase:boolean);   {4.1.2: erase = paint everything black}
+  var   i,k,xx,yy,r,st : int;
+  procedure SC (c:byte);
+    begin
+      if erase then SetColor(Black) else SetColor(c);
+    end;
+  begin
+    NuAddDebris;
+    SetLineStyle(SolidLn,0,NormWidth);
+    for i:=1 to NuStN do
+    with NuSt[i] do
+    begin
+      Abs2Scr(x,y,xx,yy);
+      case kind of
+        stDebris :                      {4.1.10}
+          begin
+            SC(Brown);
+            DrawWCircle(xx,yy,long(r1)*ratio2 div ratio1);
+          end;
+        stStar :
+          begin
+            r:=long(r1)*ratio2 div ratio1;
+            SC(IIF(NuNeutronStar(i),LightCyan,Yellow));
+            DrawWCircle(xx,yy,r);
+            if r>3 then DrawWCircle(xx,yy,r-1);
+            SC(IIF(NuNeutronStar(i),Cyan,LightRed));
+            DashDotWCircle(xx,yy,long(r2)*ratio2 div ratio1);
+          end;
+        stNebula :
+          if (xx>=4) and (xx<=475) and (yy>=4) and (yy<=475) then
+          begin
+            SC(LightMagenta);
+            Line(xx-3,yy,xx,yy-3); Line(xx,yy-3,xx+3,yy);
+            Line(xx+3,yy,xx,yy+3); Line(xx,yy+3,xx-3,yy);
+            PutPixel(xx,yy,IIF(erase,Black,LightMagenta));
+          end;
+        stBlackHole :
+          begin
+            SC(White);
+            r:=long(r1)*ratio2 div ratio1;
+            DrawWCircle(xx,yy,r);
+            if r>3 then DrawWCircle(xx,yy,r-1);
+            if long(a)*ratio2 div ratio1>=3 then st:=1 else st:=3;
+            k:=st;
+            while k<=9 do
+            begin
+              SC(IIF(k=9,LightGray,DarkGray));
+              DrawWCircle(xx,yy,long(r1+k*a)*ratio2 div ratio1);
+              Inc(k,st);
+            end;
+          end;
+      end;
+    end;
+    if erase or (ltype<>LockX) then NuNebOn:=0     {4.1.6: circle of the nebula that is clicked}
+    else begin
+      i:=lock and LockLo;
+      if (i>=1) and (i<=NuStN) and (NuSt[i].kind=stNebula) then NuNebOn:=i else NuNebOn:=0;
+    end;
+    if NuNebOn>0 then
+    begin
+      Abs2Scr(NuSt[NuNebOn].x,NuSt[NuNebOn].y,xx,yy);
+      SetColor(Magenta);
+      DrawWCircle(xx,yy,long(NuSt[NuNebOn].r1)*ratio2 div ratio1);
+    end;
+  end;
+
+{ 4.1.1: what the course of a ship means near stellar objects.  The rules are
+  those of the planets.nu client: a course that comes closer than radius+1 to
+  the core of a star or black hole is lethal; so is a debris disk for hulls
+  of 200 kt and more and four freighters (not warned for the Evil Empire); in
+  the ergosphere the warp must not be higher than the number of the band the
+  ship ends in; radiation = Ceil(temp/100*(1-distance/Sqrt(mass))), highest
+  value along this turn's way. }
+{ 4.1.14: the radiation a ship takes, as getPathRadiation and radiationEffect
+  of the planets.nu client: every turn of the course counts, a towed ship goes
+  the way of its tug, a ship that stays at an own planet with a radiation
+  shielded starbase is safe, a chunnel is safe. }
+function StellarRadiation (sh:sptr) : long;
+  const Shielded : array [1..29] of int =
+          (6,33,34,35,36,37,38,39,40,41,68,93,1068,1093,1033,1006,2006,3033,2033,1041,
+           1039,107,120,1034,1038,2038,1058,2048,2034);
+  var   mv           : sptr;
+        i,id,h,mis   : long;
+        rad,x2,y2    : long;
+        d,spd        : double;
+        code,tgt     : long;
+        fcs          : string[3];
+  begin
+    StellarRadiation:=0;
+    if (not Addon.NU) or (sh=nil) or (NuStN=0) then Exit;
+    if (sh^.hull<1) or (sh^.x<0) then Exit;
+    if (sh^.owner>=1) and (sh^.owner<=NUM_RACES) then if Race[sh^.owner]=9 then Exit;
+    h:=NuHullOf(sh^.hull);
+    for i:=1 to 29 do if h=Shielded[i] then Exit;
+    mis:=sh^.mission; if mis>=900 then Dec(mis,900);
+    mv:=sh; id:=0;
+    with TTurn^.data^ do
+    begin
+      for i:=1 to NUM_SHIPS do if ship[i]=sh then begin id:=i; Break end;
+      if id>0 then
+        for i:=1 to NUM_SHIPS do
+          if (ship[i]<>nil) and (i<>id) then
+            if (ship[i]^.mission mod 900=7) and (ship[i]^.tow_ship=id) and
+               (ship[i]^.x=sh^.x) and (ship[i]^.y=sh^.y) and (ship[i]^.warp>0) then begin mv:=ship[i]; Break end;
+    end;
+    if (mv=sh) and (sh^.warp=0) and IsShipFunc(sh^,hfChunneling) then
+    begin                                       { a chunnel is safe }
+      fcs:=sh^.fcode;
+      while (Length(fcs)>0) and (fcs[Length(fcs)]=' ') do Delete(fcs,Length(fcs),1);
+      Val(fcs,tgt,code);
+      if (fcs<>'') and (code=0) and (tgt>=1) and (tgt<=NUM_SHIPS) then
+        if TTurn^.data^.ship[tgt]<>nil then Exit;
+    end;
+    d:=Sqrt(Sqr(1.0*mv^.wx)+Sqr(1.0*mv^.wy));
+    if (mv^.warp<=0) or (d=0) then
+    begin
+      with TTurn^.data^ do
+        for i:=1 to NUM_PLANETS do
+          if (xyplan[i,1]=sh^.x) and (xyplan[i,2]=sh^.y) then
+            if (planet[i]<>nil) and (base[i]<>nil) then
+              if (planet[i]^.owner=player) and (NuBaseTypeOf(i)=1) then Exit;
+      rad:=NuRadiationPath(sh^.x,sh^.y,sh^.x,sh^.y,0);
+    end
+    else begin
+      x2:=mv^.x+mv^.wx; y2:=mv^.y+mv^.wy;
+      spd:=Sqr(1.0*mv^.warp);
+      if NuHullGravitonic(mv^.hull) then spd:=2*spd;
+      if (mv=sh) and HyperDrive and IsShipFunc(sh^,hfHyperDrive) and (sh^.fcode='HYP') then
+      begin
+        if (d<340) or (d>360) then
+        begin
+          x2:=sh^.x+Round(sh^.wx*350.0/d);
+          y2:=sh^.y+Round(sh^.wy*350.0/d);
+        end;
+        spd:=1000;
+      end;
+      rad:=NuRadiationPath(sh^.x,sh^.y,x2,y2,spd);
+    end;
+    if rad>0 then
+      if (mis=10) or ((mis=9) and (Race[sh^.owner]=3)) then
+        if (h=29) or (h=31) then rad:=Round(rad/3) else rad:=Round(rad/2);
+    StellarRadiation:=rad;
+  end;
+
+{ 4.1.14: mission "Enter Wormhole" (24): the wormhole must have an entry
+  where the ship is after its move (its waypoint) }
+function WormCheck (sh:sptr; var k:int) : int;
+  var mis : long;
+  begin
+    WormCheck:=0; k:=0;
+    if (not Addon.NU) or (sh=nil) or (not NuHasWorm) then Exit;
+    if (sh^.hull<1) or (sh^.x<0) then Exit;
+    mis:=sh^.mission; if mis>=900 then Dec(mis,900);
+    if mis<>24 then Exit;
+    if sh^.warp>0 then k:=NuWormEntry(sh^.x+sh^.wx,sh^.y+sh^.wy)
+                  else k:=NuWormEntry(sh^.x,sh^.y);
+    if k=0 then WormCheck:=2
+    else if NuWorm[k].stab<=45 then WormCheck:=3
+    else WormCheck:=1;
+  end;
+
+const StNoMines : boolean = No;     { set by StellarWarning0 }
+
+function StellarWarning0 (sh:sptr; var fatal:boolean) : string; forward;
+
+function StellarWarning (sh:sptr; var fatal:boolean) : string;
+  var t : string;
+      k : int;
+  begin
+    t:=StellarWarning0(sh,fatal);
+    if t='' then
+      case WormCheck(sh,k) of
+        1,3 : if NuWorm[k].stab<100 then t:='Wormhole: '+NStr0(100-NuWorm[k].stab)+'% dmg'
+                                    else t:='Wormhole: shield 0';
+        2   : t:='NO WORMHOLE ENTRY';
+      end;
+    StellarWarning:=t;
+  end;
+
+function StellarNoMines (sh:sptr) : boolean;
+  var f : boolean;
+      t : string;
+  begin
+    t:=StellarWarning0(sh,f);
+    StellarNoMines:=StNoMines;
+  end;
+
+function StellarWarning0 (sh:sptr; var fatal:boolean) : string;
+  const Shielded : array [1..29] of int =
+          (6,33,34,35,36,37,38,39,40,41,68,93,1068,1093,1033,1006,2006,3033,2033,1041,
+           1039,107,120,1034,1038,2038,1058,2048,2034);
+  var   x2,y2,ex,ey,i,k,band,rad,h,mis : long;
+        d,spd,dd                       : double;
+        big,hyp,chun                   : boolean;
+        px,py,code,tgt                 : long;
+        fcs                            : string[3];
+  begin
+    StellarWarning0:=''; fatal:=No; StNoMines:=No;
+    if (not Addon.NU) or (sh=nil) or ((NuStN=0) and (NuDebrisN=0)) then Exit;
+    if (sh^.hull<1) or (sh^.x<0) then Exit;
+    x2:=sh^.x; y2:=sh^.y;
+    if sh^.warp>0 then begin x2:=sh^.x+sh^.wx; y2:=sh^.y+sh^.wy end;
+    h:=NuHullOf(sh^.hull);
+    mis:=sh^.mission; if mis>=900 then Dec(mis,900);
+    fcs:=sh^.fcode;
+    { 4.1.7: hyperjump - the way is the jump itself: to the waypoint if it is
+      340..360 LY away, else 350 LY in its direction }
+    d:=Sqrt(Sqr(1.0*sh^.wx)+Sqr(1.0*sh^.wy));
+    hyp:=HyperDrive and IsShipFunc(sh^,hfHyperDrive) and (fcs='HYP') and (sh^.warp>0) and (d>0);
+    if hyp and ((d<340) or (d>360)) then
+    begin
+      x2:=sh^.x+Round(sh^.wx*350.0/d);
+      y2:=sh^.y+Round(sh^.wy*350.0/d);
+    end;
+    { 4.1.7: chunnel - a ship with the device, warp 0 and the number of the
+      target ship as friendly code.  A chunnel through the core of a black
+      hole is lethal (through a star cluster it is safe). }
+    chun:=No;
+    if (not hyp) and (sh^.warp=0) and IsShipFunc(sh^,hfChunneling) then
+    begin
+      while (Length(fcs)>0) and (fcs[Length(fcs)]=' ') do Delete(fcs,Length(fcs),1);
+      Val(fcs,tgt,code);
+      if (fcs<>'') and (code=0) and (tgt>=1) and (tgt<=NUM_SHIPS) then
+        if TTurn^.data^.ship[tgt]<>nil then
+          if TTurn^.data^.ship[tgt]^.x>=0 then
+          begin
+            chun:=Yes;
+            x2:=TTurn^.data^.ship[tgt]^.x; y2:=TTurn^.data^.ship[tgt]^.y;
+          end;
+    end;
+    k:=NuCoreOnCourse(sh^.x,sh^.y,x2,y2);
+    if chun then
+    begin
+      k:=0;
+      for i:=1 to NuStN do
+        if NuSt[i].kind=stBlackHole then
+          if NuSegDist(NuSt[i].x,NuSt[i].y,sh^.x,sh^.y,x2,y2)<=NuSt[i].r1+1 then k:=i;
+    end;
+    if k>0 then
+    begin
+      fatal:=Yes;
+      if NuSt[k].kind=stStar then StellarWarning0:='STAR CORE: LOST'
+                             else StellarWarning0:='BLACK HOLE: LOST';
+      if hyp then
+        if NuSt[k].kind=stStar then StellarWarning0:='HYP->STAR: LOST'
+                               else StellarWarning0:='HYP->BH: LOST';
+      if chun then StellarWarning0:='CHUNNEL->BH: LOST';
+      Exit;
+    end;
+    if chun then Exit;
+    big:=(Hulls[sh^.hull].mass>=200) or (h=14) or (h=17) or (h=18) or (h=109);
+    if big and (NuDebrisN>0) and (sh^.owner>=1) and (sh^.owner<=NUM_RACES) then
+    if Race[sh^.owner]<>8 then
+      with TTurn^.data^ do
+      for i:=1 to NUM_PLANETS do
+        if (i<=NuMaxPlan) and (NuDebris[i]>1) then
+          if NuSegDist(xyplan[i,1],xyplan[i,2],sh^.x,sh^.y,x2,y2)<=NuDebris[i]+1 then
+          begin
+            fatal:=Yes;
+            StellarWarning0:='DEBRIS DISK: LOST';
+            Exit;
+          end;
+    { where the ship is after this turn }
+    spd:=Sqr(1.0*sh^.warp);
+    if NuHullGravitonic(sh^.hull) then spd:=2*spd;
+    d:=Sqrt(Sqr(1.0*sh^.wx)+Sqr(1.0*sh^.wy));
+    if (sh^.warp<=0) or (d=0) then begin ex:=sh^.x; ey:=sh^.y end
+    else if d<=spd then begin ex:=x2; ey:=y2 end
+    else begin ex:=sh^.x+Round(sh^.wx*spd/d); ey:=sh^.y+Round(sh^.wy*spd/d) end;
+    if hyp then begin ex:=x2; ey:=y2 end;
+    band:=NuBlackHoleBand(ex,ey);
+    if hyp then
+    begin                               { 4.1.7: the ergosphere bends a jump - where it ends is not known }
+      band:=-1;
+      for i:=1 to NuStN do
+        if NuSt[i].kind=stBlackHole then
+          if NuSegDist(NuSt[i].x,NuSt[i].y,sh^.x,sh^.y,x2,y2)<=NuSt[i].r2 then
+            begin StellarWarning0:='HYP bent by BH'; Exit end;
+    end
+    else if (sh^.warp>0) and (d>0) and (spd>0) then
+    begin                               { 4.1.7, as the client: the end point of every turn on the way }
+      dd:=spd; k:=0;
+      repeat
+        if dd>=d then begin px:=x2; py:=y2 end
+        else begin px:=sh^.x+Round(sh^.wx*dd/d); py:=sh^.y+Round(sh^.wy*dd/d) end;
+        i:=NuBlackHoleBand(px,py);
+        if (i>=0) and (sh^.warp>i) then
+        begin
+          fatal:=Yes;
+          StellarWarning0:='BH BAND '+NStr0(i)+': WARP>'+NStr0(i);
+          Exit;
+        end;
+        Inc(k);
+        if dd>=d then Break;
+        dd:=dd+spd;
+      until k>=40;
+    end;
+    if mis=3 then                       {4.1.14: for "common mistakes", whatever else is shown}
+    begin
+      for i:=1 to NuStN do
+        if NuSt[i].kind=stStar then
+          if Sqrt(Sqr(1.0*ex-NuSt[i].x)+Sqr(1.0*ey-NuSt[i].y))<=NuSt[i].r1+10 then StNoMines:=Yes;
+      if NuDebrisN>0 then
+        with TTurn^.data^ do
+        for i:=1 to NUM_PLANETS do
+          if (i<=NuMaxPlan) and (NuDebris[i]>1) then
+            if Sqrt(Sqr(1.0*ex-xyplan[i,1])+Sqr(1.0*ey-xyplan[i,2]))<=NuDebris[i] then StNoMines:=Yes;
+    end;
+    rad:=StellarRadiation(sh);          {4.1.14}
+    if rad>0 then
+    begin
+      if (sh^.crew>0) and (rad>=sh^.crew) then StellarWarning0:='RADIATION: GHOST'
+                                          else StellarWarning0:='Radiation: -'+NStr0(rad);
+      Exit;
+    end;
+    if band>0 then begin StellarWarning0:='BH band '+NStr0(band)+': warp<='+NStr0(band); Exit end;
+    if mis=3 then                       { Lay Mines }
+    begin
+      for i:=1 to NuStN do              { 4.1.7: mine fields drift towards a black hole }
+        if NuSt[i].kind=stBlackHole then
+          if Sqrt(Sqr(1.0*ex-NuSt[i].x)+Sqr(1.0*ey-NuSt[i].y))<=NuSt[i].r2+50 then
+            begin StellarWarning0:='BH: mines drift'; Exit end;
+      for i:=1 to NuStN do
+        if NuSt[i].kind=stStar then
+          if Sqrt(Sqr(1.0*ex-NuSt[i].x)+Sqr(1.0*ey-NuSt[i].y))<=NuSt[i].r1+10 then
+            begin StellarWarning0:='No mines near star'; Exit end;
+      if NuDebrisN>0 then
+        with TTurn^.data^ do
+        for i:=1 to NUM_PLANETS do
+          if (i<=NuMaxPlan) and (NuDebris[i]>1) then
+            if Sqrt(Sqr(1.0*ex-xyplan[i,1])+Sqr(1.0*ey-xyplan[i,2]))<=NuDebris[i] then
+              begin StellarWarning0:='Debris: no mines'; Exit end;
+    end;
+    k:=NuNebulaIntensity(ex,ey);
+    if k>0 then
+    begin
+      if mis=10 then StellarWarning0:='Nebula: no cloak'
+                else StellarWarning0:='Nebula: seen '+NStr0(NuNebulaVisibility(k))+'LY';
+    end;
+  end;
+
+function StellarFatal (sh:sptr) : boolean;
+  var f : boolean;
+  begin
+    if StellarWarning(sh,f)='' then ;
+    StellarFatal:=f;
+  end;
+
+{ 4.1.14: the wormholes planets.nu reports become the wormhole objects of VPA
+  (layer "U"): number 2n-2 the entry of the n-th wormhole, 2n-1 its other end
+  if that is known and no entry of its own }
+procedure NuAddWorms;
+  var i : int;
+  procedure Put (n,wx,wy,st,tn:int);
+    begin
+      with TEnd^.data^ do
+      begin
+        if worm[n]=nil then begin CheckMem(SizeOf(WRec)); New(worm[n]) end;
+        worm[n]^.when:=tn; worm[n]^.x:=wx; worm[n]^.y:=wy;
+        worm[n]^.mass:=1; worm[n]^.stable:=st;
+      end;
+    end;
+  begin
+    if NuWormAdded or (TEnd=nil) or (TEnd^.data=nil) then Exit;
+    NuWormAdded:=Yes;
+    if not NuHasWorm then Exit;
+    with TEnd^.data^ do
+      for i:=0 to 199 do
+        if worm[i]<>nil then begin Dispose(worm[i]); worm[i]:=nil end;
+    for i:=1 to NuWormN do
+      with NuWorm[i] do
+      begin
+        Put(2*i-2,x,y,stab,turn);
+        if ((tx<>0) or (ty<>0)) and (NuWormEntry(tx,ty)=0) then Put(2*i-1,tx,ty,stab,turn);
+      end;
+  end;
+
+procedure DrawMap0 (clr:boolean); forward;
+
+procedure DrawMap (clr:boolean);        {4.0a14: draw with the window locked}
+  begin
+    LockScreen;
+    DrawMap0(clr);
+    UnlockScreen;
+  end;
+
+procedure DrawMap0 (clr:boolean);
   var   xx,yy     : int;
         oxx,oyy   : int;
         x2,y2     : int;
@@ -720,6 +1195,7 @@ procedure DrawMap (clr:boolean);
         mc      : String[1];
         mexptr  : MineExplosionRecordPtr;
   begin
+    if Addon.NU then NuAddWorms; {4.1.14}
     MouseOff;
     MouseDisabled:=Yes;
     SetViewPort(0,0,479,479,ClipOn);
@@ -759,10 +1235,10 @@ procedure DrawMap (clr:boolean);
       if showG and (ratioN>=GWRatio) then
       begin
         for i:=1 to NUM_PLANETS do
-          if (xyplan[i,1]<>-1) and Abs2Scr(xyplan[i,1],xyplan[i,2],xx,yy) then
+          if (xyplan[i,1]<>-1) and (not NuPlanetoid(i)) and Abs2Scr(xyplan[i,1],xyplan[i,2],xx,yy) then {4.1.4}
             DrawGravityWellEnv(xx,yy);
         for i:=1 to NUM_PLANETS do
-          if (xyplan[i,1]<>-1) and Abs2Scr(xyplan[i,1],xyplan[i,2],xx,yy) then          
+          if (xyplan[i,1]<>-1) and (not NuPlanetoid(i)) and Abs2Scr(xyplan[i,1],xyplan[i,2],xx,yy) then
             DrawGravityWell(xx,yy);          
       end;
 
@@ -772,7 +1248,7 @@ procedure DrawMap (clr:boolean);
         sh0:=showT; showT:=No;
         l0:=lock;
         ltype:=LockS;
-        for i:=1 to 999 do
+        for i:=1 to NUM_SHIPS do
           if ship[i]<>nil then
           with ship[i]^ do
             if when=turn then
@@ -826,12 +1302,28 @@ procedure DrawMap (clr:boolean);
         with mines[i]^ do
         begin
           Abs2Scr(x,y,xx,yy);
+          {4.0.28: planets.nu, foreign web seen this turn, map enlarged enough}
+          if ADDON.NU and (web and 1=1) and (when=turn) and (owner<>player) and (ratio2>=2*ratio1) and not NuWebImmune(owner) then
+            DrawWebSweetSpots(x,y,units,IIF(showM,LightGreen,Black));
           SetColor(IIF(showM,RaceColor[owner,_M_],Black));
+          if when<turn then begin       {4.0a19: not seen this turn - aged size, dash-dot outline}
+            if AgedMineUnits(units,web,when)>0 then
+            begin
+              if ADDON.NU then r := Round(MineRadius(AgedMineUnits(units,web,when))*long(ratio2)/ratio1)
+                          else r := Round(Sqrt(AgedMineUnits(units,web,when))*ratio2/ratio1);
+              DashDotWCircle(xx,yy,r);
+              if (web and 1=1) then HatchWCircle(xx, yy, r, round(r/5));
+            end;
+          end else
           if (web and 4=4) then begin
+            if ADDON.NU then r := Round(MineRadius(DecayMineUnits(units,(web and 1=1)))*long(ratio2)/ratio1) {4.0a19}
+            else
             r := Round(Sqrt(MaxL(DecayMineUnits(units,(web and 1=1)),0))*ratio2/ratio1);
             DrawWCircle(xx,yy,r);
             HatchWCircle(xx, yy, r, round(r/5)); 
           end else begin
+            if ADDON.NU then r := Round(MineRadius(units)*long(ratio2)/ratio1) {4.0a19}
+            else
             r := Round(Sqrt(MaxL(units,0))*ratio2/ratio1);
             DrawWCircle(xx,yy,r);
             if (web and 1=1) then HatchWCircle(xx, yy, r, round(r/5));
@@ -926,8 +1418,9 @@ procedure DrawMap (clr:boolean);
           begin
             Abs2Scr(x,y,xx,yy);
             SetColor(IIF(showU,cmWorm,Black));
-            DrawWCircle(xx,yy,Round(( Exp(Ln(mass)*WormPower/100)/2 )*ratio2/ratio1));
-            if (i and 1=1) and (worm[i-1]<>nil) then
+            if Addon.NU then DrawWCircle(xx,yy,Max(3,long(4)*ratio2 div ratio1))   {4.1.14}
+            else DrawWCircle(xx,yy,Round(( Exp(Ln(mass)*WormPower/100)/2 )*ratio2/ratio1));
+            if (not Addon.NU) and (i and 1=1) and (worm[i-1]<>nil) then
             begin
               MoveTo(xx,yy);
               oxx:=xx;
@@ -944,6 +1437,19 @@ procedure DrawMap (clr:boolean);
               end;
             end;
           end;
+                if Addon.NU and NuHasWorm then                {4.1.14: track between the two ends}
+        begin
+          SetLineStyle(DashedLn,0,NormWidth);
+          for i:=1 to NuWormN do
+            if (NuWorm[i].tx<>0) or (NuWorm[i].ty<>0) then
+            begin
+              SetColor(IIF(showU,cmWorm xor 8,Black));
+              Abs2Scr(NuWorm[i].x,NuWorm[i].y,xx,yy);
+              Abs2Scr(NuWorm[i].tx,NuWorm[i].ty,oxx,oyy);
+              MoveTo(xx,yy); LineTo(oxx,oyy);
+            end;
+          SetLineStyle(SolidLn,0,NormWidth);
+        end;
         for i:=1 to 100 do
           if ufo[i]<>nil then
           with ufo[i]^ do
@@ -953,6 +1459,7 @@ procedure DrawMap (clr:boolean);
             DrawWCircle(xx,yy,long(radius)*ratio2 div ratio1);
           end;
       end;
+      if Addon.NU and NuShowK then DrawStellar(No); {4.1.1}
 
       if showX and (turn=today) then begin
          mexptr:=MineExplosions;
@@ -1006,7 +1513,7 @@ procedure DrawMap (clr:boolean);
         if UseSmallFont then SetTextStyle(DefaultFont,HorizDir,1);      
       end;
             
-      for i:=1 to 999 do
+      for i:=1 to NUM_SHIPS do
         if (ship[i]<>nil) and (splan[i]<>0) then
         with ship[i]^ do
           if when=turn then
@@ -1033,14 +1540,14 @@ procedure DrawMap (clr:boolean);
         end;
       end;
 
-      for i:=1 to 999 do
+      for i:=1 to NUM_SHIPS do
         if (ship[i]<>nil) and (splan[i]=0) then
         with ship[i]^ do
           if (when=turn) and (owner<>player) then
           if Abs2Scr(x,y,xx,yy) then
             PutPixel(xx,yy,IIF(showE,RaceColor[owner,_S_],Black));
 
-      for i:=1 to 999 do
+      for i:=1 to NUM_SHIPS do
         if (ship[i]<>nil) and (splan[i]=0) then
         with ship[i]^ do
           if (when=turn) and (owner=player) then
@@ -2050,7 +2557,7 @@ procedure SayMission (h:sptr; number:int);
                         end;
         end else begin
           mp:=MIT;
-          while (mp<>nil) and (mp^.mission<>mission) and (mission = 899) do mp:=mp^.next;
+          while (mp<>nil) and (mp^.mission<>mission) do mp:=mp^.next; {4.0a8: was stopped by 'and (mission = 899)'}
           if mp<>nil then s:=mp^.name
                      else s:='Mission '+NStr0(mission);
           xx:=MX0+6*8;
@@ -2080,8 +2587,65 @@ procedure SayMission (h:sptr; number:int);
     end;
   end;
 
+{ 4.0.28: planets.nu.  Ship 'number' has the mission Mine Sweep and stands in a
+  foreign web mine field.  Host order: sweep, decay, web drain - all before
+  the ship moves.  The line says how many units all own sweepers in that web
+  remove, the radius after sweep and decay, and whether the ship is still in
+  the web then (web drain). }
+procedure WebSweepLine (number:word; y0:int);
+  var   i,j,rt,mis : int;
+        d          : real;
+        sw,u       : long;
+        drain      : boolean;
+        sh         : sptr;
+  function RealMission (m:int) : int;
+    begin
+      if m>=900 then RealMission:=m-900 else RealMission:=m;
+    end;
+  function InWeb (s:sptr; m:mptr) : boolean;
+    begin
+      InWeb:=Sqrt(1.0*Sqr(1.0*s^.x-m^.x)+Sqr(1.0*s^.y-m^.y))-Trunc(Sqrt(m^.units))<1;
+    end;
+  begin
+    sh:=TTurn^.data^.ship[number];
+    if (sh=nil) or (sh^.owner<>player) or (sh^.when<>turn) then Exit;
+    if (RealMission(sh^.mission)<>2) or (sh^.fuel<=0) or (sh^.weapons<=0) or (sh^.Wl<=0) then Exit;
+    with TTurn^.data^ do
+    for i:=1 to NUM_MINES do
+      if mines[i]<>nil then
+      if (mines[i]^.web and 1=1) and (mines[i]^.when=turn) and (mines[i]^.owner<>player) and (mines[i]^.units>0) then
+      if InWeb(sh,mines[i]) then
+      begin
+        sw:=0;
+        for j:=1 to NUM_SHIPS do
+          if ship[j]<>nil then
+          if (ship[j]^.owner=player) and (ship[j]^.when=turn) and (RealMission(ship[j]^.mission)=2) and
+             (ship[j]^.fuel>0) and (ship[j]^.weapons>0) and (ship[j]^.Wl>0) then
+            if InWeb(ship[j],mines[i]) then
+              sw:=sw+long(ship[j]^.weapons)*ship[j]^.Wl*ship[j]^.Wl*WebSweepRate;
+        u:=MaxL(mines[i]^.units-sw,0);
+        if u>0 then u:=MaxL(DecayMineUnits(u,Yes),0);
+        rt:=Trunc(Sqrt(u));
+        d:=Sqrt(1.0*Sqr(1.0*sh^.x-mines[i]^.x)+Sqr(1.0*sh^.y-mines[i]^.y));
+        drain:=(u>0) and (d-rt<1);
+        Clear(MX0,y0,639,y0+7);
+        if NuWebImmune(mines[i]^.owner) then             {4.0.29}
+        begin
+          SetColor(LightGreen);
+          OutTextXY(MX0,y0,'W'+NStr0(i)+' -'+NStr0(sw)+' R'+NStr0(rt)+' immune');
+          Exit;
+        end;
+        SetColor(IIF(drain,LightRed,LightGreen));
+        if drain then OutTextXY(MX0,y0,'W'+NStr0(i)+' -'+NStr0(sw)+' R'+NStr0(rt)+' DRAIN')
+                 else OutTextXY(MX0,y0,'W'+NStr0(i)+' -'+NStr0(sw)+' R'+NStr0(rt)+' ok');
+        Exit;
+      end;
+  end;
+
 procedure ShipInfo;
-  var   s       : string[18];
+  var   stw     : string[24]; {4.1.1}
+        stf     : boolean;
+        s       : string[18];
         s1      : string[4];
         s2      : string[79];
         h       : sptr;
@@ -2106,7 +2670,7 @@ procedure ShipInfo;
   begin
     if ltype<>LockS then Exit;
     number:=lock and LockLo;
-    if (number=0) or (number>999) then Exit;
+    if (number=0) or (number>NUM_SHIPS) then Exit;
     Clear(MX0,72,639,359);
     h:=TTurn^.data^.ship[number];
     if (h=nil) or (h^.when<>turn) then Exit;
@@ -2429,6 +2993,17 @@ procedure ShipInfo;
         DrawCheckMark( 623, 72, CheckMarkColor);
         {SetColor(CheckMarkColor); OutTextXY(623,72,CheckMarkChar);}
       end;
+      if ADDON.NU and (turn=today) then WebSweepLine(number,CY0+96); {4.0.28}
+      if ADDON.NU and (turn=today) and (owner=player) then      {4.1.1}
+      begin
+        stw:=StellarWarning(TTurn^.data^.ship[number],stf);
+        if stw<>'' then
+        begin
+          Clear(MX0,CY0+96,639,CY0+103);        { same line as the web sweep forecast: the hazard wins }
+          SetColor(IIF(stf,LightRed,Yellow));
+          OutTextXY(MX0,CY0+96,stw);
+        end;
+      end;
    {$IFDEF VPACC}
       if (turn=today) and PHOST and EnableRemote then begin
         SetColor(cSInfo);
@@ -2613,6 +3188,9 @@ procedure MineInfo;
     with m^ do
     begin
       {Make sure our units already contain this turn's mine decay.}
+      if when<turn then
+        decunits:=AgedMineUnits( units, web, when )     {4.0a19: aged to today}
+      else
       if (web and 4=4) then
         decunits:=DecayMineUnits( units, (web and 1=1) )
       else
@@ -2627,7 +3205,10 @@ procedure MineInfo;
       OutTextXY(MX0,80,'mine '+s+NStr(number));
       SetColor(LightGray);
       if when=turn then OutTextXY(MX0,88,'(now)')
-                   else OutTextXY(MX0,88,'('+NStr(turn-when)+Proper(turn-when,' turn')+' ago)');
+                   else begin
+                     OutTextXY(MX0,88,'('+NStr(turn-when)+Proper(turn-when,' turn')+' ago)');
+                     OutTextXY(MX0,96,'aged, estimate');        {4.0a19}
+                   end;
       c:=RaceColor[owner,_M_];
       SetColor(c);
       OutTextXY(MX0,104,'Center:('+NStr0(x)+','+NStr0(y)+')');
@@ -2686,13 +3267,13 @@ procedure MineInfo;
 {        OutTextXY(MX0,160,'This is equal to:');}
 {        if robot then OutTextXY(MX0,186,'(using 4X bonus)');}
         OutTextXY(MX0,168,'equal to: ('+NStr(UnitsPerTorpRate[owner])+'%)');
-        for i:=1 to 10 do
+        for i:=1 to IIF(ADDON.NU,11,10) do {4.0.29}
         begin
           Str(units/(i*i*(UnitsPerTorpRate[owner]/100)):9:2,s);
           OutTextXY(MX0,168+i*8,s+' '+Torps[i].name);
         end;
        { More info }
-        Y0 := 256;
+        Y0 := 256+IIF(ADDON.NU,8,0); {4.0.29: one torpedo line more}
 
        { Sweep with beam number 10 (best ones) }
         OutTextXY(MX0,Y0 ,'To sweep use:');
@@ -2793,6 +3374,50 @@ procedure IonInfo;
     ObjList;
   end;
 
+{ 4.1.14 }
+procedure NuWormInfo (number:int; w:wptr);
+  var k,y0,d : long;
+      exit_  : boolean;
+  procedure L (c:byte; const t:string);
+    begin
+      SetColor(c); OutTextXY(MX0,y0,t); Inc(y0,8);
+    end;
+  begin
+    k:=number div 2+1;
+    exit_:=Odd(number);
+    if (k<1) or (k>NuWormN) then Exit;
+    y0:=72;
+    L(White,'Wormhole '+NuWorm[k].name);
+    if w^.when>=turn then L(LightGray,'(scanned now)')
+                     else L(LightGray,'('+NStr(turn-w^.when)+Proper(turn-w^.when,' turn')+' ago)');
+    Inc(y0,8);
+    if exit_ then L(Yellow,'Exit only')
+    else if NuWormTwoWay(k) then L(cWInfo,'Entry (two-way)')
+    else if (NuWorm[k].tx=0) and (NuWorm[k].ty=0) then L(cWInfo,'Entry')
+    else L(cWInfo,'Entry (one-way)');
+    if exit_ then L(cWInfo,'From: ('+NStr0(NuWorm[k].x)+','+NStr0(NuWorm[k].y)+')')
+    else if (NuWorm[k].tx=0) and (NuWorm[k].ty=0) then L(cWInfo,'To: not known')
+    else L(cWInfo,'To: ('+NStr0(NuWorm[k].tx)+','+NStr0(NuWorm[k].ty)+')');
+    if (NuWorm[k].tx<>0) or (NuWorm[k].ty<>0) then
+    begin
+      d:=Round(Sqrt(Sqr(1.0*NuWorm[k].tx-NuWorm[k].x)+Sqr(1.0*NuWorm[k].ty-NuWorm[k].y)));
+      L(cWInfo,'Length: '+NStr0(d)+' LY');
+    end;
+    Inc(y0,8);
+    L(cWInfo,'Stability: '+NStr0(NuWorm[k].stab));
+    if NuWorm[k].stab>=96 then L(LightGray,'Highly stable')
+    else if NuWorm[k].stab>=46 then L(LightGray,'Moderately stable')
+    else L(LightRed,'Unstable');
+    if NuWorm[k].stab<100 then L(IIF(NuWorm[k].stab<=45,LightRed,LightGray),'Damage risk: '+NStr0(100-NuWorm[k].stab)+'%');
+    if not exit_ then
+    begin
+      Inc(y0,8);
+      L(LightGray,'Mission 24 at the');
+      L(LightGray,'entry; shields are');
+      L(LightGray,'down afterwards');
+    end;
+  end;
+
 procedure WormInfo;
   var   w,ww    : wptr;
         number  : word;
@@ -2805,6 +3430,12 @@ procedure WormInfo;
     number:=lock and LockLo;
     if (number<0) or (number>199) then Exit;
     w:=TTurn^.data^.worm[number];
+    if Addon.NU and NuHasWorm and (w<>nil) then      {4.1.14}
+    begin
+      NuWormInfo(number,w);
+      ObjList;
+      Exit;
+    end;
     if w<>nil then
     with w^ do
     begin
@@ -2850,6 +3481,101 @@ procedure WormInfo;
       end; {AltWormholes}
     end;
     ObjList;
+  end;
+
+{ 4.1.1: info panel of a stellar object }
+procedure StellarInfo;
+  var   n,y0,k,v,xx,yy : int;
+  procedure L (c:byte; const t:string);
+    begin
+      SetColor(c);
+      OutTextXY(MX0,y0,t);
+      Inc(y0,8);
+    end;
+  begin
+    ClearInfo;
+    if ltype<>LockX then Exit;
+    n:=lock and LockLo;
+    if (n<1) or (n>NuStN) then Exit;
+    y0:=72;
+    with NuSt[n] do
+    begin
+      L(White,name);
+      case kind of
+        stStar :
+          begin
+            if NuNeutronStar(n) then L(LightGray,'Neutron star cluster') else L(LightGray,'Star cluster');
+            Inc(y0,8);
+            L(cUInfo,'Center:('+NStr0(x)+','+NStr0(y)+')');
+            L(cUInfo,'Core   : '+NStr0(r1)+' LY');
+            L(cUInfo,'Halo   : '+NStr0(r2)+' LY');
+            L(cUInfo,'Temp   : '+NStr0(b));
+            L(cUInfo,'Mass   : '+NStr0(a));
+            Inc(y0,8);
+            if not NuNeutronStar(n) then
+            begin
+              if a>0 then k:=Trunc(b/100*(1-r1/Sqrt(a)))+1 else k:=0;
+              L(Yellow,'Radiation at core:');
+              L(Yellow,' up to '+NStr0(k));
+              L(LightGray,'kills crew+clans');
+              L(LightGray,'(cloaked: half)');
+              Inc(y0,8);
+            end;
+            L(LightRed,'Core: ship is lost');
+            L(LightGray,'No mines <10 LY');
+          end;
+        stNebula :
+          begin
+            L(LightGray,'Nebula');
+            Inc(y0,8);
+            L(cUInfo,'Center:('+NStr0(x)+','+NStr0(y)+')');
+            L(cUInfo,'Radius   : '+NStr0(r1)+' LY');
+            L(cUInfo,'Intensity: '+NStr0(a));
+            L(cUInfo,'Gas      : '+NStr0(b));
+            Inc(y0,8);
+            k:=NuNebulaIntensity(x,y);
+            v:=NuNebulaVisibility(k);
+            L(Yellow,'In the centre:');
+            L(Yellow,' density '+NStr0(k));
+            L(Yellow,' seen within '+NStr0(v)+' LY');
+            Inc(y0,8);
+            L(LightGray,'Cloak fails');
+            L(LightGray,' (not adv. cloak)');
+            L(LightGray,'Mines decay 3x');
+            L(LightGray,'No ramscoop');
+          end;
+        stBlackHole :
+          begin
+            L(LightGray,'Black hole');
+            Inc(y0,8);
+            L(cUInfo,'Center:('+NStr0(x)+','+NStr0(y)+')');
+            L(cUInfo,'Core   : '+NStr0(r1)+' LY');
+            L(cUInfo,'9 bands: '+NStr0(a)+' LY each');
+            L(cUInfo,'Outer  : '+NStr0(r2)+' LY');
+            Inc(y0,8);
+            L(LightRed,'Core: ship is lost');
+            L(Yellow,'Max warp at turn');
+            L(Yellow,'end (LY to centre)');
+            Inc(y0,8);
+            for k:=1 to 9 do            {4.1.10}
+              L(LightGray,'Warp '+NStr0(k)+' to '+NStr0(r1+k*a)+' LY');
+            L(LightGray,'faster = lost');
+          end;
+        stDebris :                      {4.1.10}
+          begin
+            L(cUInfo,'Radius: '+NStr0(r1)+' LY');      {4.1.13: short form}
+            if (a>=1) and (a<=NUM_PLANETS) then L(cUInfo,'around planet '+NStr0(a));
+            Inc(y0,8);
+            L(LightRed,'Hulls >=200 kt and');
+            L(LightRed,'big freighters die');
+            L(LightGray,'No mine fields');
+            L(LightGray,'No warp wells');
+            L(LightGray,'No growth');
+          end;
+      end;
+      { 4.1.6: the extent of a clicked nebula circle is part of the map layer
+        (DrawStellar); MouseLtPress redraws the map when it changes }
+    end;
   end;
 
 procedure UFOInfo;
@@ -3058,6 +3784,10 @@ procedure GetObjectCoord (obj:int; var lx,ly:int);
     begin
       lx:=x; ly:=y;
     end else
+    if (otype=LockX) and (nn>=1) and (nn<=NuStN) then   {4.1.1}
+    begin
+      lx:=NuSt[nn].x; ly:=NuSt[nn].y;
+    end else
        { additional check for invalid planet-numbers has fixed two broken vpa.db }
     if (otype=LockP) and (nn<=NUM_PLANETS) then
     begin
@@ -3098,6 +3828,7 @@ procedure MouseLtPress;
         LockI   :       IonInfo;
         LockW   :       WormInfo;
         LockU   :       UFOInfo;
+        LockX   :       StellarInfo; {4.1.1}
         LockP   :       if lbase<>nil then BaseInfo else PlanetInfo;
         LockS   :       ShipInfo;
         else    begin lock:=0; ltype:=0 end;
@@ -3106,6 +3837,13 @@ procedure MouseLtPress;
     end;
     if ltype<>LockS then lship:=nil;
     if ltype<>LockP then lplan:=nil;
+    if Addon.NU and NuShowK then        {4.1.6}
+    begin
+      mx:=0;
+      if (ltype=LockX) and (lock and LockLo>=1) and (lock and LockLo<=NuStN) then
+        if NuSt[lock and LockLo].kind=stNebula then mx:=lock and LockLo;
+      if mx<>NuNebOn then DrawMap(Yes);
+    end;
     CenterMap(lx,ly,No);
     if dline then DrawDistLine;
     if distlock<>0 then LockDistTarget(lx,ly);
@@ -3116,6 +3854,10 @@ procedure MouseLtPress;
     if mEvent<>EvLtPress then mEvent:=0;
     if showF and (turn=today) then ShowForecast; 
   end;
+
+const ScrollStep   : int  = 20;         {4.0a14: step of the automatic scrolling}
+      LastScrollMs : long = 0;
+      scrDt        : long = 0;
 
 procedure MouseRtPress;
 {  var  h       : sptr;}
@@ -3135,7 +3877,7 @@ procedure MouseRtPress;
         Scr2Abs(479,479,sx2,sy1);
         sr:=(sx2-sx1) div 2;
       end;
-      ss:=IIF(mEvent<>0,20,50);
+      ss:=IIF(mEvent<>0,ScrollStep,50); {4.0a14: was 20}
       x00:=x0; y00:=y0;
       if (MouseX<120) and (MapWrap or (sx1>MapX0-sr)) then dec(x0,ss);
       if (MouseX>359) and (MapWrap or (sx2<MapY0+sr)) then inc(x0,ss);
@@ -3499,6 +4241,39 @@ procedure MarkAlignment;
     {MouseOn;}
   end;
 
+{ 4.1.16/4.1.18: K at an own planet - the Randmax line.  Enter keeps what is
+  typed, an empty line gives the planet back to Randgen64. }
+procedure RmxEdit;
+  var pid : int;
+      o,s : string;
+      f   : boolean;
+  begin
+    if (ltype<>LockP) or (lplan=nil) then Exit;
+    if lplan^.owner<>player then Exit;
+    pid:=lock and LockLo;
+    if not RmxGet(pid,o,f) then
+    begin
+      o:=''; f:=No;
+      if not RmxGet(0,s,f) then ;      { is there a randmax.ini at all? }
+    end;
+    MouseDisabled:=True;
+    Clear(0,452,479,479);
+    SetColor(LightGray);
+    OutTextXY(0,456,'Enter = keep   empty + Enter = automatic   Esc = cancel');
+    SetColor(Yellow);
+    OutTextXY(0,468,'Randmax '+NStr0(pid)+':');
+    s:=GetStrMore(13*8,468,40,Copy(o,1,40));
+    if GetStrKey=13 then
+    begin
+      while (Length(s)>0) and (s[1]=' ') do Delete(s,1,1);
+      if s='' then RmxPut(pid,o,No) else RmxPut(pid,s,Yes);
+    end;
+    MouseDisabled:=False;
+    DrawMap(Yes);
+    PlanetInfo;
+    ObjList;
+  end;
+
 procedure SetMarkRadius;
   var   number  : word;
         a       : MapMark;
@@ -3626,6 +4401,7 @@ procedure AlignWayPoint;
     end;
   begin
     if (turn<>today) or (distlock=0) or (not Gravity) or (ltype<>LockP) then Exit;
+    if NuPlanetoid(lock and LockLo) then Exit; {4.1.4}
     with TTurn^.data^ do
     begin
       px:=xyplan[lock and LockLo,1];
@@ -3751,7 +4527,7 @@ procedure TurnsInMemory;
         m:=SizeOf(TurnData);
         with t^.data^ do
         begin
-          for i:=1 to 999 do
+          for i:=1 to NUM_SHIPS do
           begin
             if (i<=NUM_PLANETS) and (planet[i]<>nil) then inc(m,SizeOf(PRec));
             if (i<=NUM_PLANETS) and (base[i]<>nil) then inc(m,SizeOf(BRec));
@@ -3811,12 +4587,7 @@ procedure ResetMouseAndVideo;
   begin
     MouseMove;
     if not useSVGA then
-        asm
-            mov ax,3
-            int 10h
-            mov ax,12h
-            int 10h
-        end;
+        begin end; {PORT: BIOS video mode reset removed}
     ResetMouse;
     DrawRightScreen;
     DrawMap(Yes);
@@ -3964,6 +4735,18 @@ begin
                   end;
 {_e}    ord('E'): begin showE:=not showE; WriteShows; MouseMove; DrawMap(No) end;
 {_i}    ord('I'): begin showI:=not showI; WriteShows; MouseMove; DrawMap(No) end;
+{_k}    ord('K'): if Addon.NU then     {4.1.1; 4.1.2: erase the layer itself, drop a stellar lock}
+                  begin
+                    NuShowK:=not NuShowK;
+                    if not NuShowK then
+                    begin
+                      SetViewPort(0,0,479,479,ClipOn);     {4.1.5: only inside the map}
+                      DrawStellar(Yes);
+                      SetViewPort(0,0,639,479,ClipOn);
+                      if ltype=LockX then begin lock:=0; ltype:=0; ClearInfo end;
+                    end;
+                    WriteShows; MouseMove; DrawMap(Yes);
+                  end;
 {_m}    ord('M'): begin showM:=not showM; WriteShows; MouseMove; DrawMap(No) end;
 {_p}    ord('P'): begin showP:=not showP; WriteShows; MouseMove;
                         if ratioN>=PNRatio then DrawMap(not showP) end;
@@ -4195,6 +4978,7 @@ begin
 {$ENDIF}
 {u}     ord('u'): if RWMode and (distlock=0) and (ltype=LockS) then UnloadShip(lock and LockLo)
 				  else if (ltype=LockM) then AdjustMinefieldUnits;
+{k}     ord('k'): if RWMode and (ltype=LockP) and (lplan<>nil) and (lbase=nil) then RmxEdit;   {4.1.18, was Alt+F in 4.1.16}
 {~u}    $1600   : if RWMode and (ltype=LockP) and (lplan<>nil) and (lbase=nil) then UnloadAllShips;
 {w}     ord('w'): if RWMode and (distlock=0) and (ltype=LockS) then
                   begin
@@ -4249,8 +5033,8 @@ begin
     begin
       ch:=0;
       mEv0:=mEvent; mEvent:=0;
-      if AutoScroll and
-        ((MouseX<8) or (MouseX>471) or (MouseY<8) or (MouseY>477)) then
+      if AutoScroll and (not MouseProgPos) and {4.0a8}
+        ((MouseX<8) or ((MouseX>471) and (MouseRawX<=541)) or (MouseY<14) or (MouseY>465)) and (MouseRawX<=541) then {4.0a7: top/bottom were 8 and 2 pixels; 4.1.5: not over the info panel}
         begin
                 mEv0:=EvRtPress;
                 mEvent:=EvRtPress
@@ -4267,7 +5051,20 @@ begin
                             mt0:=Timer;
                             mt1:=mt0;
                           end;
-        EvRtPress       : if (Timer<mt0) or (Timer>=mt0+2) then
+        EvRtPress       : if mEvent<>0 then
+                          begin         {4.0a14: automatic scrolling in small steps}
+                            scrDt:=MsTimer-LastScrollMs;
+                            if (scrDt>=20) or (scrDt<0) then
+                            begin
+                              if (scrDt>110) or (scrDt<0) then scrDt:=110;
+                              ScrollStep:=Max(1,(20*scrDt+55) div 110);
+                              MouseRtPress;
+                              LastScrollMs:=MsTimer;
+                              mt0:=Timer;
+                            end
+                            else PreciseDelay(1);
+                          end
+                          else if (Timer<mt0) or (Timer>=mt0+2) then
                             begin MouseRtPress; mt0:=Timer end;
         EvCtPress       : begin
                             if KbdFlags and KbdShft<>0 then Zoom(255) else

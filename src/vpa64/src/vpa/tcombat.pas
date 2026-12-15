@@ -1,4 +1,4 @@
-{$I switches.inc}
+{$V-}{$I-}{$PACKRECORDS 1}{$CODEALIGN VARMIN=1}{$CODEALIGN VARMAX=1}{$CODEALIGN CONSTMIN=1}{$CODEALIGN CONSTMAX=1}{$I switches.inc}
 Unit TCombat;           (* The True VGA Planets Combat Simulation *)
 {$A-}
 {DEFINE GR_DEBUG}
@@ -6,7 +6,7 @@ Unit TCombat;           (* The True VGA Planets Combat Simulation *)
 
 Interface
 
-uses    AuxF,VPAData;
+uses TPCompat,    AuxF,VPAData;
 
 const   RotPic  : set of byte =
                 [ 5..7,9..20,29..34,45..47,49,50,54..69,72..74,76..82,85..90,
@@ -25,7 +25,7 @@ const   RotPic  : set of byte =
         __DarkGray      = 11;
         __VeryDarkGray  = 13;
 
-        ImgSize = 104*104 div 2+6; { 104x104 image size }
+        ImgSize = 14*4*104+16; {PORT: was 104*104 div 2+6; a picture 105 wide did not fit} { 104x104 image size }
 
 var     img     : array [LRtype] of ^IntArr;
         pal     : array [0..15,1..3] of byte;
@@ -35,12 +35,43 @@ procedure convertImage(var sr; var dst:array of byte);
 procedure Combat (var vcr:VCRData; Animate:boolean; speed:byte; Sounds,KeyIntr:boolean);
 procedure TCombatInit (VCRPalette:boolean);
 procedure TCombatFinish;
+{ 4.0.29: planets.nu rules that differ from fight to fight.  The values below
+  are those of every THost fight; the simulator changes them for one fight. }
+const   NuTorpMiss : array [LRtype] of int = (35,35);   { torpedoes fired by this side: random 1..100 below this misses }
+        NuTorpDist : array [LRtype] of int = (300,300); { torpedoes of this side fire below this distance }
+        NuFtrDef   : array [LRtype] of int = (0,0);     { % of the fighter shots at this side that miss }
+        NuBeamRate : array [LRtype] of int = (1,1);     { 4.1.15: charge a beam of this side gains per step }
+        NuTorpRate : array [LRtype] of int = (1,1);     { charge a tube of this side gains per step }
+        NuBeamKill : array [LRtype] of int = (0,0);     { crew kill factor of this side's beams, 0 = by race (Privateer 3) }
+        NuCrewDef  : array [LRtype] of int = (0,0);     { % of the crew kill this side does not take }
+procedure NuCombatDefaults;
 procedure LoadPic (lr:LRtype; pic:byte; rot,fli,truncpal,process:boolean);
 procedure SetPal;
 
 Implementation
 
-uses    Graph,StrF,Screen,Keyboard;
+uses    ptcgraph,StrF,Screen,Keyboard;
+
+{ 4.0a13: every wait of the combat animation is a quarter of the DOS value and
+  exact (PreciseDelay); hides Delay of unit AuxF inside this unit }
+procedure Delay (ms:word);
+  begin
+    PreciseDelay(ms/4);
+  end;
+
+{ 4.0a13: rounding of the combat formulas.  THost and PHost round a half to the
+  even number (as Round does), planets.nu rounds a half up. }
+function VRound (x:double) : long;
+  var   r : long;
+  begin
+    if Addon.NU then
+    begin
+      r:=Trunc(x+0.5);
+      if (x+0.5<0) and (r<>x+0.5) then dec(r);  { floor for negative values }
+      VRound:=r;
+    end
+    else VRound:=Round(x);
+  end;
 
 const   SY      = 146;
         SR      = 30;
@@ -499,16 +530,16 @@ procedure Lemmings (lr:LRType);
         if lr=Left then
         begin
             convertImage(Lemming[7-xl and 7,Right],img256);
-            PutImage(xl-4,yl-11,img256,NormalPut);
+            PortPutPic(xl-4,yl-11,img256,NormalPut);
         end
         else
         begin
             convertImage(Lemming[xl and 7,Left],img256);
-            PutImage(xl-4,yl-11,img256,NormalPut);
+            PortPutPic(xl-4,yl-11,img256,NormalPut);
         end
         else
-        if lr=Left then PutImage(xl-4,yl-11,Lemming[7-xl and 7,Right],NormalPut)
-               else PutImage(xl-4,yl-11,Lemming[xl and 7,Left],NormalPut);
+        if lr=Left then PortPutPic(xl-4,yl-11,Lemming[7-xl and 7,Right],NormalPut)
+               else PortPutPic(xl-4,yl-11,Lemming[xl and 7,Left],NormalPut);
         Line(xs[Left],ys[Left],xs[Right],ys[Right]);
         inc(xl,dxl);
         inc(n);
@@ -535,19 +566,19 @@ procedure Lemmings (lr:LRType);
     if useSVGA then
     begin
         convertImage(Lemming[xl and 7,Left],img256);
-        PutImage(xl-4,yl-11,img256,NormalPut);
+        PortPutPic(xl-4,yl-11,img256,NormalPut);
         end
         else
-        PutImage(xl-4,yl-11,Lemming[xl and 7,Left],NormalPut);
+        PortPutPic(xl-4,yl-11,Lemming[xl and 7,Left],NormalPut);
     SetFillStyle(1,Black);
     Bar(xl-dxl-4,yl-11,xl-dxl+3,yl-1);
     if useSVGA then
     begin
         convertImage(Lemming[0,lr],img256);
-        PutImage(xl-5*dxl-4,yl-11,img256,NormalPut);
+        PortPutPic(xl-5*dxl-4,yl-11,img256,NormalPut);
     end
     else
-            PutImage(xl-5*dxl-4,yl-11,Lemming[0,lr],NormalPut);
+            PortPutPic(xl-5*dxl-4,yl-11,Lemming[0,lr],NormalPut);
     Line(xs[Left],ys[Left],xs[Right],ys[Right]);
     Line(xs[lr],ys[lr],xs[lr],ys[lr]-15);
     SetFillStyle(1,White);
@@ -590,13 +621,13 @@ procedure Hit (lr:LRtype; damg,kill:int);
     if Show then
       begin s0:=shld[lr]; d0:=dam[lr]; c0:=crew[lr] end;
     xs:=23+byte(lr)*40;
-    j:=Round(shld[lr]-(damg/(shpw[lr]+1))*80-1);
+    j:=VRound(shld[lr]-(damg/(shpw[lr]+1))*80-1);
     if Show and (s0>0) and (j<=0) then DrawShield(lr,Off);
     if j<0 then
     begin
       shld[lr]:=0;
       j:=-j;
-      dam[lr]:=Round(dam[lr]+(j/(shpw[lr]+1))*80+1);
+      dam[lr]:=VRound(dam[lr]+(j/(shpw[lr]+1))*80+1);
       if (lr=Right) and (planet=1) and (wl[Right]>0) and (damg>1) then
       begin
         k:=10-dam[Right] div 10;
@@ -615,7 +646,9 @@ procedure Hit (lr:LRtype; damg,kill:int);
     end;
     if shld[lr]=0 then
     begin
-      if (lr=Left) or (planet=0) then crew[lr]:=Round(crew[lr]-(kill/(shpw[lr]+1))*80);
+      if (NuCrewDef[lr]>0) and ((lr=Left) or (planet=0)) then       {4.1.15}
+        kill:=VRound(kill*(1-Min(NuCrewDef[lr],100)/100));
+      if (lr=Left) or (planet=0) then crew[lr]:=VRound(crew[lr]-(kill/(shpw[lr]+1))*80);
       if crew[lr]<0 then crew[lr]:=0;
       if Show and ((lr=Left) or (planet=0)) then
       begin
@@ -770,9 +803,10 @@ procedure FireBeam (lr:LRtype; n:int);
       bexpl0:=Beams[wl[lr]].expl;
       bkill0:=Beams[wl[lr]].kill;
     end;
-    damg:=Round((bexpl0*bb[lr,n])/100);
-    kill:=Round((bkill0*bb[lr,n])/100);
-    if race[lr]=5 then kill:=kill*3;
+    damg:=VRound((bexpl0*bb[lr,n])/100);
+    kill:=VRound((bkill0*bb[lr,n])/100);
+    if NuBeamKill[lr]>0 then kill:=kill*NuBeamKill[lr]      {4.1.15}
+    else if race[lr]=5 then kill:=kill*3;
     if Show then
     begin
       i:=Random(nlas[nlr])+1;
@@ -818,6 +852,17 @@ procedure FireAFB (lr:LRtype; n:int);
 
 var     texpl0,tkill0   : int;
 
+procedure NuCombatDefaults;
+  begin
+    NuTorpMiss[Left]:=35;  NuTorpMiss[Right]:=35;
+    NuTorpDist[Left]:=300; NuTorpDist[Right]:=300;
+    NuFtrDef[Left]:=0;     NuFtrDef[Right]:=0;
+    NuBeamRate[Left]:=1;   NuBeamRate[Right]:=1;
+    NuTorpRate[Left]:=1;   NuTorpRate[Right]:=1;
+    NuBeamKill[Left]:=0;   NuBeamKill[Right]:=0;
+    NuCrewDef[Left]:=0;    NuCrewDef[Right]:=0;
+  end;
+
 procedure FireTorpedo (lr:LRtype; n:byte);
   var   damg,kill,xx,yy,y0      : int;
         nlr                     : LRtype;
@@ -825,7 +870,7 @@ procedure FireTorpedo (lr:LRtype; n:byte);
         i,dy,mdy                : byte;
   begin
     nlr:=LRtype(byte(lr) xor 1);
-    yeah:=RND(1,100)>=35;
+    yeah:=RND(1,100)>=NuTorpMiss[lr]; {4.0.29: was 35}
     if Show then
     begin
       y0:=SY+(n-(launs[lr]+1) div 2)*TR;
@@ -851,7 +896,7 @@ procedure FireTorpedo (lr:LRtype; n:byte);
     end;
     if yeah then           { hit! }
     begin
-      if tl[lr] in [1..10] then
+      if tl[lr] in [1..11] then {4.0.29: Quantum}
       begin
         texpl0:=Torps[tl[lr]].expl;
         tkill0:=Torps[tl[lr]].kill;
@@ -916,7 +961,8 @@ procedure MoveFighters;
       if (aa[lr,i]=1) and (Abs(dd[lr,i]-SX[nlr])<20) then
       begin
         Beam(dd[lr,i],fy[i],x[nlr]+ftr[nlr,i,1],y[nlr]+ftr[nlr,i,2],_Red,0);
-        Hit(nlr,2,2);
+        {4.0.29: elusive ships, Fed frigates: part of the fighter shots miss}
+        if (NuFtrDef[nlr]<=0) or (RND(1,100)>NuFtrDef[nlr]) then Hit(nlr,2,2);
         if Show then GetStep;
       end;
     end;
@@ -960,8 +1006,10 @@ procedure RechargeLasers (lr:LRtype);
     if weaps[lr]>0 then
       for i:=1 to weaps[lr] do
       begin
-        inc(bb[lr,i],RND(0,1));
-        if bb[lr,i]>100 then bb[lr,i]:=100 else Laser(lr,i);
+        if NuBeamRate[lr]<=1 then inc(bb[lr,i],RND(0,1))
+        else if bb[lr,i]<100 then inc(bb[lr,i],RND(0,1)*NuBeamRate[lr])    {4.1.15: as the planets.nu player, 101 is possible}
+        else if RND(0,1)=0 then ;                                          { the random number is used all the same }
+        if (bb[lr,i]>100) and (NuBeamRate[lr]<=1) then bb[lr,i]:=100 else Laser(lr,i);
       end;
   end;
 
@@ -1074,10 +1122,10 @@ procedure Battle;
         if useSVGA then
         begin
           convertImage(img[Left]^,img256);
-          PutImage(x[Left],y[Left],img256,NormalPut)
+          PortPutPic(x[Left],y[Left],img256,NormalPut)
         end
     else
-        PutImage(x[Left],y[Left],img[Left]^,NormalPut);
+        PortPutPic(x[Left],y[Left],img[Left]^,NormalPut);
         if planet=0 then
         begin
           x1:=Max( Min(SX[Right]-szx[Right] div 2,640-szx[Right]) ,  xx+10 );
@@ -1091,10 +1139,10 @@ procedure Battle;
         if useSVGA then
         begin
           convertImage(img[Right]^,img256);
-          PutImage(x[Right],y[Right],img256,NormalPut);
+          PortPutPic(x[Right],y[Right],img256,NormalPut);
         end
     else
-        PutImage(x[Right],y[Right],img[Right]^,NormalPut);
+        PortPutPic(x[Right],y[Right],img[Right]^,NormalPut);
         Delay(WAIT);
         GetStep;
       end;
@@ -1116,7 +1164,7 @@ procedure Battle;
           if (RND(1,20)<7) and (bb[Right,i]>50) then FireBeam(Right,i);
 
       for lr:=Left to Right do
-      if (Dist<300) and (launs[lr]>0) and (tfn[lr]>0) then    { fire torpedoes }
+      if (Dist<NuTorpDist[lr]) and (launs[lr]>0) and (tfn[lr]>0) then {4.0.29: was 300}    { fire torpedoes }
         for i:=1 to launs[lr] do
           if tfn[lr]>0 then
           begin
@@ -1134,7 +1182,7 @@ procedure Battle;
                 GetStep;
               end;
             end;
-            inc(cc[lr,i]);          { recharge }
+            inc(cc[lr,i],NuTorpRate[lr]);          { recharge } {4.1.15}
             Launcher(lr,i);
           end;
 
@@ -1169,10 +1217,10 @@ procedure Battle;
         if useSVGA then
         begin
         convertImage(img[lr]^,img256);
-        PutImage(x[lr],y[lr],img256,OrPut);
+        PortPutPic(x[lr],y[lr],img256,OrPut);
     end
     else
-        PutImage(x[lr],y[lr],img[lr]^,OrPut);
+        PortPutPic(x[lr],y[lr],img[lr]^,OrPut);
         if Beep and (pic[lr]=ExplPic) then
         begin
           for i:=1 to 150 do
@@ -1202,6 +1250,14 @@ procedure LoadPic (lr:LRtype; pic:byte; rot,fli,truncpal,process:boolean);
         i,k             : int;
         f               : file;
         buf_ofs         : word;
+        rb,fb,ob,tmp    : PByte;        {PORT}
+        si,di,li,base,o : longint;
+        m,bt            : byte;
+        c1,c2,ya,yb,bpl,nl,xx,yy,kk : longint;
+  function FB0 (idx:longint) : byte;    { work buffer, 0 outside }
+    begin
+      if (idx<0) or (idx>=104*104) then FB0:=0 else FB0:=fb[idx];
+    end;
   begin
     if (pic<=0) or (pic>151) then begin pic:=111; rot:=No end;
     if OpenFile(f,ResName,0,No) then
@@ -1211,345 +1267,127 @@ procedure LoadPic (lr:LRtype; pic:byte; rot,fli,truncpal,process:boolean);
       CloseData(f);
     end;
     buf_ofs := Ofs(buf^);
-    asm
-        cld
-        push    ds
-
-        push    ds              {* get palette *}
-        pop     es
-        lea     di,pal+3
-        cmp     lr,0
-        jz      @@1
-        add     di,3*5
-@@1:    lds     si,rbuf
-        add     si,POffs
-        mov     cx,3*5
-@@2:    lodsw
-        stosb
-        loop    @@2
-
-        pop     ds
-    end;
+    {PORT: translated from assembler}
+    rb:=PByte(rbuf);
+    { palette: 5 colours of the picture -> colours 1..5 (left) or 6..10 (right) }
+    kk:=3; if lr<>Left then kk:=3+3*5;
+    for i:=0 to 3*5-1 do PByte(@pal)[kk+i]:=rb[POffs+2*i];
+    ob:=PByte(img[lr]);
     if process then
-    asm
-        push    ds
-
-        les     di,buf          {* convert rbuf to buf *}
-        lds     si,rbuf
-        add     si,4
-        push    di
-        xor     ax,ax
-        mov     cx,104*52
-        rep     stosw           { clear buf }
-        pop     di
-        mov     dl,93
-@@15:   mov     dh,0001b        { init bit plane mask }
-@@14:   push    di
-        mov     cl,13
-@@13:   lodsb
-        xchg    al,ah
-        mov     ch,8
-@@12:   rcl     ah,1
-        jnc     @@11
-        or      es:[di],dh
-@@11:   inc     di
-        dec     ch
-        jnz     @@12            { store 8 pixels }
-        dec     cl
-        jnz     @@13            { store 1 line = 13*8 pixels }
-        lodsb                   { skip 14th byte of rbuf }
-        pop     di              { return to the 1st pixel in line }
-        shl     dh,1
-        and     dh,1111b
-        jnz     @@14            { process 4 bit planes }
-        add     di,104          { next line }
-        dec     dl
-        jnz     @@15            { process 93 lines }
-
-        pop     ds
-        cmp     truncpal,0
-        jz      @@40
-        push    ds
-
-        lds     si,buf          {* black out 6..10 colored pixels *}
-        mov     cx,104*104      {* shift palette 1..5 -> 6..10 if Right *}
-@@31:   lodsb
-        cmp     al,6
-        jb      @@33
-        cmp     al,10
-        ja      @@33
-        mov     byte ptr [si-1],0
-        jmp     @@32
-@@33:   cmp     lr,0
-        jz      @@32
-@@34:   cmp     al,1
-        jb      @@32
-        cmp     al,5
-        ja      @@32
-        add     byte ptr [si-1],5
-@@32:   dec     cx
-        jnz     @@31
-
-        pop     ds
-@@40:   cmp     rot,0
-        jz      @@4
-        push    ds
-        push    bp
-
-        lds     si,buf          {* rotate buf *}
-        mov     di,si           { si -----> di }
-        add     di,103          { ^ +------+ | }
-        mov     bp,si           { | |      | | }
-        add     bp,103*104      { | |      | | }
-        mov     bx,bp           { | +------+ V }
-        add     bx,103          { bp <----- bx }
-        mov     dl,103
-        mov     cl,52
-@@41:   push    si
-        push    di
-        push    bp
-        push    bx
-        mov     ch,dl
-@@42:   mov     al,[si]
-        xchg    al,[di]
-        xchg    al,[bx]
-        xchg    al,ds:[bp]
-        mov     [si],al
-        inc     si
-        add     di,104
-        dec     bx
-        sub     bp,104
-        dec     ch
-        jnz     @@42
-        pop     bx
-        pop     bp
-        pop     di
-        pop     si
-        add     si,105
-        add     di,103
-        sub     bp,103
-        sub     bx,105
-        dec     dl
-        dec     dl
-        dec     cl
-        jnz     @@41
-
-        pop     bp
-        pop     ds
-@@4:
-        cmp     fli,0
-        jz      @@5
-        push    ds
-
-        lds     si,buf          {* x-flip buf *}
-        mov     di,si
-        add     di,103
-        mov     cl,104
-@@51:   push    si
-        push    di
-        mov     ch,52
-@@52:   mov     al,[si]
-        xchg    al,[di]
-        mov     [si],al
-        inc     si
-        dec     di
-        dec     ch
-        jnz     @@52
-        pop     di
-        pop     si
-        add     si,104
-        add     di,104
-        dec     cl
-        jnz     @@51
-
-        pop     ds
-@@5:
-        push    ds
-
-        les     di,buf          {* black out left or right edge of buf *}
-        lds     si,buf
-        xor     al,al
-        cmp     lr,0
-        jz      @@61
-        add     si,103
-@@61:   mov     cl,104
-@@62:   mov     [si],al
-        add     si,104
-        dec     cl
-        jnz     @@62
-
-        push    di              {* find real image edges *}
-        xor     al,al
-        mov     cx,104*104
-        repe    scasb
-        dec     di
-        mov     ax,di
-        sub     ax, buf_ofs     { figure out relative position in image  -sr }
-        mov     cl,104
-        div     cl
-        mov     bl,al           { bl = upper edge y }
-        pop     di
-        push    di
-        add     di,104*104-1
-        xor     al,al
-        mov     cx,104*104
-        std
-        repe    scasb
-        cld
-        inc     di
-        mov     ax,di
-        sub     ax, buf_ofs     { figure out relative position in image  -sr }
-        mov     cl,104
-        div     cl
-        mov     bh,al           { bh = lower edge y }
-        cmp     bl,bh
-        jbe     @@63
-        xchg    bl,bh
-@@63:   pop     di
-        xor     al,al
-        mov     si,di
-        mov     cl,104
-@@64:   push    si
-        mov     ch,104
-@@65:   cmp     [si],al
-        jnz     @@66
-        add     si,104
-        dec     ch
-        jnz     @@65
-        pop     si
-        inc     si
-        dec     cl
-        jnz     @@64
-        jmp     @@67
-@@66:   pop     si
-@@67:   mov     dl,104
-        sub     dl,cl           { dl = left edge x }
-        cmp     lr,0
-        jnz     @@78
-        dec     dl
-@@78:   mov     si,di
-        add     si,103
-        mov     cl,104
-@@68:   push    si
-        mov     ch,104
-@@69:   cmp     [si],al
-        jnz     @@60
-        add     si,104
-        dec     ch
-        jnz     @@69
-        pop     si
-        dec     si
-        dec     cl
-        jnz     @@68
-        jmp     @@70
-@@60:   pop     si
-@@70:   mov     dh,cl           { dh = right edge x }
-        cmp     lr,0
-        jz      @@79
-        inc     dh
-@@79:   cmp     dl,dh
-        jbe     @@71
-        xchg    dl,dh
-@@71:   xor     ax,ax
-        mov     al,dl
-        mov     x1,ax
-        mov     al,dh
-        mov     x2,ax
-        mov     al,bl
-        mov     y1,ax
-        mov     al,bh
-        mov     y2,ax
-
-        pop     ds
-@@6:
-        push    ds
-
-        xor     bx,bx           {* convert buf to img *}
-        mov     bl,lr
-        shl     bx,2            { bh=0!!! used below }
-        les     di,dword ptr img[bx]
-        push    di              { preserve img start address }
-        add     di,4
-        lds     si,buf
-        mov     ax,y1
-        mov     ah,104
-        mul     ah
-        add     si,ax
-        add     si,x1           { start with the UL edge }
-        mov     dx,y2
-        sub     dx,y1
-        inc     dx              { process y2-y1+1 lines }
-        mov     ax,x2
-        sub     ax,x1
-        shr     ax,3
-        inc     ax
-        mov     bl,al           { process (x2-x1)/8+1 byte in each line }
-@@25:   mov     dh,1000b        { init bit plane mask }
-@@24:   push    si
-        mov     cl,bl
-@@23:   mov     ch,8
-@@22:   lodsb
-        and     al,dh
-        cmp     bh,al           { bh=0 here! }
-        rcl     ah,1            { bit C=1 means al<>0, C=0 means al=0 }
-        dec     ch
-        jnz     @@22            { 8 pixels read }
-        xchg    al,ah
-        stosb
-        dec     cl
-        jnz     @@23            { store 1 bit line = bl*8 pixels }
-        pop     si              { return to the 1st pixel in line }
-        shr     dh,1
-        jnz     @@24            { process 4 bit planes }
-        add     si,104          { next line }
-        dec     dl
-        jnz     @@25            { process y2-y1+1 lines }
-
-        pop     di              { restore img start address }
-        mov     ax,x2           {* write img header *}
-        sub     ax,x1
-        stosw
-        mov     ax,y2
-        sub     ax,y1
-        stosw
-
-        pop     ds
+    begin
+      fb:=PByte(buf);
+      FillChar(fb^,104*104,0);
+      { 93 lines, 4 bit planes of 13 bytes (+1 unused) each, plane 0 first }
+      si:=4;
+      for yy:=0 to 92 do
+      begin
+        m:=1;
+        while m<16 do
+        begin
+          di:=yy*104;
+          for i:=0 to 12 do
+          begin
+            bt:=rb[si]; Inc(si);
+            for kk:=7 downto 0 do
+            begin
+              if bt and (1 shl kk)<>0 then fb[di]:=fb[di] or m;
+              Inc(di);
+            end;
+          end;
+          Inc(si);
+          m:=m shl 1;
+        end;
+      end;
+      if truncpal then                  { colours 6..10 -> black; right ship: 1..5 -> 6..10 }
+        for li:=0 to 104*104-1 do
+        begin
+          bt:=fb[li];
+          if (bt>=6) and (bt<=10) then fb[li]:=0
+          else if (lr<>Left) and (bt>=1) and (bt<=5) then fb[li]:=bt+5;
+        end;
+      if rot then                       { quarter turn clockwise }
+      begin
+        GetMem(tmp,104*104);
+        Move(fb^,tmp^,104*104);
+        for yy:=0 to 103 do
+          for xx:=0 to 103 do fb[xx*104+(103-yy)]:=tmp[yy*104+xx];
+        FreeMem(tmp,104*104);
+      end;
+      if fli then                       { mirror left-right }
+        for yy:=0 to 103 do
+          for xx:=0 to 51 do
+          begin
+            bt:=fb[yy*104+xx];
+            fb[yy*104+xx]:=fb[yy*104+103-xx];
+            fb[yy*104+103-xx]:=bt;
+          end;
+      if lr=Left then kk:=0 else kk:=103;       { black out the outer column }
+      for yy:=0 to 103 do fb[yy*104+kk]:=0;
+      { real picture edges }
+      li:=0;
+      while (li<104*104) and (fb[li]=0) do Inc(li);
+      if li>=104*104 then li:=104*104-1;
+      ya:=li div 104;
+      li:=104*104-1;
+      while (li>=0) and (fb[li]=0) do Dec(li);
+      if li<0 then li:=0;
+      yb:=li div 104;
+      if ya>yb then begin kk:=ya; ya:=yb; yb:=kk end;
+      c1:=104;
+      for xx:=103 downto 0 do
+        for yy:=0 to 103 do if fb[yy*104+xx]<>0 then c1:=xx;
+      if lr=Left then Dec(c1);
+      c2:=0;
+      for xx:=0 to 103 do
+        for yy:=0 to 103 do if fb[yy*104+xx]<>0 then c2:=xx+1;
+      if lr<>Left then Inc(c2);
+      c1:=c1 and 255; c2:=c2 and 255;
+      if c1>c2 then begin kk:=c1; c1:=c2; c2:=kk end;
+      x1:=c1; x2:=c2; y1:=ya; y2:=yb;
+      { work buffer -> bitmap: per line 4 planes, plane 3 first }
+      o:=4;
+      base:=longint(y1)*104+x1;
+      nl:=(y2-y1+1) and 255;
+      bpl:=(x2-x1) shr 3+1;
+      if bpl>14 then bpl:=14;
+      for yy:=1 to nl do
+      begin
+        m:=8;
+        while m>0 do
+        begin
+          li:=base;
+          for i:=1 to bpl do
+          begin
+            bt:=0;
+            for kk:=1 to 8 do
+            begin
+              bt:=bt shl 1;
+              if FB0(li) and m<>0 then bt:=bt or 1;
+              Inc(li);
+            end;
+            ob[o]:=bt; Inc(o);
+          end;
+          m:=m shr 1;
+        end;
+        Inc(base,104);
+      end;
+      PWord(ob)^:=x2-x1;
+      PWord(ob+2)^:=y2-y1;
     end
-    else asm
-        push    ds
-
-        xor     bx,bx           {* convert rbuf to img *}
-        mov     bl,lr
-        shl     bx,2
-        les     di,dword ptr img[bx]
-        lds     si,rbuf
-        add     si,4
-
-        xor     ax,ax           { write img header }
-        mov     x1,ax
-        mov     y1,ax
-        mov     ax,103
-        mov     x2,ax
-        stosw
-        mov     ax,92
-        mov     y2,ax
-        stosw
-
-        mov     dh,93                   { convert data }
-@@100:  push    si
-        add     si,3*14
-        mov     dl,4
-@@101:  mov     cx,13
-        rep     movsb
-        sub     si,13+14
-        dec     dl
-        jnz     @@101
-        pop     si
-        add     si,4*14
-        dec     dh
-        jnz     @@100
-
-        pop     ds
+    else begin                          { whole picture 104x93, unchanged }
+      x1:=0; y1:=0; x2:=103; y2:=92;
+      PWord(ob)^:=103;
+      PWord(ob+2)^:=92;
+      o:=4; si:=4;
+      for yy:=0 to 92 do
+      begin
+        for kk:=3 downto 0 do
+        begin
+          Move(rb[si+kk*14],ob[o],13);
+          Inc(o,13);
+        end;
+        Inc(si,4*14);
+      end;
     end;
     x01:=x1; y01:=y1; x02:=x2; y02:=y2;
   end;
@@ -1624,49 +1462,9 @@ procedure SetPal;
    {$IFDEF VPAMM}
     for i:=1 to 15 do SetRGBPalette(i, 4*pal[i,1], 4*pal[i,3], 4*pal[i,2]);
    {$ELSE}
-    asm
-        push    ss
-        pop     es
-
-        mov     ax,1017h                { get RGB all }
-        lea     dx,rgb
-        xor     bx,bx
-        mov     cx,256
-        int     10h
-
-        mov     ax,1009h                { get pal17 }
-        lea     dx,pal17
-        int     10h
-
-        cld
-        xor     bx,bx
-        lea     di,rgb
-@@1:    mov     ax,bx
-        mov     si,ax
-        shl     ax,1
-        add     si,ax
-        add     si,offset pal
-        xor     ax,ax
-        lea     di,pal17
-        mov     al,es:[di+bx]
-        lea     di,rgb
-        add     di,ax
-        shl     ax,1
-        add     di,ax
-        movsb
-        lodsw
-        xchg    al,ah           { RBG -> RGB }
-        stosw
-        inc     bx
-        cmp     bl,0Fh
-        jbe     @@1
-
-        mov     ax,1012h
-        lea     dx,rgb
-        xor     bx,bx
-        mov     cx,256
-        int     10h
-    end;
+    {PORT: the DOS code wrote the 16 colours into the VGA colour registers.
+     pal holds red, blue, green with 6 bits each.}
+    for i:=0 to 15 do SetRGBPalette(i, 4*pal[i,1], 4*pal[i,3], 4*pal[i,2]);
    {$ENDIF}
   end;
 
@@ -1799,7 +1597,7 @@ procedure TCombatFinish;
     FreeMem(img[Left],ImgSize);
     FreeMem(img[Right],ImgSize);
         if useSVGA then
-                SetGraphMode(3);
+                PortSetGraphMode(3);
   end;
 
 End.

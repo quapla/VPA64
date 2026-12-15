@@ -1,4 +1,4 @@
-Unit    StrF;           (* String Functions *)
+{$V-}{$I-}{$PACKRECORDS 1}{$CODEALIGN VARMIN=1}{$CODEALIGN VARMAX=1}{$CODEALIGN CONSTMIN=1}{$CODEALIGN CONSTMAX=1}Unit    StrF;           (* String Functions *)
 {$C MOVEABLE PRELOAD PERMANENT}
 
 Interface
@@ -8,7 +8,7 @@ type    str20   = string[20];
 	str79   = string[79];
   str30   = string[30];
   str60   = string[60];
-	filename= string[12];
+	filename= string[24]; {4.0a5: was 12; VPA64 names are longer than 8.3}
 	fileext	= string[3];
 
 procedure LTrim (var s:string);
@@ -329,76 +329,38 @@ function PosInStr (var s1,s2: string) : byte;
 
 function ItemPos (var s1:string; var s) : word;	{ item no. is 0-based }
   { s MUST be terminated with two spaces }
+  var p     : PChar;
+      n,i,l : word;
   begin
-    asm
-	push	ds
-	cld
-	les	di,s
-	lds	si,s1
-	lodsb
-	xchg	al,ah		{ ah = ls1 }
-	mov	al,' '		{ al = ' ' }
-	xor	bx,bx		{ bx = item no. }
-	mov	dx,si		{ preserve s1[1] addr in dx }
-
-@@4:	mov	cl,ah
-	xor	ch,ch
-@@1:	cmp	es:[di],al
-	je	@@2
-	cmpsb
-	jne	@@2
-	loop	@@1
-@@2:    cmp	es:[di],al
-	jne	@@5
-	jcxz	@@3
-@@5:	mov	cx,$FFFF
-	repne	scasb		{ di -> next item }
-	mov	si,dx		{ si -> s1[1] }
-	inc	bx
-	cmp	es:[di],al	{ end of s ? }
-	jne	@@4
-
-@@3:	mov	@Result,bx	{ ItemPos:=bx }
-	pop	ds
-    end;
+    p:=PChar(@s); n:=0; l:=Length(s1);
+    repeat
+      i:=0;
+      while (i<l) and (p^<>' ') and (p^=s1[i+1]) do begin Inc(p); Inc(i) end;
+      if (i=l) and (p^=' ') then begin ItemPos:=n; Exit end;
+      while p^<>' ' do Inc(p);
+      Inc(p);
+      Inc(n);
+    until p^=' ';
+    ItemPos:=n;
   end;
 
 procedure ItemStr (var s; n:word; var s1:string);
   { item #n terminated by a space must exist in s }
   { s1 must be big enough to store the item string }
   { n is 0-based }
+  var p : PChar;
+      l : byte;
   begin
-    asm
-	push	ds
-	cld
-	les	di,s
-	cmp	n,0
-	je	@@2
-	mov	al,' '
-	mov	cx,$FFFF
-@@1:	repne	scasb		{ find n-th occurrence of ' ' }
-	dec	n
-	jne	@@1
-@@2:	push	es
-	pop	ds
-	push	di
-	pop	si
-	les	di,s1
-	push	di		{ preserve s1[0] addr }
-	inc	di
-	xor	cx,cx
-@@3:	lodsb
-	cmp	al,' '
-	je	@@4
-	stosb
-	inc	cx
-	jmp	@@3
-@@4:	pop	di
-	xchg	al,cl
-	stosb
-
-	pop	ds
+    p:=PChar(@s);
+    while n<>0 do
+    begin
+      while p^<>' ' do Inc(p);
+      Inc(p);
+      Dec(n);
     end;
+    l:=0;
+    while p^<>' ' do begin Inc(l); s1[l]:=p^; Inc(p) end;
+    s1[0]:=char(l);
   end;
 
 End.

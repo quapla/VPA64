@@ -290,7 +290,7 @@ begin
 
       lStrID := strtok(lLine, ' '+ #9);
       val(lStrID, lID, lCode);
-      if (lCode <> 0) or (lID < 0) or (lID > 500)
+      if (lCode <> 0) or (lID < 0) or (lID > RM_NUM_PLANETS)
       then rm_LogMessage('Error: Illegal planet ID "' + lStrID + '" in file ' + rm_RandmaxIniName, RM_LOG)
       else begin
         if (rm_PlanetOrders[lID] = nil)
@@ -962,6 +962,45 @@ end;
 { **********************************************
   execute commands for all planets
   **********************************************}
+{ RANDMAX64 3.5: the player's race of a planets.nu game (VPA64NU.INI, "Race = n"
+  in [GAME]); 0 if not known.  The planet file of such a game also holds
+  planets of other players that were merely seen - without -p they must not
+  be worked on (unknown values, -1, ended in runtime error 207). }
+function rm_NuRace(pDir: String): Integer;
+var
+  lFile: Text;
+  lLine, lKey: String;
+  lPos, lVal, lCode: Integer;
+begin
+  rm_NuRace := 0;
+{$i-}
+  Assign(lFile, pDir + '\VPA64NU.INI');
+  Reset(lFile);
+  if (ioresult <> 0) then exit;
+  while not(eof(lFile)) do begin
+    Readln(lFile, lLine);
+    if (ioresult <> 0) then break;
+    lPos := Pos('=', lLine);
+    if (lPos > 0) then begin
+      lKey := UpCase(Copy(lLine, 1, lPos - 1));
+      while (Length(lKey) > 0) and (lKey[Length(lKey)] in [' ', #9]) do Delete(lKey, Length(lKey), 1);
+      if (lKey = 'RACE') then begin
+        lLine := Copy(lLine, lPos + 1, 255);
+        while (Length(lLine) > 0) and (lLine[1] in [' ', #9]) do Delete(lLine, 1, 1);
+        while (Length(lLine) > 0) and (lLine[Length(lLine)] in [' ', #9, #13]) do Delete(lLine, Length(lLine), 1);
+        Val(lLine, lVal, lCode);
+        if (lCode = 0) and (lVal >= 1) and (lVal <= 11) then rm_NuRace := lVal;
+        break;
+      end;
+    end;
+  end;
+  Close(lFile);
+  if (ioresult <> 0) then ;
+{$i+}
+end;
+
+const rm_NuRaceTold : Boolean = False;
+
 procedure rm_ProcessPlanets;
 var
   lPlanetID: Integer;
@@ -970,10 +1009,17 @@ var
   lFC: rm_FriendlyCodeType;
   lintNatTax, lintColTax: Integer;
 begin
+  { RANDMAX64 3.5 }
+  if rm_NuHost and (rm_Player = 0) then begin
+    rm_Player := rm_NuRace(rm_PlayerDirectory);
+    if (rm_Player <> 0) and not rm_NuRaceTold then writeln('planets.nu game, no -p given: working on the planets of player ', rm_Player, ' only');
+    rm_NuRaceTold := True;
+  end;
   for lPlanetID := 1 to RM_NUM_PLANETS do begin
     if (rm_IsPlanetExist(lPlanetID)) then begin
 
       rm_GetPlanetData(lPlanetID, lPlanet);
+      if (lPlanet.clans < 0) then continue;        { RANDMAX64 3.5: a planet that was only seen }
       { are we restricted to a certain player? }
       if ((rm_Player = 0) or ((rm_player in [1..11]) and (rm_player = lPlanet.owner)))
          and (lPlanet.Owner > 0) then begin
@@ -1022,15 +1068,59 @@ begin
   end;
 end;
 
+{ RANDMAX64: is the game in pDir a planets.nu game?  Yes if c2nu.pl has written
+  VPA64NU.INI there, or if VPA64ADDON.INI / VPAADDON.INI says "NU = Yes". }
+function rm_DetectNu(pDir: String): Boolean;
+var
+  lFile: Text;
+  lLine, lKey, lVal: String;
+  lPos, lTry: Integer;
+  lName: String;
+begin
+  rm_DetectNu := False;
+{$i-}
+  Assign(lFile, pDir + '\VPA64NU.INI');
+  Reset(lFile);
+  if (ioresult = 0) then begin
+    Close(lFile);
+    if (ioresult <> 0) then ;
+    rm_DetectNu := True;
+    exit;
+  end;
+  for lTry := 1 to 2 do begin
+    if (lTry = 1) then lName := 'VPA64ADDON.INI' else lName := 'VPAADDON.INI';
+    Assign(lFile, pDir + '\' + lName);
+    Reset(lFile);
+    if (ioresult = 0) then begin
+      while not(eof(lFile)) and (ioresult = 0) do begin
+        Readln(lFile, lLine);
+        lPos := Pos('=', lLine);
+        if (lPos > 0) then begin
+          lKey := UpCase(Copy(lLine, 1, lPos - 1));
+          lVal := UpCase(Copy(lLine, lPos + 1, 255));
+          while (Length(lKey) > 0) and (lKey[Length(lKey)] in [' ', #9]) do Delete(lKey, Length(lKey), 1);
+          while (Length(lKey) > 0) and (lKey[1] in [' ', #9]) do Delete(lKey, 1, 1);
+          while (Length(lVal) > 0) and (lVal[1] in [' ', #9]) do Delete(lVal, 1, 1);
+          if (lKey = 'NU') and (Copy(lVal, 1, 3) = 'YES') then rm_DetectNu := True;
+        end;
+      end;
+      Close(lFile);
+      if (ioresult <> 0) then ;
+      exit;                             { the first file that exists decides }
+    end;
+  end;
+{$i+}
+end;
+
 { **********************************************
   Main procedure
   **********************************************}
 function rm_Main(pCommandline: String): Boolean;
 begin
 {$ifdef RANDMAX_DOS}
-  writeln('RANDMAX V3.0 by Steffen Pietsch and Thomas Voigt');
-  writeln('RANDMAX V3.4 bugfixed & optimized for Planets.NU by Quapla');
-  writeln('RANDMAX was invoked with parameters: RANDMAX.EXE' + pCommandLine);
+  writeln('RANDMAX64 3.5 (Win64, bis 2047 Planeten/Schiffe) - Randmax V3.0 (c) Steffen Pietsch, Thomas Voigt;');
+  writeln('V3.4 bugfixed & optimized for Planets.NU by Quapla; 64-bit rewrite 2026 by Steffen Frey and Claude.ai');
+  writeln('RANDMAX64 was invoked with parameters ' + pCommandLine);
 {$endif}
   { init core randmax data }
   rm_InitRandmax;
@@ -1038,6 +1128,13 @@ begin
 
   { find out in which directory we are working }
   rm_ParseCommandLine(pCommandLine, false);
+
+  { RANDMAX64: planets.nu game? }
+  rm_NuHost := rm_DetectNu(rm_PlayerDirectory);
+{$ifdef RANDMAX_DOS}
+  if rm_NuHost
+  then writeln('planets.nu game found (VPA64NU.INI / NU = Yes in VPA64ADDON.INI): same as -x');
+{$endif}
 
 
   { parse randmax.ini }
@@ -1049,7 +1146,9 @@ begin
   { again - command line overrides randmax.ini third section }
   rm_ParseCommandLine(pCommandLine, true);
   
-  if rm_RandmaxConfig.DefaultUSENU then        writeln('RANDMAX calculating with NU Structures');
+  if rm_NuHost then rm_RandmaxConfig.DefaultUseNU := True;   { RANDMAX64: detected game counts like -x }
+  if rm_RandmaxConfig.DefaultUSENU then        writeln('RANDMAX calculating with NU Structures (limits cut off, not rounded)')
+                                   else        writeln('RANDMAX calculating with THost/PHost structures (limits rounded)');
   if rm_RandmaxConfig.DefaultNUNoSupplies then writeln('RANDMAX calculating with NU No Supplies');
   
 

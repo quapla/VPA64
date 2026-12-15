@@ -1,4 +1,4 @@
-{
+{$V-}{$I-}{$PACKRECORDS 1}{$CODEALIGN VARMIN=1}{$CODEALIGN VARMAX=1}{$CODEALIGN CONSTMIN=1}{$CODEALIGN CONSTMAX=1}{
 *******************************************************************
 * VPA4.PAS - Main Part - Misc
 *
@@ -13,7 +13,7 @@ unit VPA4;
 
 interface
 
-uses Graph, VPAData, AuxF, Building;
+uses TPCompat, ptcgraph, VPAData, AuxF, Building;
 
 procedure SetTaxes (nat:boolean; var tax:int);                  { M.O.T. }
 procedure WriteMiningRate;
@@ -47,7 +47,8 @@ procedure Orbiter;
 
 implementation
 
-uses Screen, Mouse, StrF, Keyboard, VPA2, INI,dos
+uses NuGame, {4.1.1}
+     Screen, Mouse, StrF, Keyboard, VPA2, INI,dos
 {$IFDEF TASKS}
      ,Tasks 
 {$ENDIF}
@@ -336,11 +337,21 @@ function NearestObject (var mx,my:int) : word;  { sets new mx,my }
     begin
       if not shift then
       begin
+        lck:=LockX;                     {4.1.1: first, so that a star wins over the planet in its core}
+        if Addon.NU and NuShowK then
+          for i:=1 to NuStN do
+            if NuSt[i].kind<>stDebris then  {4.1.10: debris disks further down, with Shift}
+              Check(NuSt[i].x,NuSt[i].y)
+            else begin                      {4.1.11: a click on the rim of a debris disk picks the disk, like a circle marker}
+              dd:=Round(Abs(Sqrt(1.0*Distance2(mx,my,NuSt[i].x,NuSt[i].y))-NuSt[i].r1));
+              dd:=dd*dd;
+              if dd<nd then begin nd:=dd; nx:=NuSt[i].x; ny:=NuSt[i].y; n:=i or LockX end;
+            end;
         lck:=LockP;
         for i:=1 to NUM_PLANETS do Check(xyplan[i,1],xyplan[i,2]);
         lck:=LockS;
         if showS or showE then
-          for i:=1 to 999 do
+          for i:=1 to NUM_SHIPS do
             with ship[i]^ do
             if (ship[i]<>nil) and (when=turn) and (splan[i]=0) and
                ((showS and (owner=player)) or (showE and (owner<>player))) then
@@ -371,6 +382,13 @@ function NearestObject (var mx,my:int) : word;  { sets new mx,my }
         for i:=1 to 100 do
           with ufo[i]^ do
           if ufo[i]<>nil then Check(x,y);
+      if Addon.NU and NuShowK and ((KbdFlags and KbdShft)<>0) then   {4.1.10}
+        for i:=1 to NuStN do
+          if NuSt[i].kind=stDebris then
+          begin
+            dd:=Distance2(mx,my,NuSt[i].x,NuSt[i].y);
+            if dd<=nd then begin nd:=dd; nx:=NuSt[i].x; ny:=NuSt[i].y; n:=i or LockX end;
+          end;
       lck:=LockA;
       if showA then
         for i:=1 to nmark do
@@ -390,7 +408,9 @@ var CMistakes : record
    btm0mc,towwarn,inwarp,tooslow,hypwarn,lowfuel : boolean;
    chkchun,ahpwarn,da_max,rmt_tmx                : boolean;  
    chkmines,clone,base,pop,trg,build,teleport    : boolean; 
-	 oneclan,accurate,ion 												 : boolean;
+	 oneclan,accurate,ion : boolean;
+   stellar,planetoid : boolean; {4.1.2}
+   radiation,wormhole : boolean; {4.1.14}
 end;                                        { true = disable component }
 
 var VPAHELP : record
@@ -408,10 +428,14 @@ begin
    ini_add(ini_file_cmistakes,'Planets','P-DA_Max','',ini_size_boolinv,@CMistakes.da_max);
    ini_add(ini_file_cmistakes,'Planets','P-BldBase','',ini_size_boolinv,@CMistakes.base);   
 	 ini_add(ini_file_cmistakes,'Planets','P-OneClan','',ini_size_boolinv,@CMistakes.oneclan);   
+   ini_add(ini_file_cmistakes,'Planets','P-Planetoid','',ini_size_boolinv,@CMistakes.planetoid); {4.1.2}
    ini_add(ini_file_cmistakes,'Base','B-RMT_TMx','',ini_size_boolinv,@CMistakes.rmt_tmx);
    ini_add(ini_file_cmistakes,'Base','B-No_Bld','',ini_size_boolinv,@CMistakes.build);
    ini_add(ini_file_cmistakes,'Base','B-Teleport','',ini_size_boolinv,@CMistakes.teleport);
    ini_add(ini_file_cmistakes,'Ships','S-btm0mc','',ini_size_boolinv,@CMistakes.btm0mc);
+   ini_add(ini_file_cmistakes,'Ships','S-Stellar','',ini_size_boolinv,@CMistakes.stellar); {4.1.2}
+   ini_add(ini_file_cmistakes,'Ships','S-Radiation','',ini_size_boolinv,@CMistakes.radiation); {4.1.14}
+   ini_add(ini_file_cmistakes,'Ships','S-Wormhole','',ini_size_boolinv,@CMistakes.wormhole); {4.1.14}
    ini_add(ini_file_cmistakes,'Ships','S-TowWarn','',ini_size_boolinv,@CMistakes.towwarn);
    ini_add(ini_file_cmistakes,'Ships','S-InWarp','',ini_size_boolinv,@CMistakes.inwarp);
    ini_add(ini_file_cmistakes,'Ships','S-TooSlow','',ini_size_boolinv,@CMistakes.tooslow);
@@ -460,6 +484,7 @@ const maxline=20;
 var i,j,l,lo,los,lop,dplan,pn,nh,mline,tow,grav,
     use,eta,xx,yy,nx,ny,fc,fa, 
     Rt, Rd, Rm, Rcash, cln:integer;
+    wk : int; {4.1.14}
     gr2,lWayX, lWayY,tm,rmt: long;
     p,p2:pptr;
     b:bptr;
@@ -645,6 +670,12 @@ begin
                                end;
                       end;                       
                   end;  
+                  if NuPlanetoid(i) and (not CMistakes.planetoid) and (owner=player) and (when=turn) then   {4.1.1: more clans than a planetoid supports}
+                    if colonists>NuPlanetoidMaxClans(i) then begin
+                      AddMenuItem('P-Planetoid:'+Nstr(i),IIF(supplies>0,Yellow,Red),No);
+                      ids[mline]:=i;
+                      inc(mline);
+                    end;
                   if ((not CMistakes.base) and (TTurn^.data^.base[i]=NIL)) and (build=0) then begin
                     if PlanetCanBuildBase(TTurn^.data^.planet[i]) then begin
                       AddMenuItem('P-BldBase:'+Nstr(i),Green,No);
@@ -827,7 +858,7 @@ begin
               lWayX := abs(wx);
               lWayY := abs(wy);
               if ((not CMistakes.inwarp) and (s^.owner=player) and
-                  (pn<>0) and (warp>1) and ((wx<>0) or (wy<>0)) and (tow=0)) then begin
+                  (pn<>0) and (not NuPlanetoid(pn)) and (warp>1) and ((wx<>0) or (wy<>0)) and (tow=0)) then begin
                 if ((RoundWells and (Sqr(lWayX)+ Sqr(lWayY)<= gr2))
                     or ((not RoundWells) and (lWayX <= GravityRange) and (lWayY <= GravityRange)))
                 then begin
@@ -872,6 +903,29 @@ begin
                 end;
               end;
 
+              if Addon.NU and (not CMistakes.stellar) and (owner=player) then        {4.1.1: course ends in a star, black hole or debris disk}
+                if StellarFatal(s) then begin
+                  AddMenuItem('S-Stellar:'+Nstr(i),Red,No);
+                  ids[mline]:=1000+i;
+                  inc(mline);
+                end
+                else if StellarNoMines(s) then begin     {4.1.14: mines laid where none can lie}
+                  AddMenuItem('S-NoMines:'+Nstr(i),Yellow,No);
+                  ids[mline]:=1000+i;
+                  inc(mline);
+                end;
+              if Addon.NU and (not CMistakes.radiation) and (owner=player) then      {4.1.14: red = the whole crew dies (ghost ship)}
+                if (not StellarFatal(s)) and (StellarRadiation(s)>0) then begin
+                  AddMenuItem('S-Rad:'+Nstr(i),IIF((crew>0) and (StellarRadiation(s)>=crew),Red,Yellow),No);
+                  ids[mline]:=1000+i;
+                  inc(mline);
+                end;
+              if Addon.NU and (not CMistakes.wormhole) and (owner=player) then       {4.1.14: Enter Wormhole without an entry, or an unstable one}
+                if WormCheck(s,wk)>=2 then begin
+                  AddMenuItem('S-Worm:'+Nstr(i),IIF(WormCheck(s,wk)=2,Red,Yellow),No);
+                  ids[mline]:=1000+i;
+                  inc(mline);
+                end;
               if ((not CMistakes.lowfuel) and (owner=player) and (warp>0)) then begin
                  CalcMovement(s,StdTowPtr(s^),use,eta);
                  if (use>fuel) then begin
@@ -1063,7 +1117,7 @@ begin
          ForceKey:=13;
          lbase:=NIL;
       end;
-      if ((i>1000) and (i<2000)) then begin
+      if ((i>1000) and (i<=1000+NUM_SHIPS)) then begin
          force:=(i-1000) or LockS;
          ForceKey:=13;
          lbase:=NIL;
@@ -1084,6 +1138,8 @@ end;
 
 procedure PlanetInfo;
   var   s       : string[18];
+        rmo     : string;       {4.1.16}
+        rmf     : boolean;
         s1      : string[8];
         p       : pptr;
         ep      : EPln;
@@ -1261,9 +1317,15 @@ procedure PlanetInfo;
         if funds<>-1 then
         begin
           SetColor(IIF(newpln and NP_NTDM_Funds=0,cOPInfo,cPInfo));
-          OutTextXY(MX0,264,'Funds   : '+NStr0(funds));
+                    OutTextXY(MX0,264,'Funds   : '+NStr0(funds));
         end;
         WriteIncome(number);
+        if (owner=player) and (not ADDON.TELEPORT) and RmxGet(number,rmo,rmf) then       {4.1.16: Randmax line, yellow = fixed}
+        begin
+          if rmf then begin SetColor(Yellow); OutTextXY(MX0,280,Copy('R  keep '+rmo,1,18)) end
+                 else begin SetColor(DarkGray); OutTextXY(MX0,280,Copy('R  auto '+rmo,1,18)) end;
+          SetColor(White); OutTextXY(MX0+8,280,'K');     {4.1.18: "RK", the white K is the key}
+        end;
       end;
       if addon.teleport then begin
         SetColor(LightMagenta);
@@ -1450,7 +1512,7 @@ procedure BaseStorage;
         end;
       SetColor(cBInfo);
       SLine;
-      for i:=1 to 10 do
+      for i:=1 to 11 do {4.1.0}
         if LL[i]<>0 then
         begin
           SetColor(IIF(cTl=i,Yellow,cBInfo));
@@ -1458,7 +1520,7 @@ procedure BaseStorage;
         end;
       SetColor(cBInfo);
       SLine;
-      for i:=1 to 10 do
+      for i:=1 to 11 do
         if TT[i]<>0 then Say(NStr(TT[i])+' '+Proper(LL[i],Torps[i].name+' torpedo'));
       SLine;
     end;
@@ -1479,6 +1541,7 @@ var i, lap : int;
     built : string[2];
 begin
       i:=BuildQ(0);
+      if (i<1) or (i>NUM_PLANETS) then i:=0; {PORT: stored value can be no planet id; DOS then scanned unrelated memory}
       if (i<>0) then begin               {Data found...}
         if (i=id) then begin
           SetColor(Green); built[2]:='L'; 
@@ -1528,7 +1591,7 @@ procedure BaseInfo;
       end;
       OutTextXY(MX0,112,'Fighters: '+NStr(fighters));
       OutTextXY(MX0,120,'Primary order:');
-      OutTextXY(MX0,128,' '+BaseOrd[order]);
+      OutTextXY(MX0,128,' '+BaseOrdName(order)); {4.0a8}
       OutTextXY(MX0,144,'Tech. levels:');
       OutTextXY(MX0,152,' Engines     '+NStr(El));
       OutTextXY(MX0,160,' Hulls       '+NStr(Hl));
@@ -1774,7 +1837,7 @@ function MyGetNum(xa,ya:int):string;
                       ls:=length(mych);
                       end;
                     end;
-{DEL}  chr($5300)                           :begin
+{DEL}  chr(0) {PORT: was chr($5300); Turbo Pascal cut that down to 0}                           :begin
                     mych:=''; mynum:=0; op:=chr(0); forced:=char(0); var1:=0; var2:=0;
                     bar(xa,ya,xa+dx,ya+dy); 
                     ls:=0;

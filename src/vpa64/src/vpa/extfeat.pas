@@ -1,4 +1,4 @@
-{
+{$V-}{$I-}{$PACKRECORDS 1}{$CODEALIGN VARMIN=1}{$CODEALIGN VARMAX=1}{$CODEALIGN CONSTMIN=1}{$CODEALIGN CONSTMAX=1}{
 *******************************************************************
 * Extended Features for VPA
 *  2004 by Christian Graefe
@@ -21,7 +21,7 @@ unit ExtFeat;
 
 interface
 
-uses    AuxF,Strf,VPAData,Mouse,Keyboard,Messages,Config,TCombat,Graph,Screen,Building;
+uses TPCompat,    AuxF,Strf,VPAData,Mouse,Keyboard,Messages,Config,TCombat,ptcgraph,Screen,Building;
 
 const
   CGExtVersion = '0.38';
@@ -76,6 +76,7 @@ function GetActList( obj: int ): boolean;
 {misc}
 function TRound( d: double ): long;
 function DecayMineUnits( units: long; web: boolean ): long;
+function AgedMineUnits( units: long; web: byte; when: int ): long; {4.0a19}
 function MineRadius( units: long ): int;
 function SupplyProduction(p: pptr): long; 
 function InStorm(ion: iptr; sx,sy: int): boolean;    
@@ -136,7 +137,7 @@ type
                end;
 
   FleetReportPtr = ^FleetReportArr;
-  FleetReportArr = array[1..999] of int;
+  FleetReportArr = array[1..NUM_SHIPS] of int;
 
   CGExtDXCSec  = (dxcsPlanets,dxcsUnknown);
 
@@ -260,7 +261,7 @@ begin
 end;
 
 function CheckClone (t: tptr; baseId:int) : int;
-{ -1 - impossible, 0 - possible but not active, 1..999 - id being cloned }
+{ -1 - impossible, 0 - possible but not active, 1..NUM_SHIPS - id being cloned }
 var   i,x,y   : int;
       h       : sptr;
 begin
@@ -272,7 +273,7 @@ begin
     x:=xyplan[baseId,1];
     y:=xyplan[baseId,2];
   end;
-  for i:=1 to 999 do
+  for i:=1 to NUM_SHIPS do
   begin
     h:=t^.data^.ship[i];
     if (h<>nil) and (h^.when=turn) and (h^.owner=player) and not OwnShipDesign(player,h^.hull) then
@@ -348,8 +349,28 @@ begin
              else DecayMineUnits := units - TRound((MineDecayRate/100.0) * units) - 1;
 end;
 
+{ 4.0a19: size today of a mine field that was last seen in turn 'when'.
+  The stored units are those of that turn (bit 2 of web: without that turn's
+  decay); one decay is added for every turn since.  An estimate: sweeping,
+  laying and explosions in between are unknown. }
+function AgedMineUnits( units: long; web: byte; when: int ): long;
+var n : int;
+begin
+  if (web and 4=4) then units:=DecayMineUnits(units,(web and 1=1));
+  n:=turn-when;
+  while (n>0) and (units>0) do
+  begin
+    units:=DecayMineUnits(units,(web and 1=1));
+    Dec(n);
+  end;
+  AgedMineUnits:=MaxL(units,0);
+end;
+
 function MineRadius( units: long ): int;
 begin
+  if ADDON.NU then                              {4.0a19: planets.nu cuts off}
+    MineRadius:=Trunc(Sqrt(MaxL(units,0)))
+  else
   if (PHOST) then
     MineRadius:=Round(Sqrt(MaxL(units,0)))
   else
@@ -709,7 +730,7 @@ begin
         if ((filter and FTeleport)>0) then inc(count);
     end;
   end;
-  for i:=1 to 999 do begin
+  for i:=1 to NUM_SHIPS do begin
     ship:=TTurn^.data^.ship[i];
     if (ship<>nil) and (ship^.owner=player) and ((filter and FShip)>0) then
       inc(count);
@@ -771,7 +792,7 @@ begin
     end;
   end;
   if (count-qaOffset<qaDisplayN) then
-    for i:=1 to 999 do begin
+    for i:=1 to NUM_SHIPS do begin
       ship:=TTurn^.data^.ship[i];
       if (ship<>nil) and (ship^.owner=player) and ((filter and FShip)>0) then begin
         if (count>=qaOffset) then
@@ -829,7 +850,7 @@ begin
       end;
     end;
   end;
-  for i:=1 to 999 do begin
+  for i:=1 to NUM_SHIPS do begin
     ship:=TTurn^.data^.ship[i];
     if (ship<>nil) and (ship^.owner=player) and ((filter and FShip)>0) then begin
       if (count=offs) then begin
@@ -848,7 +869,7 @@ var
 begin
   n := obj and LockLo;
   f := obj and LockHi;
-  if (n<1) or (n>999) then Exit;
+  if (n<1) or (n>NUM_SHIPS) then Exit;
   if (approved) then
     actlist[n]:=actlist[n] or f
   else
@@ -863,7 +884,7 @@ begin
   GetActList:=false;
   n := obj and LockLo;
   f := obj and LockHi;
-  if (n<1) or (n>999) then Exit;
+  if (n<1) or (n>NUM_SHIPS) then Exit;
   GetActList:=(actlist[n] and f = f);
 end;
 
@@ -1417,6 +1438,22 @@ begin
         else current:=current+tmp;
       end;
 
+      {4.1.9: planets.nu - planetoids and the overpopulation rule of planets.nu}
+      if Addon.NU and (num>0) and NuPlanetoid(num) then limit:=NuPlanetoidMaxClans(num);
+      if Addon.NU and ((current>limit) or ((num>0) and NuPlanetoid(num))) then
+      begin
+        if current>limit then
+        begin
+          suppl:=supplies+SupplyProduction(p);
+          tmp:=Round(suppl/4);                    { clans fed by supplies }
+          if current>limit+tmp then
+          begin
+            supplEaten:=1+(current-limit-tmp) div 400;
+            if supplEaten>suppl then supplEaten:=suppl;
+            current:=current-((current-limit-tmp+9) div 10);
+          end;
+        end;
+      end else
       {normal growth and death rate}
       if (temp>=15) and (temp<=84) then begin
 
@@ -1425,6 +1462,7 @@ begin
           if (owner=7) and CrystalsLikeDesert then begin
             g:=current/20;
             g:=(temp/100) * (current/20) * (5/(Ctax+5));
+            if NuAdvOn(47) then g:=(temp*(temp/4000)) * (current/20) * (5/(Ctax+5)); {4.1.11}
           end else
             g:=sin(3.14*((100-temp)/100)) * (current/20) * (5/(Ctax+5));
           if (current>66000) then g:=g/2;
@@ -1451,6 +1489,7 @@ begin
           {should happen for Crystals *only*}
           if (owner=7) and CrystalsLikeDesert and (Cstat+CstatCh>=70) then begin
             g:=(temp/100) * (current/20) * (5/(Ctax+5));
+            if NuAdvOn(47) then g:=(temp*(temp/4000)) * (current/20) * (5/(Ctax+5)); {4.1.11}
             if (current>66000) then g:=g/2;
             current:=current+Round(g);
             if current>limit then current:=limit;
@@ -1458,7 +1497,7 @@ begin
 
       {amorphous worms eat clans}
       if (Nrace=5) then begin
-        tmp := 95 - (Nstat+NstatCh);
+        tmp := IIF(Addon.NU,100,95) - (Nstat+NstatCh); {4.1.11}
         if (tmp<5) then tmp:=5;
         current := current - tmp;
       end;
@@ -1543,7 +1582,7 @@ begin
     end;
     {if (turn = today) then repeat until keypressed; }
 
-    for i:=1 to 999 do begin
+    for i:=1 to NUM_SHIPS do begin
       sh:=trec^.data^.ship[i];
       if (sh<>nil) and (sh^.owner = player) then
       begin
@@ -1601,7 +1640,7 @@ begin
     statRoot:=statOwnRoot;
     Exit;
   end;
-  if OpenData(f,'VPASTA'+NStr0(race)+'.DAT',No) then begin
+  if OpenData(f,'VPA64STA'+NStr0(race)+'.DAT',No) then begin
     while not eof(f) do begin
       rec := New( ResStatPtr );
       BlockRead(f, rec^, sizeof(rec^));
@@ -1618,7 +1657,7 @@ var
 begin
   if (statRoot=nil) then Exit;
   if (currentStatRace=player) then Exit;
-  OpenW(f,'VPASTA'+NStr0(currentStatRace)+'.DAT',Yes);
+  OpenW(f,'VPA64STA'+NStr0(currentStatRace)+'.DAT',Yes);
   rec:=statRoot;
   while (rec<>nil) do begin
     BlockWrite( f, rec^, sizeof(rec^) );
@@ -2295,12 +2334,12 @@ for planets 237, 483, and 102 every time you unpack your new RST file.
 function OpenText(var f:text; name:filename; mustbe:boolean) : boolean;
 begin
   OpenText:=No;
-  FileMode:=0;
+  FileMode:=0 or $40; {PORT: allow shared open}
   Assign(f,addir+name);
   Reset(f);
   if (IOResult<>0) or EOF(f) then
   begin
-    Assign(f,name);
+    Assign(f,FindShared(name)); {4.0a16}
     Reset(f);
     if (IOResult<>0) or EOF(f) then
       if mustbe then begin Writeln(#13#10'Can''t read file ',name); Halt end
@@ -3596,7 +3635,7 @@ var
 begin
   itemNotes := GetItemNotesRoot;
   if (itemNotes=nil) then Exit;  
-  OpenW(g,'VPANOT'+plstr+'.DAT',Yes);
+  OpenW(g,'VPA64NOT'+plstr+'.DAT',Yes);
 
   while (itemNotes<>nil) do begin
 
@@ -3634,7 +3673,7 @@ var
   c,i                      : int;
 begin
   lastItemNotes := nil;
-  if OpenData(g,'VPANOT'+plstr+'.DAT',No) then begin
+  if OpenData(g,'VPA64NOT'+plstr+'.DAT',No) then begin
     DisposeNotes;
     while not eof(g) do begin
       New(itemNotes);
@@ -3957,7 +3996,7 @@ var
   b       : bptr;
 begin
   number:=item and LockLo;
-  if (number=0) or (number>999) then Exit;
+  if (number=0) or (number>NUM_SHIPS) then Exit;
   Clear(MX0,72,639,NoteY*NoteLineHeight-7);
   h:=TTurn^.data^.ship[number];
   if (h=nil) or (h^.when<>turn) then Exit;
@@ -4486,13 +4525,13 @@ begin
   new(fleetReport);
   j:=0;
   with TTurn^.data^ do
-    for i:=1 to 999 do begin
+    for i:=1 to NUM_SHIPS do begin
       if (ship[i] <> nil) and (ship[i]^.owner=player) then begin
         inc(j);
         fleetReport^[j]:=i;
       end;
     end;
-  for i:=j+1 to 999 do
+  for i:=j+1 to NUM_SHIPS do
     fleetReport^[i]:=-1;
 end;
 
@@ -4563,9 +4602,9 @@ procedure DrawPic(lr:LRType; x,y: int);
 begin
   if useSVGA then begin
     convertImage(img[lr]^,img256);
-    PutImage(x + (104-img[lr]^[1]) div 2, y + (104-img[lr]^[2]) div 2, img256, NormalPut);
+    PortPutPic(x + (104-img[lr]^[1]) div 2, y + (104-img[lr]^[2]) div 2, img256, NormalPut);
   end else
-    PutImage(x + (104-img[lr]^[1]) div 2, y + (104-img[lr]^[2]) div 2, img[lr]^, NormalPut);
+    PortPutPic(x + (104-img[lr]^[1]) div 2, y + (104-img[lr]^[2]) div 2, img[lr]^, NormalPut);
 end;
 
 procedure ShowFleetReport;
@@ -4599,7 +4638,7 @@ var
     s       : string;
     s1,s2   : str20;
   begin
-    if (idx<1) or (idx>999) or (fleetReport^[idx]<0) then Exit;
+    if (idx<1) or (idx>NUM_SHIPS) or (fleetReport^[idx]<0) then Exit;
     ship := TTurn^.data^.ship[ fleetReport^[idx] ];
     if (ship=nil) then Exit;
     with ship^ do begin
@@ -4662,7 +4701,7 @@ var
     i:=1+offset;
     k:=0;
     fixed:=false;
-    while ( (i<=999) and (fleetReport^[i]>0) and (sheight*(i-offset)+space<vpy2-vpy1) ) do begin
+    while ( (i<=NUM_SHIPS) and (fleetReport^[i]>0) and (sheight*(i-offset)+space<vpy2-vpy1) ) do begin
 
       ship := TTurn^.data^.ship[ fleetReport^[i] ];
       if (ship^.hull<>lastHull) then begin
@@ -4699,7 +4738,7 @@ var
         begin
            tmp := 0;
            j:=hullStart+1;
-           while (j<=999) and (fleetReport^[j]>0)
+           while (j<=NUM_SHIPS) and (fleetReport^[j]>0)
            and (TTurn^.data^.ship[fleetReport^[j]]^.hull=ship^.hull) do begin
              inc(tmp);
              inc(j);
@@ -4716,7 +4755,7 @@ var
         {count number of ships with current hull and collect some data}
         j:=hullStart;
         score:=0;
-        while (j<=999) and (fleetReport^[j]>0)
+        while (j<=NUM_SHIPS) and (fleetReport^[j]>0)
         and (TTurn^.data^.ship[fleetReport^[j]]^.hull=ship^.hull) do begin
           score := score + GetShipScoreCurrent(TTurn^.data^.ship[fleetReport^[j]]);
           inc(j);
@@ -4736,7 +4775,7 @@ var
         {make room for the picture if there are too few ships of this kind}
         tmp := picHeight + 16 + 20 - sheight;
         j:=hullStart+1;
-        while (tmp>0) and (j<=999) and (fleetReport^[j]>0)
+        while (tmp>0) and (j<=NUM_SHIPS) and (fleetReport^[j]>0)
         and (TTurn^.data^.ship[fleetReport^[j]]^.hull=ship^.hull) do begin
           dec(tmp, sheight);
           inc(j);
@@ -4783,16 +4822,16 @@ begin
     chh:=ReadKey;
     case chh of
 {up}    $4800   : if (offset>0) then dec(offset);
-{down}  $5000   : if (offset<999) and (fleetReport^[offset+1+1]>0) then inc(offset);
+{down}  $5000   : if (offset<NUM_SHIPS) and (fleetReport^[offset+1+1]>0) then inc(offset);
 {Pup}   $4900   : begin dec(offset, shpscr); if (offset<0) then offset:=0; end;
 {Pdown} $5100   : begin
                     inc(offset, shpscr);
-                    if (offset>999) then offset:=999;
+                    if (offset>NUM_SHIPS) then offset:=NUM_SHIPS;
                     while (fleetReport^[offset+1]<0) and (offset>0) do dec(offset);
                   end;
 {home}  $4700   : offset:=0;
 {end}   $4f00   : begin
-                    offset:=999 - shpscr;
+                    offset:=NUM_SHIPS - shpscr;
                     while (fleetReport^[offset+shpscr]<0) and (offset>0) do dec(offset);
                   end;
     end;
@@ -4801,10 +4840,10 @@ begin
   {TCombat unit for pictures}
   TCombatFinish;
   LockReservedMemory;
-  if BadVideoOrMouse then RestoreCrtMode;
+  if BadVideoOrMouse then PortRestoreCrtMode;
   if not useSVGA then
-    if customBGI then SetGraphMode(bgiMode)
-    else SetGraphMode(VGAHi);
+    if customBGI then PortSetGraphMode(bgiMode)
+    else PortSetGraphMode(VGAHi);
   
   helpscr:=0;
   DrawRightScreen;
@@ -5001,9 +5040,9 @@ end;
 procedure DrawTerritory;
 const
   radius    = 84;
-const RaceColor : array [1..11] of word =
+const RaceColor : array [1..RACE_UNKNOWN] of word =
       (White,Yellow,LightGreen,Brown,Cyan,LightMagenta,
-       LightGray,LightRed,Magenta,LightBlue,LightCyan);
+       LightGray,LightRed,Magenta,LightBlue,LightCyan,Green,DarkGray);
 var
   i       : int;
   function DistAbs2Scr(dist: long):long;
@@ -5191,7 +5230,9 @@ begin
       end;
     end else begin {Show Pillage Gains Quapla}
         sh:=TTurn^.data^.ship[number];
-        if (sh<>nil) and ((sh^.owner=4) or (sh^.owner=1)) {and (sh^.weapons>0) and (sh^.fuel>0) and (sh^.mission=9)}
+        if (sh<>nil) and ((sh^.owner=4) or (sh^.owner=1) or
+           ((sh^.owner=player) and (sh^.when=turn) and
+            (((sh^.mission>=11) and (sh^.mission<=15)) or ((sh^.mission>=911) and (sh^.mission<=915))))) {4.0.26: beam up missions of every race; 4.0.27: also with megacredits unloaded (+900)}
         then begin    
           GetPillage(number);
       end;

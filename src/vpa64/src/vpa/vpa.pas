@@ -1,8 +1,9 @@
-{$I switches.inc}
+{$V-}{$I-}{$PACKRECORDS 1}{$CODEALIGN VARMIN=1}{$CODEALIGN VARMAX=1}{$CODEALIGN CONSTMIN=1}{$CODEALIGN CONSTMAX=1}{$I switches.inc}
 Program	VPA;		(* VGA Planets Assistant *)
 {$A-,B-,D+,E+,F-,G+,I-,L+,N+,O-,P+,Q-,R-,S-,T-,V-,X+}
 
-uses	AuxF,Screen,VPA2,VPAInit,VPAExit,Building,Messages,Report,VCS,
+{$R vpa64.res}
+uses TPCompat,	AuxF,Screen,VPA2,VPAInit,VPAExit,Building,Messages,Report,VCS,
 {$IFDEF TASKS}
     Tasks,
 {$ENDIF}  

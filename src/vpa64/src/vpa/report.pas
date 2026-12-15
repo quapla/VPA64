@@ -1,16 +1,16 @@
-{$I switches.inc}
+{$V-}{$I-}{$PACKRECORDS 1}{$CODEALIGN VARMIN=1}{$CODEALIGN VARMAX=1}{$CODEALIGN CONSTMIN=1}{$CODEALIGN CONSTMAX=1}{$I switches.inc}
 Unit	Report;		(* VPA Report Maker *)
 {$A-}
 
 Interface
 
-uses	StrF;
+uses TPCompat,	StrF;
 
 procedure WriteReport (frmname,rptname:str79);
 
 Implementation
 
-uses	Graph,Dos,VPAData,Screen,AuxF,Mouse,Scores;
+uses	ptcgraph,Dos,VPAData,Screen,AuxF,Mouse,Scores;
 
 type	strg	= string[30];
 	Section = (_General,_Scores,_Planets,_Bases,_Ships,_Fleet,_Enemies,_Unknown);
@@ -80,7 +80,7 @@ function CountHull (hull:word) : int;
 	h	: sptr;
   begin
     n:=0;
-    for i:=1 to 999 do
+    for i:=1 to NUM_SHIPS do
     begin
       h:=TTurn^.data^.ship[i];
       if (h<>nil) and (h^.when=turn) and
@@ -147,8 +147,8 @@ function NextObject : boolean;
 		      p:=TTurn^.data^.ship[pnn];
 		      if (TPrev<>nil) and (TPrev^.data<>nil) then p0:=TPrev^.data^.ship[pnn];
 		      if (p0<>nil) and ((sptr(p0)^.owner<>player) or (sptr(p0)^.when<>turn-1)) then p0:=nil;
-		    until (pnn>999) or ((p<>nil) and (sptr(p)^.owner=player) and (sptr(p)^.when=turn));
-		    NextObject:=(pnn<=999);
+		    until (pnn>NUM_SHIPS) or ((p<>nil) and (sptr(p)^.owner=player) and (sptr(p)^.when=turn));
+		    NextObject:=(pnn<=NUM_SHIPS);
 		  end;
       _Fleet	: begin
 		    repeat
@@ -163,15 +163,15 @@ function NextObject : boolean;
 			p:=TTurn^.data^.ship[pnn];
 			if (TPrev<>nil) and (TPrev^.data<>nil) then p0:=TPrev^.data^.ship[pnn];
 			if (p0<>nil) and ((sptr(p0)^.owner<>player) or (sptr(p0)^.when<>turn-1)) then p0:=nil;
-		      until (pnn>999) or ((p<>nil) and (sptr(p)^.owner=rnn) and (sptr(p)^.when=turn));
-		      if pnn>999 then
+		      until (pnn>NUM_SHIPS) or ((p<>nil) and (sptr(p)^.owner=rnn) and (sptr(p)^.when=turn));
+		      if pnn>NUM_SHIPS then
 		      begin
 			inc(rnn);
 			if rnn=player then inc(rnn);
 			pnn:=0
 		      end;
 		    until (rnn>11) or ((p<>nil) and (sptr(p)^.owner=rnn) and (sptr(p)^.when=turn));
-		    NextObject:=(rnn<=11) and (pnn<=999);
+		    NextObject:=(rnn<=11) and (pnn<=NUM_SHIPS);
 		  end;
     end;
     if p0=nil then p0:=p;
@@ -266,7 +266,7 @@ function GetValue (pntr:pointer; k:KeyWord) : long;
       bHL	: nnn:=b^.Hl;
       bWL	: nnn:=b^.Wl;
       bTL	: nnn:=b^.Tl;
-      bOrder	: ss:=BaseOrd[b^.order];
+      bOrder	: ss:=BaseOrdName(b^.order); {4.0a8}
       bFixRec	: if b^.fOp<>0 then
       		  begin
 		    Str(b^.fShip,ss);
@@ -510,7 +510,7 @@ procedure CreateReport;
     else Writeln(#13#10'VPA Report Generator started');
 
     Assign(frm,frmname);
-    FileMode:=0;
+    FileMode:=0 or $40; {PORT: allow shared open}
     Reset(frm);
     if IOResult<>0 then
       if grmode then

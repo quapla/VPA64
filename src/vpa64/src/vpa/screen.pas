@@ -1,4 +1,4 @@
-{
+{$V-}{$I-}{$PACKRECORDS 1}{$CODEALIGN VARMIN=1}{$CODEALIGN VARMAX=1}{$CODEALIGN CONSTMIN=1}{$CODEALIGN CONSTMAX=1}{
 *******************************************************************
 * SCREEN.PAS - Main Part - Screen Output
 *
@@ -15,7 +15,7 @@ Unit    Screen;
 
 Interface
 
-uses Graph,AuxF,StrF,Mouse,VPAData,Ini,VPA2;
+uses TPCompat, ptcgraph,AuxF,StrF,Mouse,VPAData,Ini,VPA2;
 
 const
         cPInfo  : byte  = LightGreen;   { the order is used in CONFIG }
@@ -48,7 +48,7 @@ type
         ColorType       = (_P_,_B_,_S_,_M_);
         ColorProf       = array [ColorType] of byte;
 var
-        RaceColor       : array [0..12] of ColorProf;
+        RaceColor       : array [0..RACE_UNKNOWN] of ColorProf;
 
 const
         AutoScroll      : boolean = On;
@@ -139,12 +139,12 @@ const
         ch              : word = 0;
         ForceKey        : word = 0;
         helpscr         : int = 0;
-        HelpName        : string[79] = 'VPA.HLP';
+        HelpName        : string[79] = 'VPA64.HLP'; {4.0a5}
         ResName         : string[79] = 'RESOURCE.PLN';
         FontName        : string[79] = '';
         glx             : int = 0;
         gly             : int = 0;
-        VPASCR_INI      : string[12] = '';
+        VPASCR_INI      : string[24] = ''; {4.0a5: was 12}
 
 const
         gmVesa640x480x256 = 3;
@@ -174,6 +174,11 @@ var
 procedure EGAVGADriverProc;
 procedure SmallFontProc;
 procedure CloseGraphics;
+procedure PortSetGraphMode (mode:int);   {PORT: replaces SetGraphMode}
+procedure PortRestoreCrtMode;            {PORT: replaces PortRestoreCrtMode}
+procedure PortPutPic (x,y:int; var bitmap; mode:word); {PORT: ship pictures}
+procedure PortSavePalette;
+procedure PortRestorePalette;
 procedure WaitRetrace;
 procedure WriteXY (x,y:byte; s:string);
 procedure WriteXYAttr (x,y:byte; var s:string);
@@ -190,7 +195,7 @@ function  GetStrMore (x,y:int; l:byte; ss:str40) : str40;
 procedure NewMenu;
 procedure SaveMenu (var m:pointer);
 procedure RestoreMenu (m:pointer);
-function  MenuSize (x,y,x2:word; h:byte; SaveScr:boolean) : word;
+function  MenuSize (x,y,x2:word; h:byte; SaveScr:boolean) : long;
 procedure AddMenuItem (t:menutext; color:byte; sort:boolean);
 procedure ChooseMenu (x,y,x1,x2:word; h,c,c1,v0:byte; AskVal,SaveScr:boolean; hlp:int);
 procedure ArrowBlink (x,y:int);
@@ -228,7 +233,8 @@ procedure DisplayHullfuncs(const qr:THullFuncQueryResult; build:boolean; highpl,
 
 Implementation
 
-uses    Keyboard,VHLP,SVGA,dos
+uses    NuGame, {4.1.1}
+        Keyboard,VHLP,SVGA,dos
 {$IFDEF VPACC},
         Hullfunc
 {$ENDIF};
@@ -255,8 +261,8 @@ const
 var
         ti0     : long;
 
-procedure EGAVGADriverProc; external;
-{$L egavga.obj}
+procedure EGAVGADriverProc; begin end; {PORT: BGI driver not linked}
+
 
 {.Procedure rusfont; External;}
 {.$L rusfont}
@@ -266,8 +272,83 @@ procedure EGAVGADriverProc; external;
 const
         ourFont : ^Font16 = @StandardFont;
 
-procedure SmallFontProc; external;
-{$L litt_vpa.obj}
+procedure SmallFontProc; begin end; {PORT: font is loaded from LITT_VPA.CHR}
+
+
+{PORT: the DOS version switched the video mode to get a clean screen with
+ default settings. In the window the same is done without a mode switch.}
+procedure PortSetGraphMode (mode:int);
+  begin
+    if not GrMode then Exit;
+    GraphDefaults;
+    PortRestorePalette;
+    ClearDevice;
+  end;
+
+procedure PortRestoreCrtMode;
+  begin
+  end;
+
+{PORT: draws a picture that is stored in the Turbo Pascal 16 colour bitmap
+ layout (ship pictures built by LoadPic, the small figures of the combat
+ screen): word width-1, word height-1, then per line 4 bit planes, plane 3
+ first.  It is converted to the layout of Free Pascal's PutImage.}
+procedure PortPutPic (x,y:int; var bitmap; mode:word);
+  var src     : PByte;
+      w,h,bpl : longint;
+      xx,yy,pl: longint;
+      o       : longint;
+      c       : word;
+      p       : pointer;
+      pw      : PWord;
+      size    : longint;
+  begin
+    if not GrMode then Exit;
+    src:=PByte(@bitmap);
+    w:=PWord(src)^+1;
+    h:=PWord(src+2)^+1;
+    if (w<1) or (h<1) or (w>640) or (h>480) then Exit;
+    bpl:=(w+7) div 8;
+    size:=3*SizeOf(longint)+w*h*SizeOf(word);
+    GetMem(p,size);
+    PLongint(p)^:=w;                     { Free Pascal stores width and height, not width-1 }
+    PLongint(p+SizeOf(longint))^:=h;
+    PLongint(p+2*SizeOf(longint))^:=0;
+    pw:=PWord(p+3*SizeOf(longint));
+    o:=4;
+    for yy:=0 to h-1 do
+    begin
+      for xx:=0 to w-1 do
+      begin
+        c:=0;
+        for pl:=0 to 3 do
+          if src[o+pl*bpl+(xx shr 3)] and ($80 shr (xx and 7))<>0 then c:=c or (8 shr pl);
+        pw^:=c; Inc(pw);
+      end;
+      Inc(o,4*bpl);
+    end;
+    PutImage(x,y,p^,mode);
+    FreeMem(p,size);
+  end;
+
+{PORT: colours of the window as they were when it was opened; the DOS version
+ got them back by switching the video mode.}
+var   PortPal0     : array [0..15,1..3] of smallint;
+const PortPal0Set  : boolean = False;
+
+procedure PortSavePalette;
+  var i : integer;
+  begin
+    for i:=0 to 15 do GetRGBPalette(i,PortPal0[i,1],PortPal0[i,2],PortPal0[i,3]);
+    PortPal0Set:=True;
+  end;
+
+procedure PortRestorePalette;
+  var i : integer;
+  begin
+    if not PortPal0Set then Exit;
+    for i:=0 to 15 do SetRGBPalette(i,PortPal0[i,1],PortPal0[i,2],PortPal0[i,3]);
+  end;
 
 procedure CloseGraphics;
   begin
@@ -278,192 +359,65 @@ procedure CloseGraphics;
     if GrMode then
     begin
           CloseGraph;
-      if mem[Seg0040:$49]<>GrMode0 then
-      asm
-        xor     ax,ax
-        mov     al,GrMode0
-        int     10h
-      end;
+      {PORT: restoring the BIOS text mode is not needed}
       GrMode:=No;
     end;
   end;
 
-procedure WaitRetrace; assembler;
-  asm
-        mov     dx,3DAh
-        mov     ah,8
-@@2:    in      al,dx
-        test    al,ah
-        jnz     @@2
-@@3:    in      al,dx
-        test    al,ah
-        jz      @@3
+procedure WaitRetrace;
+  begin
   end;
 
-procedure WriteChar (x,y:byte; attr:integer; c:char); assembler;
-asm
-        mov     ah, 2
-        mov     bh, 0
-        mov     dh, y
-        mov     dl, x
-        int     10h
-
-        mov     ah, 9
-        mov     al, c
-        mov     bx, attr
-        mov     cx, 1
-        int     10h
+{PORT: the DOS version let the BIOS draw text into the graphics screen
+ (80x30 cells of 8x16 pixels). Here the same cells are drawn with VPA's
+ own 8x16 font, which the DOS version already used for its SVGA mode.}
+procedure WriteChar (x,y:byte; attr:integer; c:char);
+var
+        vp      : ViewPortType;
+        fs      : FillSettingsType;
+        sx,sy   : int;
+        r,b     : int;
+        row     : byte;
+begin
+  if not GrMode then Exit;
+  GetViewSettings(vp);
+  GetFillSettings(fs);
+  SetViewPort(0,0,GetMaxX,GetMaxY,ClipOn);
+  sx:=x*8; sy:=y*16;
+  SetFillStyle(SolidFill,Black);
+  Bar(sx,sy,sx+7,sy+15);
+  if c>' ' then
+    for r:=0 to 15 do
+    begin
+      row:=ourFont^[c][r];
+      if row<>0 then
+        for b:=0 to 7 do
+          if row and ($80 shr b)<>0 then PutPixel(sx+b,sy+r,attr and 15);
+    end;
+  SetFillStyle(fs.Pattern,fs.Color);
+  SetViewPort(vp.x1,vp.y1,vp.x2,vp.y2,vp.Clip);
 end;
 
 procedure WriteXY (x,y:byte; s:string);
 var
-        ls      : byte absolute s;
-        curchar,currow: byte;
-        row,rowmask     : byte;
-        sx,sy: word;
+        curchar : byte;
 begin
-  if useSVGA then
-  begin
-        sx := x * 8;
-        sy := y * 16;
-        setFillStyle(SolidFill,black);
-        bar(sx,sy,sx+length(s) * 8,sy+15);
-        for curchar:=1 to length(s) do
-        begin
-                if s[curchar] <= ' ' then
-                begin
-                        inc(sx,8);
-                        continue;
-                end
-                else
-                begin
-                   for currow:=0 to 15 do
-                   begin
-                           row := ourFont^[s[curchar]][currow];
-                           if row<>0 then
-                           begin
-                                   asm
-                                                mov  cx,8
-                         @GoThruRow:
-                                                rcl  row,1
-                                                jnc  @Emptybit
-                                                push cx
-                                                push sx {pass params}
-                                                push sy {pass params}
-                                                push textAttr {pass params}
-                                                call putPixel
-                                                pop  cx
-                         @Emptybit: inc  sx
-                                                loop @GoThruRow
-                                                sub  sx,8
-                                   end;
-                           end;
-                           inc(sy);
-                   end;
-                   dec(sy,16);
-                   inc(sx,8);
-                end; { symbol processing }
-        end; { string processing }
-  end
-  else
-    for curchar:=1 to Length(s) do begin
-      WriteChar(x,y,TextAttr,s[curchar]);
-      Inc(x);
-    end;
-{ asm
-  push  bp
-  mov   ax,1300h
-  mov   bx,TextAttr
-  mov   dl,x
-  mov   dh,y
-  xor   cx,cx
-  mov   cl,ls
-  push  ss
-  pop   es
-  lea   bp,s[1]
-  int   10h
-  pop   bp
-  end; }
+  for curchar:=1 to Length(s) do begin
+    WriteChar(x,y,TextAttr,s[curchar]);
+    Inc(x);
+  end;
 end;
 
 procedure WriteXYAttr (x,y:byte; var s:string);
           { s: char,attr,char,attr,... }
 var
-        curchar,currow: byte;
-        row,rowmask     : byte;
-        sx,sy,color: word;
+        curchar : int;
 begin
-  if useSVGA then
-  begin
-        sx := x * 8;
-        sy := y * 16;
-        setFillStyle(SolidFill,black);
-        bar(sx,sy,sx+length(s) shr 1 * 8,sy+15);
-        for curchar:=1 to length(s) do
-        begin
-                if s[curchar] <= ' ' then
-                begin
-                        inc(sx,8);
-                        inc(curchar);
-                        continue;
-                end
-                else
-                begin
-                   color := ord(s[curchar+1]);
-                   for currow:=0 to 15 do
-                   begin
-                           row := ourFont^[s[curchar]][currow];
-                           if row<>0 then
-                           begin
-                                   asm
-                                                mov  cx,8
-                         @GoThruRow:
-                                                rcl  row,1
-                                                jnc  @Emptybit
-                                                push cx
-                                                push sx {pass params}
-                                                push sy {pass params}
-                                                push color {pass params}
-                                                call putPixel
-                                                pop  cx
-                         @Emptybit: inc  sx
-                                                loop @GoThruRow
-                                                sub  sx,8
-                                   end;
-                           end;
-                           inc(sy);
-                   end;
-                   dec(sy,16);
-                   inc(sx,8);
-                   inc(curchar);
-                end; { symbol processing }
-        end; { string processing }
-  end
-  else
-  asm
-        push    ds
-        xor     bh,bh
-        mov     dl,x
-        mov     dh,y
-        lds     si,s
-        cld
-        lodsb
-        or      al,al
-        jz      @@9
-        shr     al,1
-        cbw
-        mov     di,ax
-        mov     cx,1
-@@1:    mov     ah,2
-        int     10h
-        inc     dl
-        mov     bl,9
-        lodsw
-        xchg    ah,bl
-        int     10h
-        dec     di
-        jnz     @@1
-@@9:    pop     ds
+  curchar:=1;
+  while curchar<Length(s) do begin
+    WriteChar(x,y,ord(s[curchar+1]),s[curchar]);
+    Inc(x);
+    Inc(curchar,2);
   end;
 end;
 
@@ -474,10 +428,9 @@ procedure MakeNumDots(x,y,c:int;num:long);
     if l>6 then PutPixel(x+(l-6)*8-1,y+7,c);
   end;
 
-procedure MouseHandler; assembler;
-  asm
-        mov     ax,MouseEvent
-        mov     mEvent,ax
+procedure MouseHandler;
+  begin
+    mEvent:=MouseEvent;
   end;
 
 procedure MouseMotionHandler;
@@ -575,9 +528,9 @@ procedure RestoreMenu (m:pointer);
     Menu:=m;
   end;
 
-function MenuSize (x,y,x2:word; h:byte; SaveScr:boolean) : word;
+function MenuSize (x,y,x2:word; h:byte; SaveScr:boolean) : long;
                 { x,y,x2,h are the same as in ChooseMenu }
-  var   ms      : word;
+  var   ms      : long;
   begin
     ms:=h*SizeOf(item);
     if SaveScr then inc(ms,ImageSize(x-8,y-8,x2+7,y+h*8+7));
@@ -644,7 +597,7 @@ procedure ChooseMenu (x,y,x1,x2:word; h,c,c1,v0:byte; AskVal,SaveScr:boolean; hl
         c1      - highlighted text color
         hlp     - call help page number on F1
   }
-  var   is      : word;
+  var   is      : long;
         p       : pointer;
         top     : byte;
         hei     : byte;
@@ -1023,7 +976,11 @@ procedure WriteShows;
     SetColor(IIF(showY>0,White,DarkGray));
     OutTextXY(592,8,'Y');
     SetColor(IIF(showN,White,DarkGray));
-    OutTextXY(584,8,'N');		
+    OutTextXY(584,8,'N');
+    if Addon.NU then begin              {4.1.1: stellar cartography}
+      SetColor(IIF(NuShowK,White,DarkGray));
+      OutTextXY(576,8,'K');
+    end;
     if Addon.teleport then begin 
       SetColor(IIF(showV,White,DarkGray));
       OutTextXY(640-((NShows-8)*8),8,'V');
@@ -1155,15 +1112,16 @@ function EnterBeam (x,y,ha0:int; restore: boolean) : int;
   end;
 
 function EnterTorp (x,y,ha0:int; restore: boolean) : int;
-  const xsize=10; lines=10; cI=White; cH=Yellow; cB=White;
-  var   i : int;  isres:boolean;
+  const xsize=10; cI=White; cH=Yellow; cB=White;
+  var   i,lines : int;  isres:boolean;
   begin
+    lines:=IIF(ADDON.NU,11,10);             {4.0.29: planets.nu has 11 torpedo types}
     NewMenu;  isres:=(ResMem<>nil);
     if restore and isres then UnLockReservedMemory(MenuSize(x,y,x+xsize*8,lines,Yes));
-    for i:=1 to 10 do AddMenuItem(Torps[i].name,cI,No);
+    for i:=1 to lines do AddMenuItem(Torps[i].name,cI,No);
     ChooseMenu(x,y,x,x+xsize*8,lines,cB,cH,ha0,No,restore,-1);
-    if (MenuKey=13) and (MenuValue>0) and (MenuValue<=10) then begin
-      for i:=1 to 10 do if Torps[i].name=MenuString then 
+    if (MenuKey=13) and (MenuValue>0) and (MenuValue<=lines) then begin
+      for i:=1 to lines do if Torps[i].name=MenuString then 
         begin  EnterTorp:=i; Break;  end;
     end else EnterTorp:=ha0;
     NewMenu;
@@ -1256,9 +1214,63 @@ procedure WriteFCode (x,y:int; c:byte; fc:fcstr);
       if fc[i]='0' then PutPixel(x+i*8-5,y+3,c);
   end;
 
+const NuHoverLast : string[20] = '';
+
+{ 4.1.8 }
+function NuHoverText (x,y:int) : string;
+  var   i,k,rad,vis : long;
+        t           : string[20];
+  begin
+    NuHoverText:='';
+    for i:=1 to NuStN do
+      if NuSt[i].kind=stStar then
+        if Sqrt(Sqr(1.0*x-NuSt[i].x)+Sqr(1.0*y-NuSt[i].y))<=NuSt[i].r1 then
+          begin NuHoverText:='Star core'; Exit end;
+    k:=NuBlackHoleBand(x,y);
+    if k=0 then begin NuHoverText:='Black hole core'; Exit end;
+    if k>0 then begin NuHoverText:='BH band '+NStr0(k)+' warp<='+NStr0(k); Exit end;
+    t:='';
+    rad:=NuRadiationAt(x,y);
+    if rad>0 then t:='Rad '+NStr0(rad);
+    if NuDebrisN>0 then
+      with TTurn^.data^ do
+      for i:=1 to NUM_PLANETS do
+        if (i<=NuMaxPlan) and (NuDebris[i]>1) then
+          if Sqrt(Sqr(1.0*x-xyplan[i,1])+Sqr(1.0*y-xyplan[i,2]))<=NuDebris[i] then
+          begin
+            Break;                      {4.1.13: no hover text for the debris disk, the circle shows it}
+          end;
+    k:=NuNebulaIntensity(x,y);
+    if k>0 then
+    begin
+      vis:=NuNebulaVisibility(k);
+      if t='' then t:='Nebula vis '+NStr0(vis)+' LY'
+      else if Length(t)<=9 then t:=t+' Neb '+NStr0(vis)+'LY';
+    end;
+    NuHoverText:=t;
+  end;
+
 procedure WriteCoord;
   var   sx,sy   : string[4];
+        hx,hy   : int;
+        ht      : string[20];
   begin
+    if Addon.NU and (TTurn<>nil) then    {4.1.8}
+    begin
+      ht:='';
+      if NuShowK and ((NuStN>0) or (NuDebrisN>0)) and (MouseX>=0) and (MouseX<=479) then
+      begin
+        Scr2Abs(MouseX,MouseY,hx,hy);
+        ht:=NuHoverText(hx,hy);
+      end;
+      if ht<>NuHoverLast then
+      begin
+        Clear(MX0,49,639,57); {4.1.13: clear of the separator line below}
+        SetColor(Yellow);
+        OutTextXY(MX0,50,ht);
+        NuHoverLast:=ht;
+      end;
+    end;
     if lock or glx or gly=0 then Scr2Abs(MouseX,MouseY,mmx,mmy)
     else if lock<>0 then begin mmx:=lx; mmy:=ly end
     else begin mmx:=glx; mmy:=gly end;
@@ -1594,7 +1606,7 @@ var
   xr                       : int;
   ybot                     : int;
   as                       : string[3];
-const elf                  : array[0..11] of char = '0123456789AB';
+const elf                  : array[0..12] of char = '0123456789ABC';
 begin 
   if qr.count=0 then Exit;
 

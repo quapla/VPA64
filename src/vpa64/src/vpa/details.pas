@@ -1,4 +1,4 @@
-Unit	Details;	(* VPA Detailed Explanation *)
+{$V-}{$I-}{$PACKRECORDS 1}{$CODEALIGN VARMIN=1}{$CODEALIGN VARMAX=1}{$CODEALIGN CONSTMIN=1}{$CODEALIGN CONSTMAX=1}Unit	Details;	(* VPA Detailed Explanation *)
 
 Interface
 
@@ -6,7 +6,7 @@ procedure DetailedInfo;
 
 Implementation
 
-uses	AuxF,StrF,Mouse,Keyboard,Screen,Graph,VPAData;
+uses TPCompat,	AuxF,StrF,Mouse,Keyboard,Screen,ptcgraph,VPAData;
 
 var	number	: int;
 

@@ -1,4 +1,4 @@
-  {
+{$V-}{$I-}{$PACKRECORDS 1}{$CODEALIGN VARMIN=1}{$CODEALIGN VARMAX=1}{$CODEALIGN CONSTMIN=1}{$CODEALIGN CONSTMAX=1}  {
 *******************************************************************
 * PLANSIM - Simulation of planet economy (F6)
 *
@@ -13,7 +13,7 @@ Unit    Plansim;  (* Simulation of planet economy  *)
 
 interface
 
-uses VPAData,vpa4,vpa2;
+uses TPCompat, VPAData,vpa4,vpa2;
 
 procedure PlanSimDo;
 
@@ -43,7 +43,7 @@ end;
 implementation
 
 uses
-      StrF,AuxF,Graph,Screen,Mouse,Keyboard;
+      StrF,AuxF,ptcgraph,Screen,Mouse,Keyboard;
 
 var
 cfg_ClimateLimitsPopulation: integer;
@@ -98,6 +98,7 @@ end;
 function MaxMonPlanet ( var  in_:MyPlanet ):double;
  begin
 if (in_.CLANS <200)then MaxMonPlanet:=in_.CLANS
+else if Addon.NU then MaxMonPlanet:=trunc(200+SQRT (in_.CLANS -200)) {4.0a13: planets.nu cuts off}
 else  MaxMonPlanet:=myRND (200+SQRT (in_.CLANS -200));
 end;
 
@@ -690,7 +691,8 @@ begin
     if colonists>0.0 then
       if colonists<=limit then 
         MaxPlanetStruct:=trunc(colonists) else
-        MaxPlanetStruct:=Round(Sqrt(trunc(colonists)-limit))+limit;
+        if Addon.NU then MaxPlanetStruct:=Trunc(Sqrt(trunc(colonists)-limit))+limit {4.0a13}
+        else MaxPlanetStruct:=Round(Sqrt(trunc(colonists)-limit))+limit;
 end;
 
 begin

@@ -1,4 +1,4 @@
-{---------------------------------------------------------------------------}
+{$V-}{$I-}{$PACKRECORDS 1}{$CODEALIGN VARMIN=1}{$CODEALIGN VARMAX=1}{$CODEALIGN CONSTMIN=1}{$CODEALIGN CONSTMAX=1}{---------------------------------------------------------------------------}
 {                                                                           }
 {               P l a n e t s   C o m m a n d   C e n t e r                 }
 {                                                                           }
@@ -16,7 +16,7 @@ UNIT PHost;
 
 INTERFACE
 
-USES UtilFmt, Objects;
+USES TPCompat, UtilFmt, Objects;
 {$ELSE}
 UNIT PHostM;
 

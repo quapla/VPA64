@@ -1,0 +1,795 @@
+VPA64 4.1.18 - VPA fuer Windows (64 Bit), Zwischenstand zu Version 4.0   
+=======================================================================
+Stand: 15.12.2026. Grundlage: Quellcode SRC_VPA.zip (Version 3.83a),
+uebersetzt mit Free Pascal 3.2.2 fuer Windows 64 Bit.
+
+Start
+-----
+       vpa64.exe 1 HS541612
+aus der Eingabeaufforderung. VPA64.MSG, VPA64.HLP, DISTTABL.DAT, VPA64.INI
+und RESOURCE.PLN muessen erreichbar sein.
+Die erste Zeile im Fenster nennt immer die Version: "-= VPA64 4.1.18 - ...".
+Steht dort etwas anderes (z. B. "VGA Planets Assistant 3.83a"), laeuft noch
+eine aeltere vpa.exe/winvpa.exe.
+
+BITTE WEITER MIT EINER KOPIE DES SPIELVERZEICHNISSES TESTEN.
+- Die erzeugte TRN-Datei ist noch nicht gegen einen Host geprueft,
+  insbesondere nicht das WinPlan-Format (mit REG.KEY).
+- Getestet ist unter Wine, nicht auf einem echten Windows.
+
+Neu in 4.1.18
+-------------
+- Randmax-Zeile am Planeten: Die Taste ist jetzt K (statt Alt+F), die Zeile im
+  Planetenfeld heisst "RK" mit weissem K: "RK keep ..." (gelb) oder
+  "RK auto ..." (grau). Aus "fest" ist ueberall "keep" geworden, auch die
+  Markierung in der randmax.ini heisst jetzt "#keep" (Randgen64 2.2). Zeilen,
+  die 4.1.16 mit "#fest" markiert hat, gelten weiter und werden beim naechsten
+  Aendern umgeschrieben. Die Eingabezeile ist englisch:
+  Enter = keep, empty + Enter = automatic, Esc = cancel.
+- Hilfe (F1 am Planeten): neue Zeile  K - Randmax order "RK": Enter = keep,
+  empty = auto. VPA64.HLP ist neu uebersetzt; die russische Hilfe ist
+  unveraendert.
+
+Neu in 4.1.17
+-------------
+- Die Randmax-Zeile im Planetenfeld beginnt mit "R+" statt "RM"; das weisse
+  "+" zeigt, dass die Zeile geaendert werden kann (Alt+F).
+
+Neu in 4.1.16
+-------------
+- Randmax-Zeile am Planeten: Im Planetenfeld steht unter "Funds" die Zeile des
+  Planeten aus der randmax.ini des Spiels, z. B. "RM auto f m600 d21 n" (grau)
+  oder "RM fest f50 m10 d5" (gelb). Lange Zeilen sind dort abgeschnitten.
+- Alt+F am eigenen Planeten (nicht im Basisschirm) oeffnet die Zeile unten auf
+  der Karte zum Aendern:
+    Enter            die Zeile gilt wie eingetippt und wird mit "#fest"
+                     markiert - Randgen64 2.1 laesst sie dann unveraendert
+    leer + Enter     die Markierung wird entfernt, Randgen64 berechnet die
+                     Zeile beim naechsten Lauf wieder selbst (Automatik)
+    Esc              nichts aendern
+  Eine Bemerkung hinter der Zeile bleibt erhalten. VPA64 aendert nur diese
+  eine Zeile; die vorige Datei liegt danach als randmax.vpa im Spielverzeichnis.
+  Ohne randmax.ini im Spielverzeichnis geschieht nichts. Nicht zusammen mit
+  dem Teleport-Zusatz (die Zeile im Planetenfeld ist dann belegt).
+
+Neu in 4.1.15
+-------------
+Nur planets.nu; braucht VPA64NU.INI von c2nu.pl 0.4.19 (Suite 0.16 schreibt
+sie vor dem Start selbst neu).
+- Kampf: Vier Werte je Seite, die der Host bei planets.nu vorgibt, werden jetzt
+  gerechnet: Ladegeschwindigkeit der Strahler, Ladegeschwindigkeit der Rohre,
+  Crew-Faktor der Strahler, Crew-Schutz.
+- Aufgezeichnete Kaempfe (F3, VCR) laufen mit genau den Werten, die planets.nu
+  zu jedem Kampf mitliefert ([VCRS] in VPA64NU.INI), dazu Torpedoreichweite,
+  Fehlquote der Torpedos und Jaegerabwehr. Gilt fuer den aktuellen Zug; aeltere
+  Zuege laufen wie bisher mit den Standardwerten.
+- Simulator (F5):
+  - Faschisten als Besitzer waehlbar ("+"/"-" auf "Owning race", Anzeige
+    "Fasc."); eigene Schiffe und Planeten der Faschisten werden so uebernommen.
+    Mit der Spieleinstellung "fascistdoublebeams" laden ihre Strahler doppelt
+    so schnell (Hinweis "L beams x2"). Die Einschraenkung auf eigene Ruempfe
+    kann VPA64 nur pruefen, wenn man selbst Faschist ist.
+  - Staffel-Ruempfe (1065, 1071, 2065, 2071) verlieren keine Crew
+    (Hinweis "crew safe").
+  - Rumpf 2050 gegen einen Planeten, der nicht der Foederation gehoert:
+    der Planet hat 2 Jaegerbuchten weniger (Hinweis "planet bays -2").
+  Nicht enthalten: Helferschiffe (Saber-Schildgeneratoren, Red Storm), der
+  Gezeitenschild der Echsen, Horwasp, der zweite Durchgang einer Staffel.
+
+Neu in 4.1.14
+-------------
+Alles nur fuer planets.nu; braucht VPA64NU.INI von c2nu.pl 0.4.17 (die Suite
+0.14 schreibt sie vor dem Start selbst neu, sonst "perl c2nu.pl nuini").
+- Strahlung der Sternhaufen in "Common mistakes" (Schalter S-Radiation):
+  rot "S-Rad" = die ganze Crew stirbt (Geisterschiff), gelb = Verlust an Crew
+  und Kolonisten. Am Schiff: "RADIATION: GHOST" bzw. "Radiation: -N".
+  Gerechnet wird wie im Web-Client: jeder Zug des Kurses zaehlt, ein
+  geschlepptes Schiff nimmt den Weg des Schleppers, ein Chunnel ist sicher,
+  und ein Schiff, das an einem eigenen Planeten mit strahlungsgeschuetzter
+  Basis stehen bleibt, verliert nichts.
+- "S-NoMines" (gelb, Schalter S-Stellar): Minen legen im Sperrbereich eines
+  Sternhaufens (Kern + 10 LJ) oder in einer Truemmerscheibe.
+- Strahlungsgeschuetzte Basis: Planeten im Strahlungsbereich (nicht fuer die
+  Roboter) kosten 145 D / 582 T / 380 M / 1100 MC; solche Basen fassen 250
+  Verteidigung und 80 Jaeger. Bergbaustationen auf Planetoiden: 50 / 20,
+  Kommandozentrale: 300 / 120.
+- Simulator: Auf dem Feld "Base" schaltet "+" bei vorhandener Basis zwischen
+  Y und R um. R = strahlungsgeschuetzt: +200 kt Kampfmasse, Grenzen 250 / 80.
+- Wurmloecher: kommen jetzt aus VPA64NU.INI und erscheinen als Wurmloecher
+  (Ebene "U") statt als Marker: Kreis am Eingang, am bekannten Ausgang, dazu
+  die gestrichelte Verbindung. Infofeld: Name, Scan-Alter, Eingang/Ausgang/
+  beidseitig, Ziel, Laenge, Stabilitaet mit Stufe und Schadensrisiko
+  (100 - Stabilitaet in %). Die Vorlage "Wormholes NU" in VPA64.MSG ist
+  abgeschaltet; alte Quadrat-Marker bleiben stehen und koennen geloescht werden.
+- Mission "Enter Wormhole" (24): Am Schiff "Wormhole: shield 0" bzw.
+  "Wormhole: NN% dmg", oder "NO WORMHOLE ENTRY", wenn am Wegpunkt (ohne Fahrt:
+  am Standort) kein Eingang liegt. In "Common mistakes" (Schalter S-Wormhole):
+  rot "S-Worm" = kein Eingang, gelb = Stabilitaet 45 oder weniger.
+  Annahme: Der Wegpunkt muss genau auf dem Eingang liegen.
+- Hinweiszeilen am Schiff auf 18 Zeichen gekuerzt (z. B. "No mines near star",
+  "Nebula: seen 267LY"), sie wurden am Rand abgeschnitten.
+
+Neu in 4.1.13
+-------------
+- Nur planets.nu: Truemmerscheibe wieder wie in 4.1.11 (brauner Kreis der
+  Ebene "K", Klick auf den Rand waehlt die Scheibe), die Marker-Loesung aus
+  4.1.12 ist zurueckgenommen. Marker, die 4.1.12 angelegt hat (braun, gleiche
+  Position und gleicher Radius wie eine Scheibe), entfernt VPA64 beim Start.
+- Weniger doppelte Angaben: Das Infofeld zeigt nur noch "Asteroid field",
+  Radius, tragenden Planeten und die Regeln; Mittelpunkt und "Debris disk"
+  entfallen. Die gelbe Zeile am Mauszeiger nennt die Scheibe nicht mehr.
+- Die gelbe Zeile am Mauszeiger (Strahlung, Nebel, Schwarzes Loch) steht zwei
+  Pixel hoeher; beim Loeschen wurde bisher die Trennlinie darunter angeschnitten.
+- Bauschirm: Ohne Quantum-Zeile laeuft die Linie unter der Torpedospalte bis
+  zum rechten Rand durch.
+
+Neu in 4.1.12
+-------------
+- Nur planets.nu: Die Truemmerscheibe ist jetzt ein normaler Radius-Marker
+  (brauner Kreis-Marker am Planetoiden, der den Radius traegt, z. B. Planet
+  125 mit Radius 36). VPA64 legt ihn beim Start an, wenn er fehlt, und
+  speichert ihn wie jeden Marker. Er gehoert damit zur Ebene "A" (Marker),
+  nicht mehr zu "K". Das Infofeld ist das des Markers ("marker", "Radius:
+  36"), darunter "Asteroid field of planet 125" und die Regeln in Kurzform.
+  Farbe aendern ist moeglich; ein geloeschter Marker wird beim naechsten
+  Start wieder angelegt.
+- Nur planets.nu: Ein Klick auf den RAND eines Radius-Markers waehlt den
+  Marker (gilt fuer alle Radius-Marker, auch selbst gesetzte). Umschalt+Klick
+  waehlt ihn wie bisher ueber den Mittelpunkt.
+- Bauschirm: Ohne Quantum-Zeile laeuft die Linie unter der Torpedospalte bis
+  zum rechten Rand durch.
+
+Neu in 4.1.11
+-------------
+Nur planets.nu:
+- Truemmerscheibe: Ein einfacher Klick auf den RAND des braunen Kreises waehlt
+  die Scheibe (wie bei einem Kreis-Marker) und zeigt "Asteroid field" mit
+  Radius. Ein Klick ins Innere waehlt wie bisher den naechsten Planetoiden;
+  Umschalt+Klick ins Innere waehlt ebenfalls die Scheibe.
+- Bauschirm und "Buy torps": Die Zeile Quantum erscheint nur noch, wenn sie
+  baubar ist - Foederation mit der Einstellung quantumtorpedos - oder wenn die
+  Basis welche im Lager hat. Sonst bleibt es bei 10 Zeilen.
+- Amorphe Natives fressen 100 - neue Zufriedenheit Clans, mindestens 5
+  (THost/PHost unveraendert: 95 - Zufriedenheit).
+- Kristalle mit dem Vorteil "Improved Desert Habitation": Wachstum mit
+  Temperatur x Temperatur / 4000 statt Temperatur / 100.
+- Geprueft, schon richtig: Natives wachsen auf unbesiedelten Planeten nicht.
+
+Neu in 4.1.10
+-------------
+Nur planets.nu, Ebene "K":
+- Truemmerscheibe wie ein Kreis-Marker anklickbar: Umschalt+Klick in die
+  Scheibe zeigt rechts "Asteroid field" mit Mittelpunkt, Radius, tragendem
+  Planetoiden und den Regeln. Der einfache Klick waehlt weiter den Planetoiden.
+  Die Zeile am Mauszeiger nennt den Radius gleich mit ("Asteroid field R36").
+- Schwarzes Loch: Das Infofeld listet "Warp 1 to 16 LY", "Warp 2 to 18 LY" ...
+  - der hoechste Warp, mit dem ein Zug in diesem Abstand vom Mittelpunkt
+  enden darf.
+
+Neu in 4.1.9
+------------
+Nur planets.nu, Planetenvorhersage nach "Taxes, Happiness and Growth -
+Details" (planets.nu) und dem Rechner von vgaplanets.ca:
+- Natives: +5 Zufriedenheit, wenn der Planet in einem Nebel mit weniger als
+  50 LJ Sichtweite liegt.
+- Kolonisten ueber dem Maximum: Supplies/4 (gerundet) Clans werden versorgt;
+  vom Rest stirbt ein Zehntel (aufgerundet), dabei werden 1 + Rest/400
+  Supplies verbraucht. Bisher galt auch bei planets.nu die THost-Regel
+  (Klimatod in Prozent, ein Clan je 40 Supplies).
+- Planetoiden: kein Wachstum, Maximum 0 Clans, mit Bergbaustation 500 - damit
+  zeigt die Vorhersage das Kolonistensterben dort.
+Nicht am Spiel geprueft (kein eigener uebervoelkerter Planet oder Planetoid in
+den Testspielen).
+
+Neu in 4.1.8
+------------
+Nur planets.nu, Ebene "K": Anzeige am Mauszeiger, wie der Web-Client sie beim
+Ueberfahren zeigt. Eine gelbe Zeile im Kopffeld unter "turn" nennt, worueber
+der Zeiger steht:
+  Star core / Black hole core     im Kern
+  BH band n warp<=n               Ring des Schwarzen Lochs mit erlaubtem Warp
+  Rad NN                          Strahlung an dieser Stelle
+  Nebula vis NN LY                Sichtweite im Nebel an dieser Stelle
+Der Strahlungshof eines Sterns wird wie bei planets.nu aufgerundet angegeben.
+
+Neu in 4.1.7
+------------
+Schwarze Loecher (nur planets.nu), Warnzeile am Schiff und S-Stellar in
+Common mistakes:
+- Hyperjump (Rumpf mit Hyperdrive, FCode HYP, Warp > 0): geprueft wird der
+  Sprung selbst - zum Wegpunkt bei 340-360 LJ, sonst 350 LJ in seiner Richtung.
+    HYP->BH: LOST / HYP->STAR: LOST   Sprung fuehrt durch einen Kern (rot)
+    HYP bent by BH                    Sprung beruehrt die Ergosphaere: der
+                                      Zielpunkt wird verbogen (gelb). Wohin,
+                                      steht nicht im Client - nicht berechenbar.
+- Chunnel (Rumpf mit Chunnel, Warp 0, FCode = Nummer des Zielschiffs):
+    CHUNNEL->BH: LOST                 Verbindung fuehrt durch den Kern (rot).
+  Durch einen Sternhaufen ist ein Chunnel ungefaehrlich und wird nicht gemeldet.
+- Ringe: Wie im Client wird jetzt der Endpunkt JEDES Zuges auf dem Weg zum
+  Wegpunkt geprueft (bisher nur der erste): BH BAND n: WARP>n.
+- Minenlegen im Umkreis eines Schwarzen Lochs (Ergosphaere + 50 LJ):
+    BH near: mines drift              Minenfelder wandern zum Loch (gelb). Wie
+                                      schnell, steht nicht im Client.
+Nicht eingebaut: Vorhersage fuer bestehende Minenfelder und Ionenstuerme, die
+zum Loch wandern; der Treibstoffzuwachs in der Ergosphaere (im Client:
++ (10 - Ring) % des Tankinhalts pro Zug).
+
+Neu in 4.1.6
+------------
+- Der Kreis eines angeklickten Nebels verschwindet, sobald etwas anderes
+  angeklickt wird (blieb bis zur naechsten Zoom-Aenderung stehen). Er gehoert
+  jetzt zur Kartenebene "K".
+
+Neu in 4.1.5
+------------
+- Karte scrollt am rechten Rand nur noch, solange der Mauszeiger hoechstens
+  62 Kartenpixel (im vergroesserten Fenster rund 100 Bildschirmpixel) rechts
+  der Grenze steht. Weiter rechts, ueber dem Infofeld, haelt sie an - so
+  kommt man aus dem Fenster, ohne dass die Karte weiterlaeuft.
+- Shift+K aus: Das gezielte Loeschen aus 4.1.2 malte ueber die Karte hinaus
+  und hinterliess Luecken im Rahmen des Infofelds. Es bleibt jetzt in der Karte.
+- Umschalt-, Strg- und Alt-Taste werden direkt abgefragt. Bisher konnte ein
+  Loslassen waehrend des Kartenaufbaus verloren gehen; die Taste galt dann als
+  gedrueckt, und ein Klick fand weder Planet noch Schiff (mit Umschalt sucht
+  der Klick nur Minenfelder, Stuerme, Ufos und Marken).
+
+Neu in 4.1.4
+------------
+Nur planets.nu: Planetoiden (Planeten in einer Truemmerscheibe) haben keinen
+Warp-Well.
+- Die Well-Punkte (Schalter G) werden um Planetoiden nicht mehr gezeichnet.
+- Ein Wegpunkt neben einem Planetoiden wird nicht mehr auf ihn gezogen
+  (Ortsangabe, automatisches Ausrichten des Wegpunkts, "Gravity well").
+- Ankunft: Ein Schiff gilt nur dann als am Planetoiden angekommen, wenn es
+  genau auf seinen Koordinaten endet.
+- Common mistakes S-InWarp und das automatische Loeschen kleiner Wegpunkte im
+  Well lassen Planetoiden aus.
+
+Neu in 4.1.3
+------------
+Abgleich mit dem Kampfcode des planets.nu-Clients (nu.js vom 14.12.2026).
+Nur planets.nu.
+- Kampfsimulator: Ein Torpedo trifft, wenn der Zufallswert 1..100 mindestens
+  die Fehlrate erreicht - bei 90 also 11 von 100 Werten (bisher 10). Die
+  Hinweiszeile nennt jetzt die Fehlrate ("torps miss 90%").
+- Kampfsimulator: Fed-Fregatten nach der Rumpfliste des Clients (bisher:
+  "Frigate" im Namen).
+- Kampfsimulator: Die Bonusmasse gegen Traeger gilt ab 140 kt (bisher ueber 140).
+- Web-Minen: crystalwebimmunity = 1 (immun gegen Webs von Nicht-Kristallen)
+  wird beachtet; 0 und 2 wie bisher.
+Bestaetigt, ohne Aenderung: Strahlung, Nebel, Ringe des Schwarzen Lochs,
+toedliche Kurse, Truemmerscheiben, Planetoiden-Regeln, Jaegerabwehr,
+Torpedoreichweiten, Minen je Torpedo = Art x Art.
+Weiterhin nicht nachgebildet: Eine Gunboat-Staffel kaempft nach "zerstoert"
+mit einem Strahl weniger, Schaden 0 und vollem Schild erneut.
+Welche Regel auf welche Client-Funktion zurueckgeht, steht in
+src/vpa64/NU-CLIENT-REFERENZ.txt.
+
+Neu in 4.1.2
+------------
+- Die Sternkarte (4.1.1) braucht die VPA64NU.INI von c2nu.pl ab 0.4.15. Mit
+  einer aelteren Datei blieb die Ebene "K" leer. VPA64 meldet das jetzt beim
+  Start; die Suite 0.16 schreibt die Datei vor dem Start von VPA64 selbst
+  neu (c2nu.pl nuini, die Befehle im Zug bleiben unberuehrt).
+- Shift+K aus: Die Ebene wird zusaetzlich gezielt geloescht, ein angeklicktes
+  Sternobjekt samt Infofeld verschwindet mit.
+- Common mistakes, Configure: neue Schalter P-Planetoid und S-Stellar.
+
+Neu in 4.1.1
+------------
+Sternkarte von planets.nu (Stellar Cartography) - nur planets.nu, braucht die
+VPA64NU.INI von c2nu.pl ab 0.4.15 (einmal neu abholen).
+
+Kartenebene, schaltbar mit Shift+K; in der Anzeige oben rechts steht dafuer
+ein "K" links neben dem "N". Ionenstuerme bleiben bei "I".
+- Sternhaufen: Kern gelb (doppelte Linie), Strahlungshof rot gestrichelt
+  (reicht bis Wurzel der Masse). Neutronensterne in Cyan.
+- Nebel: eine Raute im Mittelpunkt jedes Nebelkreises.
+- Schwarzes Loch: Kern weiss, die 9 Ringe der Ergosphaere als konzentrische
+  Kreise (herausgezoomt nur Ring 3, 6 und 9).
+- Truemmerscheibe: brauner Kreis um den Planetoiden, der den Radius traegt.
+Ein Klick auf Stern, Nebelraute oder Schwarzes Loch zeigt rechts die Daten:
+Stern - Kern, Hof, Temperatur, Masse, hoechste Strahlung; Nebel - Radius,
+Intensitaet, Dichte und Sichtweite im Mittelpunkt (der angeklickte Kreis wird
+dazu gezeichnet); Schwarzes Loch - Kern und Aussenradius jedes Rings mit dem
+erlaubten Warp. Ein Stern gewinnt beim Klick gegen den Planeten in seinem Kern.
+
+Warnzeile am eigenen Schiff (unter der Fracht, Regeln wie im Web-Client):
+  STAR CORE: LOST / BLACK HOLE: LOST   Kurs kommt dem Kern naeher als Radius+1
+  DEBRIS DISK: LOST   Rumpf ab 200 kt oder Rumpf 14, 17, 18, 109 mit Kurs
+                      durch eine Truemmerscheibe (nicht fuer das Evil Empire)
+  BH BAND n: WARP>n   Zielpunkt dieses Zuges liegt in Ring n, Warp ist hoeher
+  Radiation: -NN      Verlust an Crew und Kolonisten auf dem Weg dieses Zuges
+                      (0 fuer Robots und abgeschirmte Ruempfe, getarnt die
+                      Haelfte, mit Advanced Cloak ein Drittel)
+  BH band n: warp<=n  Hinweis, solange der Warp passt
+  Star <10LY: no mines / In debris: no mines   bei Mission Lay Mines
+  Nebula: cloak fails / Nebula: seen <NN LY    Zielpunkt liegt im Nebel
+Die toedlichen Faelle (rot) pruefen den ganzen Kurs bis zum Wegpunkt, die
+uebrigen den Weg dieses Zuges (Warp x Warp, Gravitonic doppelt; ohne
+Warp-Well, Hyperjump und Schlepp).
+
+Common mistakes (Shift+F11):
+  S-Stellar:n     Schiff n mit einem der roten Faelle
+  P-Planetoid:n   Planetoid n hat mehr Clans, als er traegt (0, mit
+                  Bergbaustation 500; rot ohne Supplies, gelb mit)
+
+Planetoiden (Planeten in einer Truemmerscheibe):
+- Basisbau kostet 242 T, 70 D, 160 M, 480 mc (Bergbaustation).
+- Der Bauschirm (b) oeffnet dort nicht: keine Werft, keine Techstufen.
+- Eine Bergbaustation verdoppelt die Abbaurate in den Vorhersagen.
+Nicht eingebaut: Wachstum 0 und Kolonistensterben in der Planetenvorhersage,
+die Grenzen 50 Verteidigung / 20 Jaeger der Station, das Schrumpfen von
+Minenfeldern an der Scheibe, Sichtbarkeit im Nebel, dreifacher Minenzerfall
+im Nebel, Wurmloecher und die neuen Ionenstuerme.
+Geprueft mit NU-NEWB: Karte, die drei Infofelder, vier gesetzte Testkurse
+(Sternkern, Kern und Ring des Schwarzen Lochs, Nebel) und S-Stellar. Die
+Planetoiden-Regeln, die Truemmerscheiben-Warnung, die Strahlung und die
+Minen-Hinweise sind nicht am Spiel geprueft.
+
+Neu in 4.1.0
+------------
+Torpedoart 11 (Quantum) im Lager der Sternenbasis - nur planets.nu.
+- Die Basis hat jetzt 11 Plaetze fuer Rohre und 11 fuer Torpedos. Im
+  Bauschirm sind Quantum-Rohre waehlbar und baubar, "Buy torps/fighters"
+  bietet Quantum-Torpedos an, das Basislager zeigt beides, Schiffe koennen
+  Quantum-Torpedos an der Basis laden und abladen.
+- BDATAn.DAT/.DIS behalten das VGA-Planets-Format mit 10 Plaetzen. Der elfte
+  steht in VPA64BASEn.INI im Spielverzeichnis: c2nu.pl (ab 0.4.14) schreibt
+  die Datei bei jedem Abholen, VPA64 aktualisiert [NOW] beim Speichern, c2nu.pl
+  uebernimmt die Werte in den Zug. ALSO: VPA64 4.1.0 und c2nu.pl 0.4.14
+  gehoeren zusammen. Mit aelterem c2nu.pl gibt es die Datei nicht, dann ist
+  das Lager fuer Art 11 leer und Bestellungen dafuer gehen nicht in den Zug.
+- Datenbank VPA64_n.DB hat jetzt Version 8 (Basisdatensatz 158 statt 154
+  Bytes). Eine Datenbank der Version 7 (VPA64 4.0.x) wird ohne Umwandlung
+  weiter gelesen und beim ersten Speichern zu Version 8; alte Zuege darin
+  bleiben unveraendert. Eine VPAn.DB von VPA 3.x (Version 6) wird wie bisher
+  einmalig umgewandelt (das Original bleibt als VPA64_n.DB6 liegen) und ist
+  danach ebenfalls Version 8. Zurueck zu VPA64 4.0.x geht es mit einer
+  gespeicherten Version-8-Datenbank nicht mehr - vorher sichern.
+- Behoben: Ein Schiff mit Quantum-Torpedos an einer eigenen Basis hat beim
+  Start eine fremde Tabellenstelle ueberschrieben (Zaehler "gebaute Torpedos").
+- Bekannt: Im Bauschirm steht die elfte Zeile "Quantum" auf der Hoehe der
+  Kostenzeile und ueberdeckt dort ein Stueck Text.
+THost/PHost: unveraendert. Geprueft: gleiche Bedienung mit 4.0.29 und 4.1.0
+ergibt dieselbe BDATA-Datei und dieselben TRN-Befehle.
+
+Neu in 4.0.29
+-------------
+Nur planets.nu. Alles richtet sich nach den Einstellungen des Spiels
+(VPA64NU.INI). In einem Classic-Spiel sind diese Regeln aus, dort bleibt
+alles wie bisher; das Etikett "Standard" oder "Classic" wird nicht gebraucht.
+
+11 Torpedoarten (Quantum Torpedo) auf der Schiffsseite:
+- Kampfsimulator (F5): Typ 11 ist waehlbar, auch ueber + und die Liste.
+- Kampfanzeige: Sprengkraft und Crewkill von Typ 11 werden benutzt (bisher
+  die Werte des zuletzt gefeuerten Typs).
+- Listen "Minen legen/aufnehmen", Minenfeld-Info ("equal to") und die
+  Torpedoauswahl beim Minenfeld-Planen zeigen 11 Zeilen.
+- Uebersicht am Ort: Torpedos Typ 11 wurden als Jaeger gezaehlt - behoben.
+- Technikstufe fuer auf Schiffen gebaute Torpedos beruecksichtigt Typ 11.
+NICHT geaendert ist das Lager der Sternenbasis: Die Basisdatei (BDATA) hat
+nur 10 Plaetze fuer Rohre und 10 fuer Torpedos. Quantum-Rohre und -Torpedos
+im Basislager, also auch der Bau eines Schiffs mit Quantum-Rohren, gehen
+weiterhin nur im Browser.
+
+Kampfsimulator mit den Regeln der Standard-Spiele. Eine gelbe Zeile "NU: ..."
+ueber der Tastenhilfe nennt, was fuer dieses Paar gilt (L/R = linkes/rechtes
+Schiff):
+- "torps hit 10%": Torpedos gegen ein Elusive-Schiff (Gunboat-Staffeln; die
+  einzelnen Topez- und Ru25-Gunboats, wenn torpedomissrateforsinglegunboats
+  gesetzt ist) und Quantum-Torpedos gegen Gravitonic-Schiffe (Br4, Br5,
+  Meteor; quantumtorpedomissrateforgravitonics).
+- "torp range 320/340": eigene Kampfreichweite der Torpedoart (Light/Heavy
+  Proton+ 320, Quantum 340 statt 300).
+- "fighters miss 50%": Jaegerschuesse auf ein Elusive-Schiff
+  (elusivefighterdefense) und auf eine Fregatte mit Fed-Besatzung
+  (fedfrigatefighterdefense; als Fregatte gilt ein Rumpf mit "Frigate" im
+  Namen, "Fed bonus" muss an sein).
+- "Gorbie fights from the left: swap": bei galacticpower steht die Gorbie im
+  Host immer links; mit Tab tauschen.
+Nicht nachgebildet: Staffeln verlieren im Host je Niederlage nur einen Jaeger
+und greifen erneut an. Die Trefferwuerfe benutzen die Zufallsfolge von VPA;
+ob planets.nu an derselben Stelle wuerfelt, ist nicht bekannt - die Statistik
+ueber 119 Kaempfe (w/W) ist deshalb eine Naeherung. Die Wiedergabe echter
+Kaempfe (VCR) ist unveraendert.
+Reichweiten und Rumpffaehigkeiten schreibt c2nu.pl ab 0.4.13 in die
+VPA64NU.INI ([TORPS], [HULLFLAGS]). Mit einer aelteren Datei gelten 300
+(Quantum 340) und die bekannten Rumpfnummern.
+
+Hiss nur auf eigenen Ruempfen (racehullsonlyhiss): Als Lizard zaehlt die
+Zufriedenheits-Vorhersage hissende Schiffe auf fremden Ruempfen nicht mehr.
+
+Web-Minen und Kristalle (crystalwebimmunity): Steht der Wert auf 0 (alte
+Regel, Kristalle gegen alle Webs immun), zeigt die Raeumzeile aus 4.0.28
+"immune" statt "DRAIN" und die Raeumpunkte entfallen. Bei 2 (Standard seit
+2021, nur gegen eigene Webs immun) bleibt es wie in 4.0.28.
+
+Neu in 4.0.28
+-------------
+Nur planets.nu: Web-Minenfelder raeumen, ohne getroffen zu werden.
+Grundlage ist die Regel aus der NU-Hilfe ("Minefields - Examples") und aus
+der Uebersicht "Web Minesweeping/Webdrain and Webmine Hit locations":
+   im Web (raeumen, scoopen, Drain moeglich):  Abstand - abgeschnittener Radius < 1
+   Minentreffer:                               Abstand <= Wurzel(Einheiten)
+Dazwischen liegt ein Ring von weniger als 1 LJ Breite: Dort raeumt ein Schiff
+das Web und steht doch ausserhalb des Kreises.
+- Karte: Um jedes fremde Web-Feld, das in diesem Zug gesehen wurde, sind die
+  ganzzahligen Kartenpunkte dieses Rings als hellgruene Punkte markiert. Sie
+  erscheinen mit der Minenfeld-Anzeige (Taste M) ab der zweiten
+  Vergroesserungsstufe.
+- Schiffsfeld: Steht ein eigenes Schiff mit Mission "Mine Sweep" (mit Strahlen
+  und Treibstoff) in einem fremden Web, zeigt eine Zeile unter der Fracht
+     W<Feld> -<geraeumte Einheiten> R<Radius danach> ok / DRAIN
+  Gerechnet wird in der Reihenfolge des Hosts: alle eigenen Raeumer in diesem
+  Web raeumen (Strahlen x Typ x Typ x WEBSWEEPRATE), dann Decay, dann die Frage,
+  ob das Schiff noch im verkleinerten Web steht (Web-Drain, rot) oder nicht
+  (gruen). Alles geschieht vor der Bewegung, es zaehlt also der jetzige Ort.
+Nicht eingerechnet: Minen, die der Gegner im selben Zug nachlegt, und
+Ionenstuerme. Geprueft mit einem eingesetzten Testfeld (400 Einheiten, Schiff
+mit 4 X-Ray-Lasern 20,2 LJ vom Mittelpunkt: "W1 -48 R18 ok"); gegen einen
+echten Hostlauf ist es nicht verglichen.
+
+Neu in 4.0.27
+-------------
+- Vorschau bei "Megacredits entladen" (nur planets.nu). Das Entladen von MC
+  wird als Mission + 900 gespeichert (der Betrag steht im Tow-Feld; c2nu.pl
+  zieht die 900 beim Erzeugen des Zugs wieder ab, der Host bekommt die echte
+  Mission). Die Vorschau hielt eine solche Mission fuer unbekannt: "Beam Up
+  Fuel" mit entladenem Geld zeigte ZERO statt des aufgeladenen Treibstoffs,
+  die Spalte "Beam'd" fehlte. Jetzt rechnen alle Vorschauen mit der echten
+  Mission. Geprueft mit NU-NEWB, Schiff 14: 206 kt mit und ohne Geld.
+- Die Spalte "Beam'd" zeigt den Treibstoff und nur noch die Fracht, die sich
+  durch die Mission aendert (bisher stand dort z. B. auch der unveraenderte
+  Vorrat an Supplies).
+
+Neu in 4.0.26
+-------------
+- Vorschau "Beam'd" im Schiffsfeld jetzt fuer alle Rassen. Sie teilt sich den
+  Code mit "Pill:" (Fascist) und "Refit" (Fed) und wurde deshalb nur fuer
+  Schiffe dieser beiden Rassen gerechnet. Jetzt auch fuer jedes eigene Schiff
+  mit einer Beam-Up-Mission (Fuel, Duranium, Tritanium, Molybdenum, Supplies).
+  Geprueft mit einem Privateer-Schiff.
+- Ladefeld (c) ueber einem fremden Planeten: Die Zeile mit den Eingeborenen
+  ("490 of Humanoid") stand 6 Bildpunkte unter "Unload to" und damit halb in
+  dieser Zeile und halb in der naechsten. Sie hat jetzt eine eigene, vorher
+  geleerte Zeile darunter.
+- Zehnertastatur: Liefert Windows fuer eine Ziffern- oder Rechentaste kein
+  Zeichen, setzt VPA64 es selbst ein (0-9 . / * - +).
+
+Neu in 4.0.25
+-------------
+- Versionsnummern mit Punkt statt "a": 4.0.25 folgt auf 4.0a24. Die aelteren
+  Eintraege unten sind entsprechend umbenannt (4.0a24 = 4.0.24 usw.). In den
+  Quelltext-Kommentaren stehen die alten Marken ({4.0a12}) weiter.
+- Neues Icon: Kartenausschnitt aus einem echten VPA64-Bild (Heimatplanet mit
+  Reichweitenkreis, Flotte, verbundene Planeten); in 16 bis 40 Pixel eine
+  gezeichnete Fassung mit dickeren Linien.
+
+Neu in 4.0.24
+-------------
+- Umlaute kommen wieder an. Die Tastatur-Bibliothek von Free Pascal (ptccrt)
+  verwarf alle Zeichen ueber 127; damit waren diese Tasten tot:
+      ue  Schiff/Planet als erledigt markieren und zum naechsten springen
+          (wie O)
+      ae  Wegpunkt setzen (wie Strg+Enter)
+      oe  rechte Maustaste (wie Leertaste)
+  und Umlaute in Texteingaben. VPA64 bringt jetzt eine eigene Kopie von ptccrt
+  mit (Quelle: Free Pascal 3.2.2), die solche Zeichen in die DOS-Codeseite 437
+  umsetzt. Unter Wine geprueft: ue markiert und springt zum naechsten Schiff.
+- Zeichen mit AltGr (@ \ [ ] { } | ~ auf deutscher Tastatur) werden als
+  Zeichen durchgereicht statt als Alt-Kombination verschluckt. Nicht getestet
+  (hier gibt es keine deutsche Tastatur).
+- Geprueft und in Ordnung: Enter (wie linke Maustaste: naechstes Objekt an
+  derselben Stelle), "." und "," (naechstes/voriges aktives Schiff bzw.
+  Planet), "/" (aktiv umschalten). Alle 72 Sondertasten-Codes, die VPA
+  abfragt (F-Tasten, Alt-, Strg- und Umschalt-Kombinationen), kann die
+  Tastatur-Bibliothek liefern.
+
+Neu in 4.0.23
+-------------
+- Vorschau im Schiffsfeld (gruene Spalte "Beam'd", auch "Pill:" und "Refit"):
+  Bei direkt angewaehltem Schiff fehlte die Beute oder die Spalte ganz; erst
+  ueber den Planeten und zurueck stimmte sie. Zwei Ursachen:
+    * Der Planet wurde an der Stelle des Kartenzeigers gesucht, nicht dort,
+      wo das Schiff steht.
+    * Ein Planet, dessen Neutronium unbekannt ist (fremder oder freier Planet,
+      von dem nur ein Teil gemeldet wird), wurde ganz verworfen. Unbekannte
+      Vorraete zaehlen jetzt als nichts, der Rest wird gerechnet.
+  Geprueft mit NU-FED-L9, Schiff 1 ueber Procyon 9: 224 Ne / 98 Mo gleich beim
+  Anwaehlen.
+
+Neu in 4.0.22
+-------------
+- vpa64.exe hat ein eigenes Icon (Sternkarte mit Minenfeldern); auch das
+  Programmfenster zeigt es.
+
+Neu in 4.0.21
+-------------
+- VPA64 stellt die Konsole beim Beenden in den Zustand zurueck, den sie beim
+  Start hatte, und verwirft noch wartende Tasten. Nach VPA64 kamen in der
+  Suite getippte Buchstaben verspaetet oder als leere Eingabe an. (Die Suite
+  ab 0.9 stellt den Zustand zusaetzlich selbst wieder her.)
+
+Neu in 4.0.20
+-------------
+- Nur planets.nu: Host-Einstellungen kommen jetzt direkt aus VPA64NU.INI (dort
+  stehen alle Einstellungen, die planets.nu mit jedem Zug schickt). Uebernommen
+  werden die, zu denen VPA einen eigenen Wert fuehrt:
+      structuredecayrate -> STRUCTUREDECAY
+      nowarpwells        -> GRAVITYWELLS (umgekehrt)
+      cloningenabled     -> CLONING
+      nominefields       -> MINES (umgekehrt)
+  Weicht ein Wert ab, meldet VPA64 das beim Start ("planets.nu: STRUCTUREDECAY
+  1 -> 3") und speichert ihn beim Beenden in HCONFIG.INI.
+  Bei HS541612 stand STRUCTUREDECAY auf 1, planets.nu meldet 3; MINES stand
+  auf YES, das Spiel hat keine Minenfelder.
+  Die uebrigen Werte (Steuer- und Bergbauraten je Rasse, freie Jaeger,
+  Tarnausfall ...) kommen wie bisher ueber die Nachrichten von c2nu.pl.
+
+Neu in 4.0.19
+-------------
+Minenfelder (Vergleich mit UFO4VPA):
+- Felder, die in diesem Zug nicht gesehen wurden, erscheinen jetzt gealtert:
+  fuer jeden Zug seit der letzten Sichtung wird ein Decay nach der Formel des
+  Hosts abgezogen. Auf der Karte haben sie eine Strich-Punkt-Linie statt der
+  durchgezogenen; im Infofeld steht "(n turns ago)" und "aged, estimate",
+  Radius und Units sind die gealterten Werte. Ein Feld, das rechnerisch auf 0
+  gefallen ist, wird nicht mehr gezeichnet. Die Datenbank behaelt die zuletzt
+  gesehenen Werte. Gilt fuer THost, PHost und planets.nu.
+  Es bleibt eine Schaetzung: Raeumen, Nachlegen und Explosionen in der
+  Zwischenzeit sind unbekannt.
+- Minensimulation: Bei THost und planets.nu rechnete der Decay mit der
+  PHost-Formel (abschneiden). Jetzt THost-Formel (Prozentsatz gerundet
+  abziehen, dann eine Einheit weniger). PHost unveraendert.
+- Nur planets.nu: Der Radius wird abgeschnitten statt gerundet (323 Einheiten
+  = Radius 17, nicht 18), in Karte, Infofeld und "Next turn".
+Geprueft unter Wine mit NU546659 (zwei Felder, 1 und 2 Zuege alt).
+
+Neu in 4.0.18
+-------------
+- Neuer Schalter /FF: Vollbild ueber den ganzen Bildschirm, ohne Raender. Das
+  Bild (640x480, also 4:3) wird dafuer in die Breite gezogen; auf einem
+  16:9-Bildschirm sind Kreise dann etwas breiter als hoch.
+  /FS und /FI behalten das Seitenverhaeltnis 4:3 und haben deshalb links und
+  rechts schwarze Raender - bei 1920x1080 ist das Bild mit /FS 1440x1080 und
+  mit /FI 1280x960, der Unterschied ist dort klein.
+  Alt+Enter wechselt auch bei /FF zwischen Fenster und Vollbild.
+
+Neu in 4.0.17
+-------------
+- Die Startzeile nennt die Neufassung: "64-bit rewrite 2026 by Steffen Frey
+  and Claude.ai". Die Zeile mit den urspruenglichen Autoren bleibt.
+- Mit der echten RESOURCE.PLN geprueft (unter Wine): Schiffsbilder im
+  Bauschirm stimmen, die Farben sind nach dem Verlassen wieder richtig.
+
+Neu in 4.0.16
+-------------
+- Gemeinsame Dateien (PLANET.NM, RACE.NM, STORM.NM, BEAMSPEC.DAT, TORPSPEC.DAT,
+  ENGSPEC.DAT, HULLSPEC.DAT, TRUEHULL.DAT, RESOURCE.PLN, VPA64.HLP, die
+  Schriftdatei und die Textdateien wie HULLFUNC.TXT) werden jetzt an vier
+  Stellen gesucht, in dieser Reihenfolge:
+    1. Spielverzeichnis
+    2. aktuelles Verzeichnis (von dem aus VPA64 gestartet wurde)
+    3. Verzeichnis von vpa64.exe
+    4. das Verzeichnis darueber (bei der Suite: der Hauptordner)
+  Bisher nur 1 und 2 - wie unter DOS, wo VPA aus dem Hauptordner von VGA
+  Planets gestartet wurde. Startet man vpa64.exe aus einem Unterordner
+  (vpa64\), fand es die Dateien im Hauptordner nicht ("Can't read file
+  PLANET.NM"). Die Fehlermeldung nennt jetzt die durchsuchten Orte.
+
+Neu in 4.0.15
+-------------
+- Pfeiltasten gedrueckt halten: Das gewaehlte Schiff/der Planet verliert nicht
+  mehr den Fokus, und der Mauszeiger wandert nicht mehr los. Ursache: Windows
+  meldet jede Zeigerposition, die das Programm selbst setzt, wie eine Bewegung
+  des Benutzers; bei schneller Tastenfolge kam so eine Meldung zu spaet und
+  galt als echte Mausbewegung weg vom Objekt. Solche Echos werden jetzt
+  verworfen (unter DOS gab es sie nicht).
+- Alt+Enter wechselt zwischen Fenster und Vollbild, jederzeit. Das Vollbild
+  ist das von /FS (groesstes 4:3-Bild) bzw. /FI, wenn damit gestartet wurde.
+  Die Auswahl bleibt beim Wechsel erhalten. Geht auch mit /W.
+- Das Fenster wird viermal pro Sekunde aufgefrischt, auch wenn nichts
+  gezeichnet wird (nach Groessenaenderung oder Verdecken blieb es sonst leer).
+
+Neu in 4.0.14
+-------------
+- Karte rollen ruckelt weniger:
+    * Die Karte wird erst angezeigt, wenn sie fertig gezeichnet ist. Bisher
+      konnte das Fenster halb gezeichnete Bilder zeigen.
+    * Rollen mit der Maus am Rand: viele kleine Schritte (bis etwa 50 pro
+      Sekunde) statt eines 20-LJ-Sprungs alle 110 ms. Die Geschwindigkeit ist
+      gleich geblieben.
+
+Neu in 4.0.13
+-------------
+- Vollbild: Schalter /FS (groesstes Bild im Verhaeltnis 4:3, bei 1920x1080 sind
+  das 1440x1080) oder /FI (ganzzahlige Vergroesserung, bei 1920x1080 sind das
+  1280x960, dafuer gleichmaessige Schrift). Der Rest des Bildschirms ist
+  schwarz, die Taskleiste ist verdeckt, solange VPA64 vorn ist. Mit Alt+Tab
+  kommt man zu anderen Programmen. Aufruf z. B.:  vpa64.exe 1 HS541612 /FS
+  NICHT auf einem echten Windows getestet, nur unter Wine.
+- Kampfanimation (VCR und Simulator): jede Geschwindigkeitsstufe ist viermal so
+  schnell wie bisher, und die Wartezeiten werden genau eingehalten (Windows
+  wartete bisher in Schritten von etwa 15 ms, daher die Traegheit).
+- Ton: Die Toene des PC-Lautsprechers (Kampf, Schalter "Sound" im Simulator)
+  werden ueber die Soundkarte ausgegeben. NICHT hoerbar getestet - meine
+  Testumgebung hat keine Tonausgabe. Ohne Soundgeraet passiert nichts.
+- Kampfregeln bei planets.nu (nur wenn VPA64ADDON.INI "NU = Yes" hat; THost und
+  PHost rechnen wie bisher):
+    * Rundung in den Kampfformeln: 0,5 wird aufgerundet (THost/PHost: zur
+      geraden Zahl). Gilt fuer Simulator und VCR-Wiedergabe.
+    * Planet im Simulator: Hangars = abgeschnittene Wurzel der Verteidigung,
+      Jaeger = gerundete Wurzel aus (Verteidigung - 0,75).
+    * Fed-Bonus: Die 25 % Schild kommen nach dem Kampf dazu, nicht davor.
+  Die Startwerte 1-119 des Simulators waren schon passend.
+- Gebaeudegrenzen bei planets.nu: Der Planetenbildschirm schnitt schon ab
+  (Trunc statt Round); jetzt auch der Planetensimulator.
+
+Neu in 4.0.12 (nur planets.nu; THost/PHost und MISSION.INI unveraendert)
+----------------------------------------------------------------------
+- Sondermissionen (16-35) und Basis-Orders (7-23) werden nur noch angeboten,
+  wenn der planets.nu-Client sie auch anbieten wuerde: nach Rumpf, aktiven
+  Vorteilen, Spieleinstellungen und Lage (Trade Station in 100 LJ, am Planeten,
+  zweites Schiff am Ort). Die Standardmissionen 1-15 sind unveraendert.
+  Die eingestellte Mission/Order eines Objekts steht immer in der Liste.
+- Dafuer ist c2nu.pl 0.4.10 noetig: sie schreibt VPA64NU.INI (Vorteile, alle
+  Spieleinstellungen, Rumpfnummern). Fehlt die Datei, wird wie in 4.0.11 nur
+  grob nach Rasse gefiltert.
+- "DullMissions = On" in VPA64.INI schaltet die Filter ab und zeigt alles;
+  nur dann gibt es noch "Mission nr." und "Order nr.".
+- Der Menuepunkt heisst bei planets.nu "NU-Ext.Misn.".
+- Die Missionsdatei heisst NU-MISSION.INI; MISSION.NU wird weiter gelesen.
+- "Upgrade to CCC" und "Make Homeworld" (Orders 14/15) lassen sich nur mit
+  DullMissions ueber "Order nr." setzen.
+
+Neu in 4.0.11
+-------------
+- Die Sondermissionen von planets.nu haben Namen und stehen im Missionsmenue
+  unter "Ext. Misn." (Nummern und Namen aus dem planets.nu-Client):
+    16 Repair Ship (Ziel)      23 Pull Minefield        30 Call to Hive
+    17 Destroy Planet          24 Enter Wormhole        31 Stack Ships (Ziel)
+    18 Tantrum                 25 Load Artifact (T)     32 Send Money
+    19 Send Fighters (Ziel)    26 Xfer Artifact (I,T)   33 Receive Money
+    20 Recv Fighters           27 Build Robots          34 Interdict
+    21 Cloak+Intercpt (Ziel)   28 Hide in Well          35 Build Ftrs
+    22 Push Minefield          29 Hidden Mines
+  VPA64 prueft nicht, ob dein Schiff die Mission ausfuehren kann (Rumpf,
+  Vorteil, Spieleinstellung); das entscheidet der Host. "Mission nr." bleibt
+  fuer alles, was nicht in der Liste steht (ab 4.0.12 nur mit DullMissions).
+  MISSION.NU ist nicht mehr noetig;
+  eine Zeile darin ersetzt den eingebauten Eintrag gleicher Nummer.
+- Sternenbasis: Die Orders 7-23 von planets.nu haben Namen (Send/Recv
+  Megacredits, Lay Mines, Lay Web Mines, Mine Sweep, Send/Receive Fighters,
+  Send/Receive Duranium, Tritanium, Molybdenum, Supplies) und stehen im Menue.
+  "Upgrade to CCC" (14) und "Make Homeworld" (15) werden angezeigt, lassen sich
+  aber nur ueber "Order nr." setzen. Ein Ziel fuer die Order (Send Fighters an
+  eine bestimmte Basis) kann VPA64 nicht angeben.
+
+Neu in 4.0.10
+-------------
+- Schiffsbilder aus RESOURCE.PLN werden gezeichnet: im Baubildschirm und in
+  der Kampfwiedergabe (VCR, Nachrichtenbildschirm, Taste "v"), mit der
+  Farbpalette des Bildes. Nach dem Verlassen gelten wieder die normalen Farben.
+  ACHTUNG: Ich hatte keine echte RESOURCE.PLN. Getestet ist mit einer selbst
+  erzeugten Datei im selben Format. Bitte mit der echten Datei pruefen:
+  Bild im Baubildschirm, Blickrichtung und Farben der Schiffe im Kampf.
+- Startwarnung "Actual race name ("(Privateer) forces ...") is unknown":
+  planets.nu schreibt den Rassennamen dort in Klammern; das wird jetzt erkannt.
+- Maus: Vor jedem Setzen des Zeigers durch das Programm werden aeltere
+  Mausbewegungen verworfen, damit sie kein Rollen ausloesen.
+
+Neu in 4.0.9
+------------
+- Datenbank-Umwandlung bricht nicht mehr ab, wenn in alten Zuegen unlesbare
+  Stellen stehen ("VPA database is damaged, conversion not possible").
+  Solche Stellen werden ausgelassen, die Umwandlung macht beim naechsten
+  gueltigen Block desselben Zuges weiter und meldet, wie viele Bytes in wie
+  vielen Zuegen fehlen. Die alte VPAn.DB bleibt unveraendert.
+
+Neu in 4.0.8
+------------
+- Sternenbasis, Primary Order ueber 6 (planets.nu): wird als "NU order 8"
+  angezeigt statt mit Zeichenmuell. Im Menue ("o") gibt es bei planets.nu den
+  Eintrag "Order nr.", ueber den sich eine Nummer eingeben laesst. Der Wert geht
+  unveraendert an c2nu.pl. Die Namen der Orders ueber 6 kenne ich nicht sicher,
+  deshalb stehen dort Nummern.
+- Schiffe, Sondermissionen (planets.nu): Im Missionsmenue ("m") gibt es den
+  Eintrag "Mission nr.": Nummer eingeben, dann I (erstes Ziel) und T (zweites
+  Ziel). Die Nummer ist die, die VPA64 anzeigt = planets.nu-Nummer + 1
+  (Schiff 53: "Mission 32" = planets.nu 31).
+  Damit die Ziele auch bei planets.nu ankommen, ist c2nu.pl 0.4.8 noetig.
+- MISSION.NU im Spielverzeichnis gibt den Sondermissionen Namen und bringt sie
+  als "Ext. Misn." ins Menue (Beispiel: MISSION.NU.beispiel). Fehler behoben:
+  bisher bekam jede Sondermission den Namen aus der ersten Zeile der Datei.
+  Zeilen ab Nummer 16 werden jetzt gelesen (bisher ab 20).
+- Bei planets.nu gelten die PHost-Bedeutungen der Missionen 20-38 nicht mehr
+  (z. B. wurde planets.nu-Mission 31 in Vorhersagen wie eine PHost-Mission
+  behandelt).
+- Maus: Setzt das Programm den Zeiger selbst (Wechsel zu Planet/Schiff/Basis,
+  Pfeiltasten) und landet er dabei in einer Rollzone, rollt die Karte nicht.
+  Sie rollt erst, wenn du die Maus dort wirklich bewegst.
+
+Neu in 4.0.7
+------------
+- Grosses Fenster: VPA64 startet in der groessten ganzzahligen Vergroesserung,
+  die auf den Bildschirm passt (2x = 1280x960 bei 1920x1080, 4x bei 3840x2160),
+  mittig. Passt 2x nicht, wird das groesste Fenster im Verhaeltnis 4:3 genommen.
+  Der Maximieren-Knopf streckt das Bild ueber den ganzen Bildschirm (dann
+  verzerrt, weil der Bildschirm breiter als 4:3 ist); das Fenster laesst sich
+  auch am Rand ziehen. Ein echter Vollbildmodus ist nicht eingebaut.
+  Mit dem Schalter /W startet das bisherige kleine 640x480-Fenster.
+- Karte rollen mit der Maus: die Zone am oberen Rand ist 14 statt 8 Bildpunkte
+  hoch, die am unteren Rand 14 statt 2. Links und rechts unveraendert.
+
+Neu in 4.0.6
+------------
+- Absturz behoben (Access violation in TRANSFERCARGO, vpa3.pas Zeile 2410):
+  "c" (Fracht) bei einem Schiff ueber einem Planeten, der nicht dir gehoert und
+  zu dem VPA64 keine Daten hat. Der Originalcode las dort ueber einen leeren
+  Zeiger; unter DOS blieb das folgenlos, unter Windows bricht es ab.
+- Zweiter Absturz an derselben Stelle behoben (CALCMOVE, vpadata.pas): die
+  Bevoelkerungsanzeige im Frachtfenster rechnete die Bewegung fremder Schiffe
+  mit unbekanntem Antrieb/Warp ueber die Triebwerkstabelle hinaus.
+
+Neu in 4.0.5
+------------
+- Alle Dateien von VPA64 heissen jetzt VPA64...:
+    Datenbank            VPA64_n.DB       (bisher VPAn.DB)
+    Programmdateien      VPA64.INI, VPA64.MSG, VPA64.HLP, VPA64_RUS.HLP,
+                         VPA64HELP.INI
+    im Spielverzeichnis  VPA64CLRn.INI, VPA64DATn.INI, VPA64SCRn.INI,
+                         VPA64CTLn.INI, VPA64CMn.INI, VPA64ADDON.INI,
+                         VPA64VCR.INI, VPA64MSG.DAT, VPA64MSGn.DAT,
+                         VPA64NOTn.DAT, VPA64SNMn.DAT, VPA64SNBn.DAT,
+                         VPA64TSKn.DAT, VPA64STAn.DAT, VPA64TRN.TMP
+  Unveraendert bleiben die Austauschdateien VPADXC.. (Format zwischen
+  Mitspielern) und MAP.INI.
+- Uebernahme: Fehlt eine VPA64-Datei und gibt es die alte VPA-Datei, wird die
+  alte einmal kopiert (Meldung "taking over ..."). Die alten Dateien werden
+  nie veraendert; DOS-VPA und VPA64 kommen sich nicht mehr in die Quere.
+  Eine VPAn.DB im alten Format 6 wird dabei als VPA64_n.DB ins Format 7
+  umgewandelt.
+  VPAADDON.INI wird zusaetzlich immer dann neu uebernommen, wenn sie neuer ist
+  als VPA64ADDON.INI (falls noch eine aeltere c2nu.pl sie schreibt).
+  c2nu.pl 0.4.7 schreibt direkt VPA64ADDON.INI.
+- Startzeile und Hilfetext nennen "VPA64" und die Versionsnummer.
+- Rasse 1..12 beim Start. ACHTUNG: Selbst als Rasse 12 (Horwasp) zu spielen ist
+  nur ein Versuch. Mit umbenannten Testdaten startet das Programm, aber die
+  Punktetabelle und die Rassen-Einstellungen des Hosts kennen nur 11 Rassen,
+  und die Kopfzeile zeigt einen falschen Rassennamen. Echte Horwasp-Spieldaten
+  hatte ich nicht.
+- "Enemy: ??????????" und das fehlende Horwasp im Enemy-Menue kamen von einer
+  aelteren Programmdatei (3.83a). Mit 4.0.5 zeigt Schiff 9 aus HS541612
+  "Enemy: Horwasp", und "e" bietet Horwasp als 13. Eintrag an.
+
+Neu in 4.0.4
+------------
+- Im Schiffsbildschirm laesst sich bei "Enemy" jetzt auch Horwasp waehlen
+  (13 Eintraege statt 12). c2nu.pl uebergibt den Wert richtig an planets.nu.
+
+Neu in 4.0.3
+------------
+- Planeten bis 2047 (bisher 500). XYPLAN.DAT und PLANET.NM werden nach ihrer
+  tatsaechlichen Laenge gelesen (500, 510 oder mehr Eintraege).
+- Datenbankformat 7 mit einmaliger Umwandlung (siehe oben). Getestet mit der
+  VPA1.DB aus HS541612: alle 7 Zuege bleiben erhalten.
+- 232 Rumpftypen (bisher 220). HULLSPEC.DAT wird nach ihrer Laenge gelesen;
+  c2nu.pl schreibt bisher 221 Saetze.
+- Fehler behoben: die Tabelle "zuletzt gebaut" wurde nur zur Haelfte geladen.
+
+Neu in 4.0.2
+------------
+- Zwoelf Rassen: Besitzer 12 heisst "Horwasp"; "unbekannt" ist intern 13.
+- Im Nachrichtenteil bleibt Nummer 12 der Spielleiter.
+
+Neu in 4.0.1
+------------
+- Schiffsnummern bis 2047 statt 999.
+
+Noch offen fuer 4.0
+-------------------
+- Minenfelder ueber 500 (Tabelle ist vorbereitet, Verarbeitung noch nicht).
+- Eigene Schiffe ueber 999, Punktestand fuer Rasse 12: braucht Aenderungen
+  an c2nu.pl und an den Dateiformaten.
+- Ton, externe DOS-Programme.

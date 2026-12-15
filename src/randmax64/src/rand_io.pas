@@ -14,7 +14,7 @@ unit rand_IO;
 
 interface
 
-uses rnd_type,dos;
+uses rnd_type; {RANDMAX64: dos is in the implementation part}
 
 
 
@@ -263,9 +263,10 @@ begin
       blockread(f,n,sizeof(n));
       for i:=1 to n do begin
         blockread(f,ship,sizeof(ship));
-        if ship.id<=500 then
+        if ship.id<1 then {RANDMAX64}
+        else if ship.id<=500 then
           control^.sfile[ship.id]:=checksum(ship,sizeof(ship))
-        else begin
+        else if ship.id<=999 then begin
           control^.sfile999[ship.id]:=checksum(ship,sizeof(ship));
           host999:=true;
         end;
@@ -278,7 +279,8 @@ begin
       blockread(f,n,sizeof(n));
       for i:=1 to n do begin
         blockread(f,planet,sizeof(planet));
-        control^.pfile[planet.id]:=checksum(planet,sizeof(planet));
+        if (planet.id>=1) and (planet.id<=500) then {RANDMAX64}
+          control^.pfile[planet.id]:=checksum(planet,sizeof(planet));
       end;
       close(f);
     end
@@ -290,7 +292,8 @@ begin
       blockread(f,n,sizeof(n));
       for i:=1 to n do begin
         blockread(f,base,sizeof(base));
-        control^.bfile[base.id]:=checksum(base,sizeof(base));
+        if (base.id>=1) and (base.id<=500) then {RANDMAX64}
+          control^.bfile[base.id]:=checksum(base,sizeof(base));
       end;
       close(f);
     end
@@ -345,7 +348,8 @@ begin
       blockread(f,n,sizeof(n));
       for i:=1 to n do begin
         blockread(f,planet,sizeof(planet));
-        control^.pfile[planet.id]:=checksum(planet,sizeof(planet));
+        if (planet.id>=1) and (planet.id<=500) then {RANDMAX64}
+          control^.pfile[planet.id]:=checksum(planet,sizeof(planet));
       end;
       close(f);
     end;
@@ -356,7 +360,8 @@ begin
       blockread(f,n,sizeof(n));
       for i:=1 to n do begin
         blockread(f,base,sizeof(base));
-        control^.bfile[base.id]:=checksum(base,sizeof(base));
+        if (base.id>=1) and (base.id<=500) then {RANDMAX64}
+          control^.bfile[base.id]:=checksum(base,sizeof(base));
       end;
       close(f);
     end;
@@ -525,7 +530,11 @@ FUNCTION read_planets(pPlayer: smallint) : boolean;
          if dummy then
           begin
             blockread(plfile,dummypl,size,k);
-            {rm_LogMessage('Reading planet: ' +  IntToStr(dummypl.id), RM_LOG);}
+            if (dummypl.id < 1) or (dummypl.id > RM_NUM_PLANETS) then begin {RANDMAX64}
+              rm_LogMessage('Warning: planet id ' + inttostr(dummypl.id) + ' out of range, ignored', RM_LOG);
+              if ((k<size)or(ioresult<>0)) then dummy:=false;
+              continue;
+            end;
             if ((planets[dummypl.id] <> nil) and (planets[dummypl.id]^.owner > 0))
             then begin
 				{rm_fail('Error: Inconsistent data, planet ' + inttostr(dummypl.id) + ' is defined twice!');}
@@ -565,7 +574,7 @@ FUNCTION read_bases(pPlayer: smallint) : boolean;
 	for i:=1 to number do
 	  begin
 	    blockread(bafile,dummyba,size);
-	    if (dummyba.owner<>0) then
+	    if (dummyba.owner<>0) and (dummyba.id >= 1) and (dummyba.id <= RM_NUM_PLANETS) then {RANDMAX64}
 	      begin
                 if (bases[dummyba.id] <> nil)
                 then rm_fail('fatal error: Inconsistent data, basis ' + inttostr(dummyba.id) + ' is defined twice!');
@@ -598,7 +607,7 @@ FUNCTION read_ships(pPlayer: smallint) : boolean;
 	for i:=1 to number do
 	  begin
 	    blockread(shfile,dummysh,size);
-	    if (dummysh.owner<>0) then
+	    if (dummysh.owner<>0) and (dummysh.id >= 1) and (dummysh.id <= RM_NUM_SHIPS) then {RANDMAX64}
 	      begin
                 if (ships[dummysh.id] <> nil) then begin
                    rm_LogMessage('fatal error: Inconsistent data, ship ' + inttostr(dummysh.id) + ' is defined twice!',
@@ -637,12 +646,12 @@ procedure clear_planets;
  begin
   for i:=1 to RM_NUM_PLANETS do if planets[i]<>nil
    then begin
-      release(planets[i]);
+      dispose(planets[i]) {RANDMAX64: was release()};
       planets[i]:=nil;
-      if bases[i]<>nil then begin release(bases[i]); bases[i]:=nil; end;
+      if bases[i]<>nil then begin dispose(bases[i]) {RANDMAX64: was release()}; bases[i]:=nil; end;
     end;
   for i:=1 to RM_NUM_SHIPS do
-    if ships[i]<>nil then begin release(ships[i]); ships[i]:=nil; end;
+    if ships[i]<>nil then begin dispose(ships[i]) {RANDMAX64: was release()}; ships[i]:=nil; end;
  end;
 
 
@@ -657,8 +666,9 @@ begin
      assign (lFile, pPath + '\XYPLAN.DAT');
      reset (lFile,1);
      if (ioresult=0) then begin
-       blockread(lFile, xyplan, 3000,lBytes);
-       lResult := (lBytes = 3000);
+       fillchar(xyplan, sizeof(xyplan), 0);
+       blockread(lFile, xyplan, sizeof(xyplan), lBytes); {RANDMAX64: up to 2047 planets}
+       lResult := (lBytes >= 3000);
        close(lFile);
      end
      else lResult := False;
@@ -829,7 +839,11 @@ begin
   lResult := IsFileAvailable(pSubdir, 'randmax.ini', true, false) and lResult;
   lResult := IsFileAvailable(pSubdir, 'XYPLAN.DAT', false, false) and lResult;
   lResult := IsFileAvailable(pSubdir, controlname, true, false) and lResult;
-  lResult := IsFileAvailable(pSubdir, 'fizz.bin', false, false) and lResult;
+  { RANDMAX64: fizz.bin is not required any more.  A game fetched from
+    planets.nu has none until VPA64 has run once; VPA64 creates the file and
+    its checksums at every start (ComputeFizz below skips a missing file). }
+  if not IsFileAvailable(pSubdir, 'fizz.bin', false, true)
+  then rm_LogMessage('fizz.bin not found - not needed, VPA64 creates it at its next start', RM_LOG);
 
   for i:=1 to 11 do if ((pPlayer=0) or (i = pPlayer)) then begin
     lPlayerList[i] := IsFileAvailable(pSubdir, planname(i),true, true);

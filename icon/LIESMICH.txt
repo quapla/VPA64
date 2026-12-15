@@ -1,0 +1,12 @@
+Icon von VPA64 und der Suite
+============================
+vpa64.ico      das Icon (16 bis 256 Pixel), fuer Verknuepfungen
+vpa64-256.png  dasselbe als Bild
+shot.png       das VPA64-Bild (640x480), aus dem die grossen Groessen geschnitten sind
+drafts2.py     schneidet und setzt die Kartenstuecke zusammen (Entwurf F)
+drafts.py      zeichnet die kleine Fassung (Entwurf A: Reichweitenkreis)
+mkicon2.py     baut daraus vpa64.ico (Python mit Pillow und cairocffi)
+vpa64.rc       Ressourcenbeschreibung; daraus entsteht vpa64.res mit
+   x86_64-w64-mingw32-windres --preprocessor=./pp.sh -O res -i vpa64.rc -o vpa64.res
+vpa64.res liegt bei den Quellen von VPA64 und der Suite und wird beim
+Uebersetzen eingebunden ({$R ...}).

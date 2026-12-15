@@ -1,0 +1,57 @@
+--- c2connect.pl	2026-12-12 18:19:12.694291721 +0000
++++ /home/claude/w32/c2nu/out411/c2connect.pl	2026-12-13 15:32:40.646146278 +0000
+@@ -48,7 +48,7 @@
+ use IO::Socket::SSL;
+ use bytes;              # without this, perl 5.6.1 doesn't correctly read Unicode stuff
+ 
+-my $VERSION = "0.3.7";
++my $VERSION = "0.3.7-vpa64.1";
+ 
+ # Initialisation
+ stateSet('api', 'https://planetscentral.com');
+@@ -496,19 +496,33 @@
+     # Body might be compressed; decompress it [as of 2023, not relevant for PCc, but eventually planned for large replies]
+     if (exists $reply{'content-encoding'} && lc($reply{'content-encoding'}) eq 'gzip') {
+         print "Decompressing result...\n";
+-        open TMP, "> c2nu.gz" or die "Cannot open temporary file: $!\n";
+-        binmode TMP;
+-        print TMP $replybody;
+-        close TMP;
+-        $replybody = "";
+-        open TMP, "gzip -dc c2nu.gz |" or die "Cannot open gzip: $!\n";
+-        binmode TMP;
+-        while (1) {
+-            my $tmp;
+-            if (!read(TMP, $tmp, 4096)) { last }
+-            $replybody .= $tmp;
++        # VPA64: decompress with Perl's own IO::Uncompress::Gunzip (part of Perl
++        # since 5.10); the external 'gzip' program is only needed if that fails.
++        my $unpacked;
++        my $ok = eval {
++            no warnings 'once';
++            require IO::Uncompress::Gunzip;
++            IO::Uncompress::Gunzip::gunzip(\$replybody => \$unpacked, MultiStream => 1)
++                or die "$IO::Uncompress::Gunzip::GunzipError\n";
++            1;
++        };
++        if ($ok && defined($unpacked)) {
++            $replybody = $unpacked;
++        } else {
++            open TMP, "> c2nu.gz" or die "Cannot open temporary file: $!\n";
++            binmode TMP;
++            print TMP $replybody;
++            close TMP;
++            $replybody = "";
++            open TMP, "gzip -dc c2nu.gz |" or die "Cannot open gzip: $!\n";
++            binmode TMP;
++            while (1) {
++                my $tmp;
++                if (!read(TMP, $tmp, 4096)) { last }
++                $replybody .= $tmp;
++            }
++            close TMP;
+         }
+-        close TMP;
+     }
+ 
+     $reply{BODY} = $replybody;

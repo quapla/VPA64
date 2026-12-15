@@ -1,0 +1,244 @@
+VPA64 4.1.18 - Quellcode und Entwicklungsumgebung
+================================================
+Stand: 12.12.2026
+
+Inhalt
+------
+src/               Der aktuelle Quellcode von VPA64 4.1.18 (Free Pascal, Turbo-Pascal-
+                   Modus). Das ist ab jetzt der Arbeitsstand: hier weiterentwickeln.
+                   Jede Aenderung gegenueber 3.83a ist mit {PORT} (Windows-Port) oder
+                   {4.0} (neue Grenzen, zwoelf Rassen) markiert.
+original-3.83a/    Die unveraenderten Quellen aus SRC_VPA.zip (nur Zeilenenden auf LF,
+                   Dateinamen klein) zum Vergleichen, z. B.  diff -ru original-3.83a src
+laufzeit/          vpa64.exe (fertig gebaut) und die Dateien, die das Programm braucht:
+                   VPA64.MSG, VPA64.HLP, VPA64_RUS.HLP, DISTTABL.DAT, VPA64.INI.
+                   Dazu gehoert RESOURCE.PLN aus dem VGA-Planets-Verzeichnis.
+build.sh           Baut out/vpa64.exe aus src/.
+setup-ubuntu.sh    Installiert alles Noetige auf Ubuntu 24.04 (auch WSL2 unter Windows).
+Dockerfile         Dieselbe Umgebung als Container.
+werkzeuge/port/    mkport.py und mk40.py: die Skripte, mit denen src/ aus
+                   original-3.83a/ erzeugt wurde (Protokoll aller Aenderungen), und
+                   files/ mit den neu geschriebenen Units (Tastatur, Maus, Hilfsroutinen,
+                   Kompatibilitaet).
+c2nu/              Vergleich der c2nu-Versionen und Aenderungsvorschlag (Patch).
+werkzeuge/test/    dbdump.py (listet Zuege und Bloecke einer VPAn.DB),
+                   starttest.sh (Start unter Wine mit Bildschirmfoto), klib*.sh
+                   (Tastendruecke und Mausklicks per xdotool), guardmm.pas (Pruef-
+                   Speicherverwaltung, siehe unten).
+
+Umgebung einrichten und bauen
+-----------------------------
+  sudo ./setup-ubuntu.sh        einmalig
+  ./build.sh                    ergibt out/vpa64.exe
+
+Benoetigt werden: Free Pascal 3.2.2 mit den Units fuer Windows 64 Bit, die
+mingw-w64-binutils (GNU as fuer Windows-Objektdateien) und sed. Gebaut und
+getestet wurde nur so, unter Linux. Ein Bau direkt unter Windows ist nicht
+ausprobiert; er braucht dieselben drei Schritte wie in build.sh.
+
+Warum build.sh drei Schritte hat, steht im Skript: VPA liest und schreibt ganze
+Reihen benachbarter globaler Variablen am Stueck, die Variablen muessen deshalb
+lueckenlos hintereinander liegen. Wer das Skript aendert, sollte das danach
+pruefen, z. B.:
+  x86_64-w64-mingw32-nm out/vpa64.exe | grep -E 'SCREEN_\$\$_(RATION|X0|SHOWS)$'
+RATION, X0 und SHOWS muessen die Abstaende 1 und 5 haben.
+
+Testen
+------
+  werkzeuge/test/starttest.sh 1 /pfad/zu/HS541612
+kopiert das Spielverzeichnis nach testlauf/, startet das Programm unter Wine und
+legt testlauf/bildschirm.png ab. Das Programm ist bisher nur unter Wine gelaufen,
+nicht auf einem echten Windows.
+
+Speicherfehler suchen: guardmm.pas nach src/unit/ kopieren und in src/vpa/vpa.pas
+als ERSTE Unit in die uses-Zeile setzen. Jeder Speicherblock endet dann an einer
+gesperrten Seite, ein Schreiben oder Lesen ueber das Blockende hinaus stuerzt
+sofort an der verursachenden Zeile ab. Dabei in VPA64.INI "SmallFont = Off" setzen
+(der Schrift-Lader von Free Pascal schreibt selbst ein Byte zu weit).
+
+Wichtige Regeln im Code
+-----------------------
+- Compiler-Schalter stehen in der ersten Zeile jeder Datei: {$V-}{$I-},
+  {$PACKRECORDS 1} (die Dateiformate brauchen Records ohne Fuellbytes) und
+  {$CODEALIGN ...} (siehe oben). Neue Dateien brauchen dieselbe Zeile.
+- Typgroessen wie unter Turbo Pascal: integer = 16 Bit, longint = 32 Bit.
+  Zeiger sind 64 Bit; Zeiger duerfen nicht in Dateien geschrieben werden.
+- Grenzen: NUM_SHIPS = 2047, NUM_PLANETS = 2047, NUM_MINES = 2047 (nur die
+  Tabellengroesse; verarbeitet werden Minenfelder bis 500), NUM_RACES = 12,
+  RACE_UNKNOWN = 13, NUM_HULLS = 232 (alle in src/vpa/vpadata.pas).
+- Datenbank: Format 7. Eine VPAn.DB im Format 6 wird beim ersten Start einmalig
+  umgewandelt (ConvertDatabase6 in vpadata.pas), die alte Datei bleibt als
+  VPAn.DB6 liegen. Spezialdateien werden nach ihrer tatsaechlichen Laenge gelesen.
+- Im Nachrichtenteil ist Nummer 12 der Spielleiter (MsgRaceFull), sonst die
+  Horwasp (RaceFull, RaceName).
+
+Offene Punkte
+-------------
+- Minenfelder ueber 500: die Tabelle ist gross genug, aber KOREn.DAT, Nachrichten
+  und mehrere Schleifen rechnen noch mit 500 (im Code als Zahl 500).
+- Tabellen fuer Rasse 12 (Punktestand usw.) brauchen Daten aus c2nu.pl.
+- 4 Assembler-Bloecke in src/vpa/tcombat.pas (Schiffsbilder, Kampfanimation),
+  markiert mit {PORT-TODO}; Bilder werden ueber PortPutPic noch nicht gezeichnet.
+- Ton, Begruessungstexte, Aufruf externer DOS-Programme.
+- TRN-Datei gegen Host bzw. DOS-Version pruefen, auch das WinPlan-Format.
+
+Lizenz
+------
+Laut der VPA-FAQ steht der Quellcode seit Version 3.60 unter der Mozilla-Lizenz.
+
+Nachtrag 4.0.5 (13.12.2026)
+---------------------------
+- Dateinamen VPA64...: Die Umsetzung steht in werkzeuge/port/files/tpcompat.pas
+  (V64, V64Newer: neuer Name + einmalige Uebernahme der alten Datei durch
+  Kopieren) und in Schritt 5 von werkzeuge/port/mk40.py. OpenData, Exists,
+  OpenRW und OpenW in vpadata.pas rufen V64 fuer jeden Namen auf, der mit VPA
+  beginnt; VPADXC.. und Namen mit Pfad bleiben unveraendert.
+  "filename" (strf.pas) ist jetzt string[24] statt string[12].
+- c2nu/ enthaelt c2nu.pl 0.4.7 (schreibt VPA64ADDON.INI).
+- Rasse 12 beim Start: nur zugelassen, nicht fertig. Offen sind alle Tabellen
+  vom Typ IArr11 (config.pas), ScoreList/Score2, imsn/vcrn/msgr und Race[12].
+
+Nachtrag 4.0.7
+--------------
+- Fenstergroesse: neue Unit src/unit/portwin.pas (werkzeuge/port/files). Sie waehlt die
+  GDI-Ausgabe von PTC mit "resizable window"; PTC streckt das 640x480-Bild auf die
+  Fensterflaeche und rechnet die Mauskoordinaten zurueck.
+- Rollzonen der Karte: vpa2.pas, Bedingung mit MouseY<14 / MouseY>465.
+
+Nachtrag 4.0.8
+--------------
+- Alle Aenderungen stehen im Abschnitt "4.0.8" von werkzeuge/port/mk40.py:
+  ChooseMission und SetBaseOrder (vpa3.pas), BaseOrdName (vpadata.pas),
+  SayMission (vpa2.pas), ReadMIT (config.pas), ExtMissionsStartAt:=200 bei NU
+  (vpainit.pas).
+- Maus: MouseProgPos in werkzeuge/port/files/mouse.pas; Abfrage in vpa2.pas.
+- c2nu/ enthaelt c2nu.pl 0.4.8.
+
+Nachtrag 4.0.9
+--------------
+- ConvertDatabase6 (vpadata.pas): ungueltiger Blockkopf -> Suche nach dem naechsten
+  gueltigen Block desselben Zuges (GoodHdr), Abschnitt "4.0.9" in mk40.py.
+
+Nachtrag 4.0.10
+---------------
+- Schiffsbilder: LoadPic und SetPal (tcombat.pas) sind aus dem Assembler nach Pascal
+  uebersetzt, PortPutPic (screen.pas) zeichnet das Turbo-Pascal-Bitmapformat ueber
+  PutImage von Free Pascal. PortSavePalette/PortRestorePalette stellen die Farben
+  nach Bau- und Kampfbildschirm wieder her. Alles in werkzeuge/port/mkport.py,
+  Abschnitt "ship pictures". Es gibt keine Assembler-Platzhalter mehr.
+- Maus: FlushMouse in werkzeuge/port/files/mouse.pas.
+
+Nachtrag 4.0.11
+---------------
+- planets.nu-Missionen: eingebaute Tabelle in ReadMIT (config.pas, NuMission),
+  Sternenbasis-Orders in NuBaseOrd (vpadata.pas), Menue in SetBaseOrder (vpa3.pas).
+  Quelle der Nummern: ShipMissions / StarbaseMissions im planets.nu-Client.
+- c2nu/ enthaelt c2nu.pl 0.4.9.
+
+Nachtrag 4.0.12
+---------------
+- Neue Unit src/unit/nugame.pas (werkzeuge/port/files): liest VPA64NU.INI.
+- Filter: NuMissionOK, NuOrderOK, NuTradeStationNear in vpa3.pas (Abschnitt "4.0.12"
+  in mk40.py). Bedingungen wie im planets.nu-Client (missions.js, starbase/state.js,
+  Advantages.IsActive).
+- c2nu/ enthaelt c2nu.pl 0.4.10 (schreibt VPA64NU.INI).
+
+Nachtrag 4.0.13
+---------------
+- Neue Unit src/unit/pcspk.pas (Ton ueber waveOut), aufgerufen aus auxf.pas.
+- PreciseDelay in tpcompat.pas; tcombat.pas hat ein eigenes Delay (ein Viertel).
+- VRound in tcombat.pas, NU-Aufstellung in vcs.pas, Gebaeudegrenzen in plansim.pas:
+  alles nur mit Addon.NU (Abschnitt "4.0.13" in mk40.py).
+- Vollbild: GoFullScreen und BackThread in portwin.pas, Schalter /FS und /FI.
+
+Nachtrag 4.0.14
+---------------
+- LockScreen/UnlockScreen in mouse.pas (haelt die Zeichenflaeche von PTC fest, der
+  Fenster-Thread zeigt so lange nichts an); DrawMap in vpa2.pas ruft DrawMap0 damit auf.
+  ReadKey (keyboard.pas) und MoveMouse geben die Sperre zum Warten frei.
+- Automatisches Rollen: Zeitmessung mit MsTimer (tpcompat.pas), Schrittweite ScrollStep.
+
+Nachtrag 4.0.28
+---------------
+- mouse.pas: IsProgMove verwirft das Echo von Zeigerpositionen, die das Programm selbst
+  gesetzt hat (ProgHist, 500 ms).
+- portwin.pas: PortToggleFullScreen (EnterFull/LeaveFull); keyboard.pas faengt Alt+Enter
+  ab und frischt das Fenster viermal pro Sekunde auf.
+
+Nachtrag 4.0.29
+---------------
+Abschnitt "4.0.29" in werkzeuge/port/mk40.py: 11 Torpedoarten auf der Schiffsseite
+(screen, vcs, tcombat, vpa2, vpa3, building), planets.nu-Kampfregeln im Simulator
+(tcombat: NuTorpMiss, NuTorpDist, NuFtrDef; vcs: NuRules), Hiss nur auf eigenen
+Ruempfen (building), Kristall-Web-Immunitaet (vpa2). nugame.pas liest die neuen
+Abschnitte [TORPS] und [HULLFLAGS] der VPA64NU.INI (c2nu.pl 0.4.13).
+(Das Basislager fuer Torpedoart 11 kam mit 4.1.0.)
+
+Nachtrag 4.1.0
+--------------
+Abschnitt "4.1.0" in mk40.py: BRec.LL/TT haben 11 Plaetze, BRec ist damit nicht mehr
+das Dateiformat. Lesen/Schreiben von BDATA laeuft ueber BaseFromDat/BaseToDat/
+ReadBaseDat (vpadata); der elfte Platz ueber Base11Get/Base11Save und
+VPA64BASEn.INI. Datenbank Version 8; B_TAG-Bloecke mit 154-Byte-Saetzen werden
+an der Satzgroesse erkannt. Testhelfer: werkzeuge/port/rung.sh (NU-Spiel),
+runp.sh (PHost-Spiel).
+
+Nachtrag 4.1.1
+--------------
+Abschnitt "4.1.1" in mk40.py: Sternkarte. Daten und Formeln in nugame.pas (NuSt,
+NuDebris, NuRadiationSeg, NuNebulaIntensity, NuBlackHoleBand, NuCoreOnCourse),
+Kartenebene DrawStellar, Infofeld StellarInfo und StellarWarning in vpa2,
+Objektart LockX, Planetoiden-Regeln in vpadata (NuPlanetoid, PlanetoidBaseCost).
+
+Nachtrag 4.1.12
+---------------
+Truemmerscheiben sind echte Radius-Marker: NuAddDebris (vpa2, Aufruf am Anfang
+von DrawMap0) legt je Scheibe einen mrkRCircle in TEnd^.data^.mark an, wenn
+keiner mit gleicher Position und gleichem Radius existiert. NuDebrisAt ordnet
+einen Marker dem Planetoiden zu (Zusatztext in MarkInfo). Die Art stDebris in
+NuSt wird nicht mehr gefuellt. Randklick auf Radius-Marker in NearestObject
+(vpa4, nur Addon.NU). Bauschirm: Linie und Loeschbereich der Torpedospalte
+haengen an NuQuantumShown statt an Addon.NU.
+
+Nachtrag 4.1.13
+---------------
+Die Marker-Loesung aus 4.1.12 ist zurueckgenommen (mk40.py setzt wieder auf dem
+Stand 4.1.11 auf; der Nachtrag 4.1.12 gilt nicht mehr). NuAddDebris entfernt die
+von 4.1.12 angelegten Marker. Bauschirm-Linie an NuQuantumShown, Hover-Zeile
+in WriteCoord auf y=50.
+
+Nachtrag 4.1.14
+---------------
+nugame.pas: NuWorm[] ([WORMHOLES]), NuBaseType[] ([BASETYPES]), NuRadiationPath
+(Summe ueber die Zuege eines Kurses wie getPathRadiation im Client).
+vpadata: NuBaseTypeOf, NuMaxBaseDef/NuMaxBaseFig, PlanetoidBaseCost auch fuer
+die strahlungsgeschuetzte Basis. vpa2: StellarRadiation, WormCheck,
+StellarNoMines; StellarWarning ruft StellarWarning0 (bisheriger Inhalt) und
+ergaenzt den Wurmloch-Hinweis. NuAddWorms (Aufruf am Anfang von DrawMap0)
+fuellt TEnd^.data^.worm: Nr. 2n-2 Eingang, 2n-1 Ausgang des n-ten Wurmlochs;
+WRec.stable traegt bei planets.nu den Zahlenwert, NuWormInfo ersetzt WormInfo.
+vpa4: Schalter S-Radiation, S-Wormhole; Eintraege S-Rad, S-Worm, S-NoMines.
+vcs: NuSimRad. Nicht geprueft: Schleppen, Grenzen 250/80, Simulator "R".
+
+Nachtrag 4.1.15
+---------------
+tcombat: NuBeamRate, NuTorpRate, NuBeamKill, NuCrewDef je Seite (RechargeLasers,
+Rohr-Nachladen, FireBeam, Hit). nugame: NuVcr[] aus [VCRS]. messages:
+NuVcrRules vor jedem Combat() der Aufzeichnungen. vcs: NuRules setzt die Werte
+aus den Regeln; Besitzer 4 (Faschisten) bei Addon.NU. Vergleichsquelle: vcrPlayer
+im Client (nu.js) und VCRPlr.bi des Nu Replayer (nur gelesen, kein Code uebernommen).
+
+Nachtrag 4.1.16
+---------------
+vpadata: RmxGet/RmxPut lesen und schreiben die Planetenzeile im zweiten
+Abschnitt von randmax.ini (AnsiString, zeilenweise umkopiert, alte Datei als
+randmax.vpa). vpa4: Anzeige in PlanetInfo bei y=280. vpa2: RmxEdit, Alt+F.
+
+Nachtrag 4.1.18 - Hilfe uebersetzen
+-----------------------------------
+VPA64.HLP entsteht aus src/vhlp/vpa.hhh mit vhlpmake.pas (mit denselben Schaltern
+wie VPA64 fuer Win64 uebersetzen, dann "vhlpmake vpa.hhh"). Die Quelldatei muss
+CR+LF-Zeilenenden haben: das Original mischt CR+LF und einzelne CR, und ohne
+die einzelnen CR als Zeilenende fehlen Zeilen. Mit berichtigten Zeilenenden
+ergibt die unveraenderte vpa.hhh genau die VPA.HLP von 3.83a (27378 Bytes).
+vpa.hhh im Paket hat jetzt durchgehend CR+LF und die neue Zeile fuer K.

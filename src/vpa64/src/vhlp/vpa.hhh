@@ -732,6 +732,9 @@ T       7       88      +9        (except planets with fc "ATT", "NUK" and "mf?"
 T       15      0       +9      Alt-U
 
 T       7       72      +       - unload cargo from all your ships in orbit
+T       15      0       +9      K
+T       7       72      +       - Randmax order "RK": Enter = keep, empty = auto
+T       14      200     +       "RK"
 
 T       15      0       +9      F6
 

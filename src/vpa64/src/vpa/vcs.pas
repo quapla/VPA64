@@ -1,4 +1,4 @@
-Unit	VCS;		(* Video Combat Simulator *)
+{$V-}{$I-}{$PACKRECORDS 1}{$CODEALIGN VARMIN=1}{$CODEALIGN VARMAX=1}{$CODEALIGN CONSTMIN=1}{$CODEALIGN CONSTMAX=1}Unit	VCS;		(* Video Combat Simulator *)
 {A-}
 
 Interface
@@ -8,7 +8,7 @@ procedure CombatSimulation;
 
 Implementation
 
-uses	VPAData,Graph,Screen,Mouse,Keyboard,StrF,AuxF,TCombat;
+uses TPCompat,	VPAData,ptcgraph,Screen,Mouse,Keyboard,StrF,AuxF,TCombat,NuGame;
 
 type    CArr20	= array [1..20] of char;
 	VRec	= record
@@ -27,7 +27,7 @@ type    CArr20	= array [1..20] of char;
 var	WName	: array [1..10,1..6] of char;
 const	VRSize	= SizeOf(VRec);
 	SX	: array [LRType] of int = (16,304);
-	RName	: array [1..5,1..6] of char = ('Fed','Lizard','Usual','','Privat');
+	RName	: array [1..5,1..6] of char = ('Fed','Lizard','Usual','Fasc.','Privat');
 	PBName1	: CArr20 = 'PLANET WITH BASE    ';
 	PBName2	: CArr20 = 'PLANET WITHOUT BASE ';
 	RY	= 200;
@@ -36,7 +36,7 @@ const	VRSize	= SizeOf(VRec);
 	RFBase	= 23;
 	RR	: byte = 1;
 	halpha	: array [LRType] of byte = (0,0);
-	VPAVCR	: array [1..10] of char = 'VPAVCR.INI';
+	VPAVCR	: array [1..12] of char = 'VPA64VCR.INI'; {4.0a5}
 	INISize	= VRSize*2+1+1+1+1+2+1;
 	VCStPos	= VRSize*2;
 	VCSpPos	= VRSize*2+1+1+1;
@@ -85,6 +85,7 @@ var	v	: array [LRType] of VRec;
 	result	: boolean;
 	bfn	: int;
 	alw_rnd	: int;
+	nunote	: string[79];           {4.0.29}
 
 procedure InitVCS;
   var	f	: file;
@@ -104,7 +105,7 @@ procedure InitVCS;
       BlockRead(f,wl0,1);
       if not (wl0 in [1..10]) then wl0:=10;
       BlockRead(f,tl0,1);
-      if not (tl0 in [1..10]) then tl0:=10;
+      if (not (tl0 in [1..11])) or ((tl0=11) and not Addon.NU) then tl0:=10; {4.0.29}
       BlockRead(f,VCSpeed,1);
       if not (VCSpeed in [1..9]) then VCSpeed:=5;
       BlockRead(f,halpha,2);
@@ -277,10 +278,10 @@ procedure DrawPicture (lr:LRType);
   	if useSVGA then
   	begin
         convertImage(img[lr]^,img256);
-        PutImage(SX[lr]+RX+(104-img[lr]^[1]) div 2,RY+(104-img[lr]^[2]) div 2,img256,NormalPut);
+        PortPutPic(SX[lr]+RX+(104-img[lr]^[1]) div 2,RY+(104-img[lr]^[2]) div 2,img256,NormalPut);
     end
     else
-        PutImage(SX[lr]+RX+(104-img[lr]^[1]) div 2,RY+(104-img[lr]^[2]) div 2,img[lr]^,NormalPut);
+        PortPutPic(SX[lr]+RX+(104-img[lr]^[1]) div 2,RY+(104-img[lr]^[2]) div 2,img[lr]^,NormalPut);
   end;
 
 procedure FillShip (lr:LRType; hull:word);
@@ -307,12 +308,14 @@ procedure FillShip (lr:LRType; hull:word);
       if weapons>0 then	v[lr].Wl:=IIF(wl0 in [1..10],wl0,10);
       v[lr].bays:=bays;
       v[lr].launs:=launchers;
-      if launchers>0 then v[lr].Tl:=IIF(tl0 in [1..10],tl0,10);
+      if launchers>0 then v[lr].Tl:=IIF((tl0>=1) and (tl0<=IIF(Addon.NU,11,10)),tl0,10); {4.0.29}
       if (bays or launchers)<>0 then v[lr].TFn:=cargo;
       if (weapons or bays or launchers)<>0 then v[lr].shld:=100;
       v[lr].El:=el0;
     end
   end;
+
+const NuSimRad : boolean = No;      {4.1.14: the base of the planet is radiation shielded}
 
 procedure DrawPln;
   var	s	: string[6];
@@ -324,7 +327,7 @@ procedure DrawPln;
       OutTextXY(SX[Right],72,'Defense     : '+s);
       Str(shld:3,s);
       OutTextXY(SX[Right],84 ,'Shield      : '+s+'%');
-      OutTextXY(SX[Right],96,'Base        : '+chr(IIF(crew=0,ord('N'),ord('Y'))));
+      OutTextXY(SX[Right],96,'Base        : '+chr(IIF(crew=0,ord('N'),IIF(Addon.NU and NuSimRad,ord('R'),ord('Y')))));
       if crew<>0 then
       begin
 	Str(launs,s);
@@ -567,12 +570,12 @@ procedure ModShip (lr:LRType; n:byte);
             x1:=SX[lr]+14*8; x2:=x1+6*8-1; y:=156;
             case ch of 
               ord('-') : if (v[lr].Tl>1) then dec(v[lr].Tl);
-              ord('+') : if (v[lr].Tl<10) then inc(v[lr].Tl);
+              ord('+') : if (v[lr].Tl<IIF(Addon.NU,11,10)) then inc(v[lr].Tl); {4.0.29}
               13 : begin
                      MenuHiliteColor:=_Gray;
                      k:=EnterTorp(x1,y,v[lr].Tl,Yes);
                      MenuHiliteColor:=DefaultHilite;
-                     if (MenuKey=13) and (MenuValue<>v[lr].Tl) and (k in [1..10]) then
+                     if (MenuKey=13) and (MenuValue<>v[lr].Tl) and (k in [1..11]) then
                        v[lr].Tl:=MenuValue
             end;   end;
             Clear(x1,y,x2,y+7);
@@ -616,7 +619,7 @@ procedure ModShip (lr:LRType; n:byte);
             if (MenuKey=27) then y:=v[lr].owner;
 	    end else repeat
 	      if ch=ord('-') then dec(y) else inc(y);
-	    until y<>4;
+	    until (y<>4) or Addon.NU;   {4.1.15}
 	    v[lr].owner:=IIF(y=0,5,IIF(y=6,1,y));
 	    y:=192;
 	    Clear(x1,y,x2,y+7);
@@ -658,9 +661,22 @@ procedure ModPln (n:byte);
 	    SetColor(White);
 	    OutTextXY(x1,y,s);
 	  end;
-      4 : if ((ch=ord('-')) and (v[Right].crew<>0)) or		{ base }
+      4 : if Addon.NU and (ch=ord('+')) and (v[Right].crew<>0) then   {4.1.14: Y <-> R}
+	  begin
+	    NuSimRad:=not NuSimRad;
+	    if not NuSimRad then
+	    begin
+	      v[Right].launs:=Min(v[Right].launs,GetMaxDefenseOnBase(v[Right].owner));
+	      v[Right].TFn:=Min(v[Right].TFn,GetMaxFightersOnBase(v[Right].owner));
+	    end;
+	    Clear(SX[Right]+14*8,96,SX[Right]+15*8-1,103);
+	    DrawPln;
+	  end
+	  else
+	  if ((ch=ord('-')) and (v[Right].crew<>0)) or		{ base }
 	     ((ch=ord('+')) and (v[Right].crew=0)) then
 	  begin
+	    NuSimRad:=No;
 	    x1:=SX[Right]+14*8; x2:=x1+1*8-1; y:=96;
 	    v[Right].crew:=IIF(ch=ord('-'),0,100);
 	    if v[Right].crew<>0 then v[Right].name:=PBName1
@@ -683,7 +699,7 @@ procedure ModPln (n:byte);
 	    Clear(x1,y,x2,y+7);
 	    s:=GetStr(x1,y,3);
 	    Val(s,k,a);
-	    if (k>0) or ((k=0) and (s[1]='0')) then v[Right].launs:=Min(k,GetMaxDefenseOnBase(v[Right].owner));
+	    if (k>0) or ((k=0) and (s[1]='0')) then v[Right].launs:=Min(k,IIF(Addon.NU and NuSimRad,250,GetMaxDefenseOnBase(v[Right].owner)));
 	    Clear(x1,y,x2,y+7);
 	    Str(v[Right].launs,s);
 	    SetColor(White);
@@ -719,7 +735,7 @@ procedure ModPln (n:byte);
 	    Clear(x1,y,x2,y+7);
 	    s:=GetStr(x1,y,2);
 	    Val(s,k,a);
-	    if (k>0) or ((k=0) and (s[1]='0')) then v[Right].TFn:=Min(k,GetMaxFightersOnBase(v[Right].owner));
+	    if (k>0) or ((k=0) and (s[1]='0')) then v[Right].TFn:=Min(k,IIF(Addon.NU and NuSimRad,80,GetMaxFightersOnBase(v[Right].owner)));
 	    Clear(x1,y,x2,y+7);
 	    Str(v[Right].TFn,s);
 	    SetColor(White);
@@ -730,7 +746,7 @@ procedure ModPln (n:byte);
 	    y:=v[Right].owner;
 	    repeat
 	      if ch=ord('-') then dec(y) else inc(y);
-	    until y<>4;
+	    until (y<>4) or Addon.NU;   {4.1.15}
 	    v[Right].owner:=IIF(y=0,5,IIF(y=6,1,y));
 	    y:=192;
 	    Clear(x1,y,x2,y+7);
@@ -748,7 +764,7 @@ procedure AcceptShip (lr:LRType);
       if name[1]<>#$FF then Move(name,v[lr].name,20);
       if damage<>-1 then v[lr].dam:=damage;
       if crew<>-1 then v[lr].crew:=crew;
-      v[lr].owner:=IIF(Race[owner] in [1,2,3,5],Race[owner],3);
+      v[lr].owner:=IIF(Race[owner] in [1,2,3,5],Race[owner],IIF(Addon.NU and (Race[owner]=4),4,3));   {4.1.15: Fascist beams}
       if (Wl<>-1) and (weapons<>-1) then
       begin
 	v[lr].weaps:=weapons;
@@ -778,7 +794,7 @@ procedure AcceptPln;
       v[Right].hull:=0;
       FillChar(name,20,' ');
       Move(PlanName^[lock and LockLo],name,20);
-      owner:=IIF(Race[p^.owner] in [1,2,3,5],Race[p^.owner],3);
+      owner:=IIF(Race[p^.owner] in [1,2,3,5],Race[p^.owner],IIF(Addon.NU and (Race[p^.owner]=4),4,3));   {4.1.15}
       if (p^.defense<>-1) then shpw:=p^.defense
       else if (p^.colonists>50) then shpw:=50+round(SQRT(p^.colonists-50))
       else if (p^.colonists>0) then shpw:=p^.colonists
@@ -804,6 +820,112 @@ procedure AcceptPln;
     DrawShip(Right);
   end;
 
+{ 4.0.29: planets.nu - what differs from the plain fight for these two ships.
+  All of it comes from the settings of the game, so a classic game changes nothing.
+    - torpedoes hit an elusive ship (squadrons; single gunboats where the game
+      says so) only with the given rate, Quantum torpedoes a gravitonic ship
+    - torpedo types have their own combat range
+    - part of the fighter shots at an elusive ship or a Fed frigate miss }
+procedure NuRules (pln:boolean);
+  var	lr,nlr	: LRType;
+	m,k,fd	: int;
+  function Frigate (lr:LRType) : boolean;   { 4.1.3: frigateHulls of the planets.nu client }
+    const fh : array [1..22] of int = (4,10,11,33,41,64,75,89,90,1004,1011,1025,1033,1038,1062,1064,
+                                       2004,2011,2025,3004,3025,3033);
+    var	i,h : int;
+    begin
+      Frigate:=No;
+      h:=NuHullOf(v[lr].hull);
+      for i:=1 to 22 do if fh[i]=h then Frigate:=Yes;
+    end;
+  procedure Note (const t:string);
+    begin
+      if Length(nunote)+Length(t)+2<=79 then
+      begin
+        if nunote<>'' then nunote:=nunote+', ';
+        nunote:=nunote+t;
+      end;
+    end;
+  const	side : array [LRType] of char = ('L','R');
+  begin
+    for lr:=Left to Right do
+    if not (pln and (lr=Right)) then
+    begin
+      nlr:=LRType(byte(lr) xor 1);
+      if (v[lr].launs>0) and (v[lr].Tl>=1) and (v[lr].Tl<=11) then     { torpedoes fired by lr }
+      begin
+        NuTorpDist[lr]:=NuTorpRange[v[lr].Tl];
+        if not (pln and (nlr=Right)) then
+        begin
+          m:=NuTorpMiss[lr];
+          if NuHullElusive(v[nlr].hull) then
+          begin
+            k:=NuSetInt('torpedomissrateforsinglegunboats');
+            if k<=0 then k:=90;
+            if k>m then m:=k;             { 4.1.3, as the client: hit if random 1..100 >= miss rate }
+          end;
+          if (v[lr].Tl=11) and NuHullGravitonic(v[nlr].hull) then
+          begin
+            k:=NuSetInt('quantumtorpedomissrateforgravitonics');
+            if (k>0) and (k>m) then m:=k;
+          end;
+          if m>101 then m:=101;
+          NuTorpMiss[lr]:=m;
+        end;
+        if NuTorpMiss[lr]<>35 then Note(side[lr]+' torps miss '+NStr0(NuTorpMiss[lr])+'%');
+        if NuTorpDist[lr]<>300 then Note(side[lr]+' torp range '+NStr0(NuTorpDist[lr]));
+      end;
+      fd:=0;                                                            { fighters shooting at lr }
+      if NuHullElusive(v[lr].hull) then fd:=NuSetInt('elusivefighterdefense');
+      if (v[lr].owner=1) and (VCSet and 1=0) and Frigate(lr) then
+      begin
+        k:=NuSetInt('fedfrigatefighterdefense');
+        if k>fd then fd:=k;
+      end;
+      if fd>100 then fd:=100;
+      NuFtrDef[lr]:=fd;
+      if (fd>0) and (v[nlr].bays>0) then Note('fighters miss '+side[lr]+' '+NStr0(fd)+'%');
+    end;
+    if pln and NuSimRad and (v[Right].crew<>0) then Note('radiation base +200 kt');   {4.1.14}
+    { 4.1.15: Fascist beams charge twice as fast (own hulls only where the game
+      says so - known only for the own race), squadrons lose no crew }
+    for lr:=Left to Right do
+    begin
+      if (v[lr].owner=4) and NuSetOn('fascistdoublebeams') then
+        if (pln and (lr=Right)) or (not NuSetOn('racehullsonlyfascistdoublebeams')) or
+           (Race[player]<>4) or NuIsRaceHull(NuHullOf(v[lr].hull)) then
+        begin
+          NuBeamRate[lr]:=2;
+          Note(side[lr]+' beams x2');
+        end;
+      if not (pln and (lr=Right)) then
+      begin
+        k:=NuHullOf(v[lr].hull);
+        if (k=1065) or (k=1071) or (k=2065) or (k=2071) then
+        begin
+          NuCrewDef[lr]:=100;
+          Note(side[lr]+' crew safe');
+        end;
+      end;
+    end;
+    if pln and (NuHullOf(v[Left].hull)=2050) and (v[Right].owner<>1) then
+    begin
+      d.dd[Right].bays:=Max(0,d.dd[Right].bays-2);
+      Note('planet bays -2');
+    end;
+    if (not pln) and NuSetOn('galacticpower') and
+       (NuHullOf(v[Right].hull)=70) and (NuHullOf(v[Left].hull)<>70) then
+      Note('Gorbie fights from the left: swap');
+  end;
+
+procedure WriteNuNote;
+  begin
+    Clear(0,PromptY-14,639,PromptY-14+7);
+    if nunote='' then Exit;
+    SetColor(Yellow);
+    OutTextXY(0,PromptY-14,Copy('NU: '+nunote,1,79));
+  end;
+
 procedure StartCombat (RND:byte; Show:boolean);
   var	f	: file;
 	pln	: boolean;
@@ -827,7 +949,8 @@ procedure StartCombat (RND:byte; Show:boolean);
       d.plnpic:=Random(49)+1;
       d.planet:=1;
       d.shpw[Left]:=v[Left].shpw;
-      d.shpw[Right]:=v[Right].shpw+100+IIF(v[Right].crew=0,0,v[Right].launs); { Pl.def. }
+      d.shpw[Right]:=v[Right].shpw+100+IIF(v[Right].crew=0,0,v[Right].launs) { Pl.def. }
+                      +IIF(Addon.NU and NuSimRad and (v[Right].crew<>0),200,0);   {4.1.14}
       v[Right].dam:=0;	{ pln: damage is always 0 }
     end;
     Move(v[Left].name,d.dd[Left].name,42);
@@ -842,6 +965,12 @@ procedure StartCombat (RND:byte; Show:boolean);
       weaps:=Min(Round(Sqrt((d.shpw[Right]-100)/3)),10); { weaps }
       bays:=Round(Sqrt(v[Right].shpw));  	{ bays }
       tfn:=bays+v[Right].TFn;			{ TFn }
+      if Addon.NU then                  {4.0a13: planets.nu: fewer bays than fighters}
+      begin
+        bays:=Trunc(Sqrt(v[Right].shpw));
+        tfn:=Round(Sqrt(Max(v[Right].shpw,1)-0.75))+v[Right].TFn;
+        if v[Right].shpw<1 then tfn:=v[Right].TFn;
+      end;
       crew:=tfn;				{ crew }
       if v[Right].crew<>0 then inc(bays,5);	{ base: +5 bays }
       tl:=0; launs:=0;				{ Tl,launs }
@@ -854,6 +983,7 @@ procedure StartCombat (RND:byte; Show:boolean);
       if (d.dd[lr].race=1) and (VCSet and 1=0) then	{ VCSet and 1=0 -> Fed ON }
       begin
 	inc(d.shpw[lr],50);
+	if not Addon.NU then            {4.0a13: planets.nu recharges the Fed shields after the fight}
 	d.shld[lr]:=Min(d.shld[lr]+25,100-d.dd[lr].dam);
 	if d.dd[lr].bays>0 then inc(d.dd[lr].bays,3);
       end
@@ -873,7 +1003,7 @@ procedure StartCombat (RND:byte; Show:boolean);
       end;
     end;
     if (VCSet and 4=0) and (not pln) and
-       (alw_rnd>=400) and (d.shpw[Right]>140) and (v[Left].bays>0) then
+       (alw_rnd>=400) and ((d.shpw[Right]>140) or (Addon.NU and (d.shpw[Right]=140))) and (v[Left].bays>0) then {4.1.3}
       inc(d.shpw[Right],360);	{ Anti-LeftWin }
     if not Show then
     begin
@@ -881,10 +1011,19 @@ procedure StartCombat (RND:byte; Show:boolean);
       SetColor(White);
       OutTextXY(StartX-3*8,StartY,'SIMULATING....');
     end;
+    NuCombatDefaults;                   {4.0.29}
+    nunote:='';
+    if Addon.NU and NuInfo then NuRules(pln);
     Combat(d,Show,VCSpeed,VCSet and 8<>0,No);
+    NuCombatDefaults;
+    if Addon.NU and (VCSet and 1=0) then        {4.0a13: Fed shields +25% after the fight}
+      for lr:=Left to Right do
+        if ((lr=Left) or not pln) and (d.dd[lr].race=1) and (d.dd[lr].crew>0) and (d.dd[lr].dam<100) then
+          d.shld[lr]:=Min(d.shld[lr]+25,100-d.dd[lr].dam);
     if not Show then Clear(StartX-3*8,StartY,StartX+11*8-1,StartY+7);
     WriteAtt;
     WriteResult;
+    WriteNuNote;                        {4.0.29}
     if Show then
       for lr:=Left to Right do
       begin
@@ -1088,10 +1227,10 @@ procedure CombatSimulator;
 		  end;
 	ord('r'): if result then begin GetResult; ClearResult; ClearStats end;
 	$3B00	: begin
-		    if BadVideoOrMouse then RestoreCrtMode;
+		    if BadVideoOrMouse then PortRestoreCrtMode;
 		    if not useSVGA then
-                      if customBGI then SetGraphMode(bgiMode)
-                      else SetGraphMode(VGAHi);
+                      if customBGI then PortSetGraphMode(bgiMode)
+                      else PortSetGraphMode(VGAHi);
 		    Help;
 		    ClearDevice;
 		    WriteAtt;
@@ -1101,7 +1240,7 @@ procedure CombatSimulator;
 		  end;
       end;
     until ch=27;
-    Assign(f,addir+'VPAVCR.INI');
+    Assign(f,addir+V64(addir,'VPAVCR.INI')); {4.0a5}
     Rewrite(f,1);
     if IOResult=0 then
     begin
@@ -1129,10 +1268,10 @@ procedure CombatSimulator;
     helpscr:=4;
     CombatSimulator;
     helpscr:=0;
-    if BadVideoOrMouse then RestoreCrtMode;
+    if BadVideoOrMouse then PortRestoreCrtMode;
     if not useSVGA then
-      if customBGI then SetGraphMode(bgiMode)
-      else SetGraphMode(VGAHi);
+      if customBGI then PortSetGraphMode(bgiMode)
+      else PortSetGraphMode(VGAHi);
     DrawRightScreen;
     MoveMouseTo(mx,my);
     MouseDisabled:=False;

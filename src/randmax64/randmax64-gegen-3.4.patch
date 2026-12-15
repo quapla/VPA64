@@ -1,0 +1,402 @@
+diff -u -r v34/rand_io.pas cmpsrc/rand_io.pas
+--- v34/rand_io.pas	2026-12-13 16:35:32.584131619 +0000
++++ cmpsrc/rand_io.pas	2026-12-13 17:14:14.460621545 +0000
+@@ -14,7 +14,7 @@
+ 
+ interface
+ 
+-uses rnd_type,dos;
++uses rnd_type; {RANDMAX64: dos is in the implementation part}
+ 
+ 
+ 
+@@ -263,9 +263,10 @@
+       blockread(f,n,sizeof(n));
+       for i:=1 to n do begin
+         blockread(f,ship,sizeof(ship));
+-        if ship.id<=500 then
++        if ship.id<1 then {RANDMAX64}
++        else if ship.id<=500 then
+           control^.sfile[ship.id]:=checksum(ship,sizeof(ship))
+-        else begin
++        else if ship.id<=999 then begin
+           control^.sfile999[ship.id]:=checksum(ship,sizeof(ship));
+           host999:=true;
+         end;
+@@ -278,7 +279,8 @@
+       blockread(f,n,sizeof(n));
+       for i:=1 to n do begin
+         blockread(f,planet,sizeof(planet));
+-        control^.pfile[planet.id]:=checksum(planet,sizeof(planet));
++        if (planet.id>=1) and (planet.id<=500) then {RANDMAX64}
++          control^.pfile[planet.id]:=checksum(planet,sizeof(planet));
+       end;
+       close(f);
+     end
+@@ -290,7 +292,8 @@
+       blockread(f,n,sizeof(n));
+       for i:=1 to n do begin
+         blockread(f,base,sizeof(base));
+-        control^.bfile[base.id]:=checksum(base,sizeof(base));
++        if (base.id>=1) and (base.id<=500) then {RANDMAX64}
++          control^.bfile[base.id]:=checksum(base,sizeof(base));
+       end;
+       close(f);
+     end
+@@ -345,7 +348,8 @@
+       blockread(f,n,sizeof(n));
+       for i:=1 to n do begin
+         blockread(f,planet,sizeof(planet));
+-        control^.pfile[planet.id]:=checksum(planet,sizeof(planet));
++        if (planet.id>=1) and (planet.id<=500) then {RANDMAX64}
++          control^.pfile[planet.id]:=checksum(planet,sizeof(planet));
+       end;
+       close(f);
+     end;
+@@ -356,7 +360,8 @@
+       blockread(f,n,sizeof(n));
+       for i:=1 to n do begin
+         blockread(f,base,sizeof(base));
+-        control^.bfile[base.id]:=checksum(base,sizeof(base));
++        if (base.id>=1) and (base.id<=500) then {RANDMAX64}
++          control^.bfile[base.id]:=checksum(base,sizeof(base));
+       end;
+       close(f);
+     end;
+@@ -525,7 +530,11 @@
+          if dummy then
+           begin
+             blockread(plfile,dummypl,size,k);
+-            {rm_LogMessage('Reading planet: ' +  IntToStr(dummypl.id), RM_LOG);}
++            if (dummypl.id < 1) or (dummypl.id > RM_NUM_PLANETS) then begin {RANDMAX64}
++              rm_LogMessage('Warning: planet id ' + inttostr(dummypl.id) + ' out of range, ignored', RM_LOG);
++              if ((k<size)or(ioresult<>0)) then dummy:=false;
++              continue;
++            end;
+             if ((planets[dummypl.id] <> nil) and (planets[dummypl.id]^.owner > 0))
+             then begin
+ 				{rm_fail('Error: Inconsistent data, planet ' + inttostr(dummypl.id) + ' is defined twice!');}
+@@ -565,7 +574,7 @@
+ 	for i:=1 to number do
+ 	  begin
+ 	    blockread(bafile,dummyba,size);
+-	    if (dummyba.owner<>0) then
++	    if (dummyba.owner<>0) and (dummyba.id >= 1) and (dummyba.id <= RM_NUM_PLANETS) then {RANDMAX64}
+ 	      begin
+                 if (bases[dummyba.id] <> nil)
+                 then rm_fail('fatal error: Inconsistent data, basis ' + inttostr(dummyba.id) + ' is defined twice!');
+@@ -598,7 +607,7 @@
+ 	for i:=1 to number do
+ 	  begin
+ 	    blockread(shfile,dummysh,size);
+-	    if (dummysh.owner<>0) then
++	    if (dummysh.owner<>0) and (dummysh.id >= 1) and (dummysh.id <= RM_NUM_SHIPS) then {RANDMAX64}
+ 	      begin
+                 if (ships[dummysh.id] <> nil) then begin
+                    rm_LogMessage('fatal error: Inconsistent data, ship ' + inttostr(dummysh.id) + ' is defined twice!',
+@@ -637,12 +646,12 @@
+  begin
+   for i:=1 to RM_NUM_PLANETS do if planets[i]<>nil
+    then begin
+-      release(planets[i]);
++      dispose(planets[i]) {RANDMAX64: was release()};
+       planets[i]:=nil;
+-      if bases[i]<>nil then begin release(bases[i]); bases[i]:=nil; end;
++      if bases[i]<>nil then begin dispose(bases[i]) {RANDMAX64: was release()}; bases[i]:=nil; end;
+     end;
+   for i:=1 to RM_NUM_SHIPS do
+-    if ships[i]<>nil then begin release(ships[i]); ships[i]:=nil; end;
++    if ships[i]<>nil then begin dispose(ships[i]) {RANDMAX64: was release()}; ships[i]:=nil; end;
+  end;
+ 
+ 
+@@ -657,8 +666,9 @@
+      assign (lFile, pPath + '\XYPLAN.DAT');
+      reset (lFile,1);
+      if (ioresult=0) then begin
+-       blockread(lFile, xyplan, 3000,lBytes);
+-       lResult := (lBytes = 3000);
++       fillchar(xyplan, sizeof(xyplan), 0);
++       blockread(lFile, xyplan, sizeof(xyplan), lBytes); {RANDMAX64: up to 2047 planets}
++       lResult := (lBytes >= 3000);
+        close(lFile);
+      end
+      else lResult := False;
+@@ -829,7 +839,11 @@
+   lResult := IsFileAvailable(pSubdir, 'randmax.ini', true, false) and lResult;
+   lResult := IsFileAvailable(pSubdir, 'XYPLAN.DAT', false, false) and lResult;
+   lResult := IsFileAvailable(pSubdir, controlname, true, false) and lResult;
+-  lResult := IsFileAvailable(pSubdir, 'fizz.bin', false, false) and lResult;
++  { RANDMAX64: fizz.bin is not required any more.  A game fetched from
++    planets.nu has none until VPA64 has run once; VPA64 creates the file and
++    its checksums at every start (ComputeFizz below skips a missing file). }
++  if not IsFileAvailable(pSubdir, 'fizz.bin', false, true)
++  then rm_LogMessage('fizz.bin not found - not needed, VPA64 creates it at its next start', RM_LOG);
+ 
+   for i:=1 to 11 do if ((pPlayer=0) or (i = pPlayer)) then begin
+     lPlayerList[i] := IsFileAvailable(pSubdir, planname(i),true, true);
+diff -u -r v34/randmax.pas cmpsrc/randmax.pas
+--- v34/randmax.pas	2026-12-13 16:35:32.588042162 +0000
++++ cmpsrc/randmax.pas	2026-12-15 11:49:45.920349898 +0000
+@@ -290,7 +290,7 @@
+ 
+       lStrID := strtok(lLine, ' '+ #9);
+       val(lStrID, lID, lCode);
+-      if (lCode <> 0) or (lID < 0) or (lID > 500)
++      if (lCode <> 0) or (lID < 0) or (lID > RM_NUM_PLANETS)
+       then rm_LogMessage('Error: Illegal planet ID "' + lStrID + '" in file ' + rm_RandmaxIniName, RM_LOG)
+       else begin
+         if (rm_PlanetOrders[lID] = nil)
+@@ -962,6 +962,45 @@
+ { **********************************************
+   execute commands for all planets
+   **********************************************}
++{ RANDMAX64 3.5: the player's race of a planets.nu game (VPA64NU.INI, "Race = n"
++  in [GAME]); 0 if not known.  The planet file of such a game also holds
++  planets of other players that were merely seen - without -p they must not
++  be worked on (unknown values, -1, ended in runtime error 207). }
++function rm_NuRace(pDir: String): Integer;
++var
++  lFile: Text;
++  lLine, lKey: String;
++  lPos, lVal, lCode: Integer;
++begin
++  rm_NuRace := 0;
++{$i-}
++  Assign(lFile, pDir + '\VPA64NU.INI');
++  Reset(lFile);
++  if (ioresult <> 0) then exit;
++  while not(eof(lFile)) do begin
++    Readln(lFile, lLine);
++    if (ioresult <> 0) then break;
++    lPos := Pos('=', lLine);
++    if (lPos > 0) then begin
++      lKey := UpCase(Copy(lLine, 1, lPos - 1));
++      while (Length(lKey) > 0) and (lKey[Length(lKey)] in [' ', #9]) do Delete(lKey, Length(lKey), 1);
++      if (lKey = 'RACE') then begin
++        lLine := Copy(lLine, lPos + 1, 255);
++        while (Length(lLine) > 0) and (lLine[1] in [' ', #9]) do Delete(lLine, 1, 1);
++        while (Length(lLine) > 0) and (lLine[Length(lLine)] in [' ', #9, #13]) do Delete(lLine, Length(lLine), 1);
++        Val(lLine, lVal, lCode);
++        if (lCode = 0) and (lVal >= 1) and (lVal <= 11) then rm_NuRace := lVal;
++        break;
++      end;
++    end;
++  end;
++  Close(lFile);
++  if (ioresult <> 0) then ;
++{$i+}
++end;
++
++const rm_NuRaceTold : Boolean = False;
++
+ procedure rm_ProcessPlanets;
+ var
+   lPlanetID: Integer;
+@@ -970,10 +1009,17 @@
+   lFC: rm_FriendlyCodeType;
+   lintNatTax, lintColTax: Integer;
+ begin
++  { RANDMAX64 3.5 }
++  if rm_NuHost and (rm_Player = 0) then begin
++    rm_Player := rm_NuRace(rm_PlayerDirectory);
++    if (rm_Player <> 0) and not rm_NuRaceTold then writeln('planets.nu game, no -p given: working on the planets of player ', rm_Player, ' only');
++    rm_NuRaceTold := True;
++  end;
+   for lPlanetID := 1 to RM_NUM_PLANETS do begin
+     if (rm_IsPlanetExist(lPlanetID)) then begin
+ 
+       rm_GetPlanetData(lPlanetID, lPlanet);
++      if (lPlanet.clans < 0) then continue;        { RANDMAX64 3.5: a planet that was only seen }
+       { are we restricted to a certain player? }
+       if ((rm_Player = 0) or ((rm_player in [1..11]) and (rm_player = lPlanet.owner)))
+          and (lPlanet.Owner > 0) then begin
+@@ -1022,15 +1068,59 @@
+   end;
+ end;
+ 
++{ RANDMAX64: is the game in pDir a planets.nu game?  Yes if c2nu.pl has written
++  VPA64NU.INI there, or if VPA64ADDON.INI / VPAADDON.INI says "NU = Yes". }
++function rm_DetectNu(pDir: String): Boolean;
++var
++  lFile: Text;
++  lLine, lKey, lVal: String;
++  lPos, lTry: Integer;
++  lName: String;
++begin
++  rm_DetectNu := False;
++{$i-}
++  Assign(lFile, pDir + '\VPA64NU.INI');
++  Reset(lFile);
++  if (ioresult = 0) then begin
++    Close(lFile);
++    if (ioresult <> 0) then ;
++    rm_DetectNu := True;
++    exit;
++  end;
++  for lTry := 1 to 2 do begin
++    if (lTry = 1) then lName := 'VPA64ADDON.INI' else lName := 'VPAADDON.INI';
++    Assign(lFile, pDir + '\' + lName);
++    Reset(lFile);
++    if (ioresult = 0) then begin
++      while not(eof(lFile)) and (ioresult = 0) do begin
++        Readln(lFile, lLine);
++        lPos := Pos('=', lLine);
++        if (lPos > 0) then begin
++          lKey := UpCase(Copy(lLine, 1, lPos - 1));
++          lVal := UpCase(Copy(lLine, lPos + 1, 255));
++          while (Length(lKey) > 0) and (lKey[Length(lKey)] in [' ', #9]) do Delete(lKey, Length(lKey), 1);
++          while (Length(lKey) > 0) and (lKey[1] in [' ', #9]) do Delete(lKey, 1, 1);
++          while (Length(lVal) > 0) and (lVal[1] in [' ', #9]) do Delete(lVal, 1, 1);
++          if (lKey = 'NU') and (Copy(lVal, 1, 3) = 'YES') then rm_DetectNu := True;
++        end;
++      end;
++      Close(lFile);
++      if (ioresult <> 0) then ;
++      exit;                             { the first file that exists decides }
++    end;
++  end;
++{$i+}
++end;
++
+ { **********************************************
+   Main procedure
+   **********************************************}
+ function rm_Main(pCommandline: String): Boolean;
+ begin
+ {$ifdef RANDMAX_DOS}
+-  writeln('RANDMAX V3.0 by Steffen Pietsch and Thomas Voigt');
+-  writeln('RANDMAX V3.4 bugfixed & optimized for Planets.NU by Quapla');
+-  writeln('RANDMAX was invoked with parameters: RANDMAX.EXE' + pCommandLine);
++  writeln('RANDMAX64 3.5 (Win64, bis 2047 Planeten/Schiffe) - Randmax V3.0 (c) Steffen Pietsch, Thomas Voigt;');
++  writeln('V3.4 bugfixed & optimized for Planets.NU by Quapla; 64-bit rewrite 2026 by Steffen Frey and Claude.ai');
++  writeln('RANDMAX64 was invoked with parameters ' + pCommandLine);
+ {$endif}
+   { init core randmax data }
+   rm_InitRandmax;
+@@ -1039,6 +1129,13 @@
+   { find out in which directory we are working }
+   rm_ParseCommandLine(pCommandLine, false);
+ 
++  { RANDMAX64: planets.nu game? }
++  rm_NuHost := rm_DetectNu(rm_PlayerDirectory);
++{$ifdef RANDMAX_DOS}
++  if rm_NuHost
++  then writeln('planets.nu game found (VPA64NU.INI / NU = Yes in VPA64ADDON.INI): same as -x');
++{$endif}
++
+ 
+   { parse randmax.ini }
+   if not(rm_ParseRandmaxIni(rm_PlayerDirectory + '\' + rm_RandmaxIniName)) then begin
+@@ -1049,7 +1146,9 @@
+   { again - command line overrides randmax.ini third section }
+   rm_ParseCommandLine(pCommandLine, true);
+   
+-  if rm_RandmaxConfig.DefaultUSENU then        writeln('RANDMAX calculating with NU Structures');
++  if rm_NuHost then rm_RandmaxConfig.DefaultUseNU := True;   { RANDMAX64: detected game counts like -x }
++  if rm_RandmaxConfig.DefaultUSENU then        writeln('RANDMAX calculating with NU Structures (limits cut off, not rounded)')
++                                   else        writeln('RANDMAX calculating with THost/PHost structures (limits rounded)');
+   if rm_RandmaxConfig.DefaultNUNoSupplies then writeln('RANDMAX calculating with NU No Supplies');
+   
+ 
+Only in v34: randmax_gui.pas
+Only in v34: randmax_util.pas
+diff -u -r v34/rnd_type.pas cmpsrc/rnd_type.pas
+--- v34/rnd_type.pas	2026-12-13 16:35:32.586767912 +0000
++++ cmpsrc/rnd_type.pas	2026-12-13 16:35:32.596240114 +0000
+@@ -91,8 +91,8 @@
+   ********************************************************}
+ 
+ const
+-  RM_NUM_PLANETS=500;
+-  RM_NUM_SHIPS=999;
++  RM_NUM_PLANETS=2047; {RANDMAX64: was 500}
++  RM_NUM_SHIPS=2047; {RANDMAX64: was 999}
+   RM_FC_LIMIT =  1000;
+   RM_TAX_UNSPECIFIED = 0;
+   RM_TAX_GROWTH = 1;
+@@ -305,14 +305,14 @@
+       planet_scannedby : array[1..RM_NUM_PLANETS,1..11] of boolean;
+       bases            : base_data;
+       ships            : ship_data;
+-      names            : array[1..500] of str15;
++      names            : array[1..RM_NUM_PLANETS] of str15;
+       newpath,oldpath  : str80;
+       hulls            : array[1..hullnr] of hull;
+       torps            : array[1..torpnr] of torp;
+       beams            : array[1..beamnr] of beam;
+       engs             : array[1..engnr] of engine;
+       truehull         : array[1..11,1..20] of smallint;
+-      xyplan           : packed array[1..500, 1..3] of smallint;
++      xyplan           : packed array[1..RM_NUM_PLANETS, 1..3] of smallint;
+ 
+       PlayerFizzData : tfizzrst;
+       PlayerControlData: tcontrol;
+diff -u -r v34/rnd_util.pas cmpsrc/rnd_util.pas
+--- v34/rnd_util.pas	2026-12-13 16:35:32.585440138 +0000
++++ cmpsrc/rnd_util.pas	2026-12-13 16:35:32.594947359 +0000
+@@ -12,6 +12,9 @@
+ 
+ var
+ 
++  { RANDMAX64: True for a planets.nu game: structure limits are cut off, not rounded }
++  rm_NuHost: Boolean;
++
+   { randmax orders }
+   rm_PlanetOrders: array[0..RM_NUM_PLANETS] of rm_PlanetCommandLinePtr;
+   rm_NumSafeFCs: longint;
+@@ -499,7 +502,8 @@
+   if lClans<0 then lClans:=0;
+   
+   {writeln('lGovm:',int(lGovm),' lClans:',int(lClans),' lStructures:',int(lStructures),' lTax:',int(lTax));}
+-  if rm_RandmaxConfig.DefaultUSENU then
++  { RANDMAX64: V3.4 had "if DefaultUSENU then" in front of this formula, which left
++    the value undefined for all other hosts.  The formula is the same for every host. }
+   lHappyChange :=   5
+                   + lGovm/2
+                   - sqrt(lClans/10000)
+@@ -754,6 +758,14 @@
+   rm_NatIncomePerPercent := trunc((lIncome * rm_RandmaxConfig.DefaultNatTax.TaxRate + 50)/100);
+ end;
+ 
++{ RANDMAX64: THost and PHost round the root, planets.nu cuts it off }
++function rm_StructRound(pValue: Double): Longint;
++begin
++  if rm_NuHost or rm_RandmaxConfig.DefaultUseNU   { V3.4: -x / unu, or planets.nu detected }
++  then rm_StructRound := trunc(pValue)
++  else rm_StructRound := round(pValue);
++end;
++
+ { **********************************************
+   for a fixed planet, calculate
+   the maximal number of factories
+@@ -765,8 +777,7 @@
+   rm_GetPlanetData(pPlanetID, lPlanet);
+   if (lPlanet.Clans <= 100)
+   then rm_MaxFactories := lPlanet.Clans
+-  else if rm_RandmaxConfig.DefaultUseNU then rm_MaxFactories := 100 + trunc(SQRT(lPlanet.Clans - 100))
+-       else                                  rm_MaxFactories := 100 + round(SQRT(lPlanet.Clans - 100)); {Quapla}
++  else rm_MaxFactories := 100 + rm_StructRound(SQRT(lPlanet.Clans - 100));
+ end;
+ 
+ { **********************************************
+@@ -780,8 +791,7 @@
+   rm_GetPlanetData(pPlanetID, lPlanet);
+   if (lPlanet.Clans <= 200)
+   then rm_MaxMines := lPlanet.Clans
+-  else if rm_RandmaxConfig.DefaultUseNU then rm_MaxMines := 200 + trunc(SQRT(lPlanet.Clans - 200))
+-       else                                  rm_MaxMines := 200 + round(SQRT(lPlanet.Clans - 200)); {Quapla}
++  else rm_MaxMines := 200 + rm_StructRound(SQRT(lPlanet.Clans - 200));
+ end;
+ 
+ 
+@@ -796,8 +806,7 @@
+   rm_GetPlanetData(pPlanetID, lPlanet);
+   if (lPlanet.Clans <= 50)
+   then rm_MaxDefense := lPlanet.Clans
+-  else if rm_RandmaxConfig.DefaultUseNU then rm_MaxDefense := 50 + trunc(SQRT(lPlanet.Clans - 50))
+-       else                                  rm_MaxDefense := 50 + round(SQRT(lPlanet.Clans - 50)); {Quapla}
++  else rm_MaxDefense := 50 + rm_StructRound(SQRT(lPlanet.Clans - 50));
+ end;
+ 
+ 

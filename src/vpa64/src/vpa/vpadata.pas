@@ -1,4 +1,4 @@
-(*
+{$V-}{$I-}{$PACKRECORDS 1}{$CODEALIGN VARMIN=1}{$CODEALIGN VARMAX=1}{$CODEALIGN CONSTMIN=1}{$CODEALIGN CONSTMAX=1}(*
 *******************************************************************
 * VPADATA.PAS - Mainpart DATA Structures
 *
@@ -13,24 +13,26 @@ Unit    VPAData;        (* VPA Data Structures *)
 
 Interface
 
-uses    Mouse,AuxF,StrF,Graph, Config; 
+uses TPCompat,    Mouse,AuxF,StrF,ptcgraph, Config; 
 
 const   VerNum  = 383;
 
-const   NUM_SHIPS    = 999;
+const   NUM_SHIPS    = 2047;  {4.0: was 999; 2047 is the most the lock word (LockLo) can hold}
+        NUM_RACES    = 12;    {4.0: the classic eleven and the Horwasp}
+        RACE_UNKNOWN = 13;    {4.0: unknown owner / game host, was 12}
        {$IFDEF VPA510}
           NUM_PLANETS = 510;       {experimental for 510 planets}
           Version = '3.83*';
        {$ELSE}
-          NUM_PLANETS = 500;       {Standard 500 planets}
-          Version = '3.83a';
+          NUM_PLANETS = 2047;      {4.0: was 500}
+          Version = '4.1.18';
        {$ENDIF}
 
 
-        NUM_MINES    = 500;
-        NUM_MAX      = 999;
+        NUM_MINES    = NUM_PLANETS; {4.0: table size only, was 500}
+        NUM_MAX      = NUM_SHIPS; {4.0: was 999}
 		{ need at least 162 - better 220 (planets.nu) - Can handle even 255 limit because auf 8bit}
-        NUM_HULLS	 = 220;		
+        NUM_HULLS	 = 232;   {4.0: was 220; planets.nu has 232 hull types}		
         
 type    IArr11  = array [1..11] of int;
         fcstr   = array [1..3] of char;
@@ -72,7 +74,8 @@ type    pptr    = ^PRec;
                     El,Hl,Wl,Tl : int;
                     EE          : array [1..9] of int;
                     HH          : array [1..20] of int;
-                    WW,LL,TT    : array [1..10] of int;			{11 TT not yet possible, save / build parts NU-TODU}
+                    WW          : array [1..10] of int;
+                    LL,TT       : array [1..11] of int; {4.1.0: 11 = Quantum (planets.nu); not in BDATAn.DAT}
                     fighters    : int;
                     fShip,fOp   : int;
                     order       : int;
@@ -375,7 +378,8 @@ const
         MIT_T   = 1;
 
         DBHeader        : array [1..14] of char = 'VPA Database'#13#10;
-        DBVersion       : byte = 6;
+        DBVersion       : byte = 8;   {4.1.0: was 7; base records with 11 launcher/torpedo places}
+        DBVersion7      : byte = 7;   {4.0: was 6; tables for 2047 planets and ships}
         DBHeadLen       = 15;
 
         PRecordSize     = 85;           { planet }
@@ -495,6 +499,7 @@ const
         LockA   = $2800;        { marker }
         LockW   = $3000;        { wormhole }
         LockU   = $3800;        { UFO }
+        LockX   = $4800;        { 4.1.1: stellar object (planets.nu), number = place in NuSt }
    { Only used for actlist: }
 		LockSkipS    = $0001;
 		LockSkipP    = $0002;
@@ -540,9 +545,9 @@ const
                 ('','Exploration','Mine Sweep','Lay Mines','KILL!!!',
                  'Sensor Sweep','Colonize','Tow','Intrcept','','Cloak',
                  'Beam Up Fuel','Beam Up Du','Beam Up Tr','Beam Up Mo','Beam Up Supp');
-        SpecMisn: array [1..11] of string[12] =
+        SpecMisn: array [1..RACE_UNKNOWN] of string[12] =
                 ('Super Refit','Hissssss!','Super Spy','Pillage','Rob Ship','Repair Self',
-                 'Web Mines','Dark Sense','Bld Fighters','Grnd Attack','Bld Fighters');
+                 'Web Mines','Dark Sense','Bld Fighters','Grnd Attack','Bld Fighters','Swarm','');
         BaseOrd : array [0..6] of string[17]=
                 ('','Refuel','Maximize Defense','Load Torpedoes','Unload Freighters','Repair Base','Force a Surrender');
         Industry: array [0..5] of string[11] =
@@ -590,9 +595,10 @@ var
         Beams   : array [1..10] of BeamType;
         Torps   : array [1..11] of TorpType;
         wmm,tmm : int;          { weap and torp max mass }
-        RaceHull: array [1..11,1..20] of word;
-        RaceName: array [0..12,1..12] of char;
-        RaceFull: array [1..12,1..30] of char;
+        RaceHull: array [1..NUM_RACES,1..20] of word; {4.0: row 12 stays empty, TRUEHULL.DAT has eleven}
+        RaceName: array [0..RACE_UNKNOWN,1..12] of char;
+        RaceFull: array [1..RACE_UNKNOWN,1..30] of char;
+        MsgRaceFull: array [1..12,1..30] of char; {4.0: names for the message screens, where 12 is still the game host}
         pname   : array [1..20] of char;
         player  : int;
         plstr   : string[2];
@@ -604,16 +610,16 @@ var
         lplan   : pptr;
         lbase   : bptr;
         cloneID : int;          { ship ID to be cloned }
-        splan   : array [1..999] of int;
+        splan   : array [1..NUM_SHIPS] of int;
         chuns   : boolean;
         actlist : array [0..NUM_MAX] of int; { actlist[0] is turn number }
 var
         rcflags : array[1..NUM_SHIPS] of byte;
-        alliance: array[0..4,1..11,1..11] of byte;
+        alliance: array[0..4,1..NUM_RACES,1..NUM_RACES] of byte;
 
 const
-        IsData  : array [-1..11] of boolean = (No,No,No,No,No,No,No,No,No,No,No,No,No);
-        Race    : array [1..12] of int = (1,2,3,4,5,6,7,8,9,10,11,12);
+        IsData  : array [-1..RACE_UNKNOWN] of boolean = (No,No,No,No,No,No,No,No,No,No,No,No,No,No,No); {4.0: was -1..11; owner 12 read past the end}
+        Race    : array [1..RACE_UNKNOWN] of int = (1,2,3,4,5,6,7,8,9,10,11,12,13);
         TrueHullByRace  : boolean = Yes;
         TaxRate : IArr11 = (200,100,100,100,100,100,100,100,100,100,100);
         TaxCRate : IArr11 = (200,100,100,100,100,100,100,100,100,100,100);
@@ -750,7 +756,7 @@ const
 type
         xtype   = (Sh,Pl,Ba);           { EXACTLY this order!!! }
 var
-        Changed : array [xtype,0..1000 div 8] of byte;
+        Changed : array [xtype,0..(NUM_SHIPS+1) div 8] of byte; {4.0}
 const
         DataChg : boolean = No;
         FIZZ_BIN: array [1..8] of char = 'FIZZ.BIN';
@@ -798,7 +804,7 @@ type
                 BDRec   = record
                     id          : int;
                     fpos        : long;         { -> owner }
-                    TF          : array [0..10] of int;  { 0 - fighters }
+                    TF          : array [0..11] of int;  { 0 - fighters } {4.1.0: was 0..10}
                   end;                  { total on base and all ships }
                 BDArr   = array [1..NUM_PLANETS] of BDRec;
 const
@@ -926,6 +932,14 @@ function  PSearchNm (s:str20) : int;
 function  PDSearch (id:int) : int;
 function  BDSearch (id:int) : int;
 procedure LoadBDis (id:int; var b:BRec);
+{ 4.1.0: a base as it stands in BDATAn.DAT/.DIS (without the planet number) }
+type    BDatRec = array [1..154] of byte;
+var     BaseDatBuf : BDatRec;
+procedure BaseFromDat (var d:BDatRec; var b:BRec);
+procedure BaseToDat (var b:BRec; var d:BDatRec);
+procedure ReadBaseDat (var f:file; var b:BRec);
+function  Base11Get (old:boolean; id:int; var l,t:int) : boolean;
+procedure Base11Save;
 function  ShipIsHere (i,x,y:int) : boolean;
 function  ShipIsCloaking (player, mission:int) : boolean;
 function  MSearchXY (x,y:int) : int;
@@ -964,6 +978,7 @@ function  ETA (h:sptr) : int;}
 function StdTowPtr(h: SRec): sptr;
 function StdTowPtrID(id: int): sptr;
 FUNCTION CalcMassMove (var _sh:SPtr) : int;
+function  BaseOrdName (o:int) : str20;
 procedure CalcMove (var sh:SRec; tow_sh:sptr; limit_fuel:boolean);
 procedure CalcMovement (h,tow_h:sptr; var burn,time:int);
 procedure SetShipMass (var h:SRec);
@@ -1002,6 +1017,18 @@ FUNCTION GetMaxDefenseOnBase(player : INTEGER):INTEGER;
 
 function PlanetCanBuildBase(p:pptr) : boolean;
 function PlanetMayBuildBase(id:int) : boolean;
+function  PlanetIdOf (p:pptr) : int;                         {4.1.1: 0 if p is not a planet of the current turn}
+function  NuQuantumShown (b:bptr) : boolean;                 {4.1.11}
+function  NuAdvOn (n:int) : boolean;                           {4.1.11: planets.nu advantage active for the player}
+function  NuPlanetoid (id:int) : boolean;                    {4.1.1: planets.nu, planet in a debris disk}
+function  NuPlanetoidMaxClans (id:int) : long;               {4.1.1: clans a planetoid supports}
+procedure PlanetoidBaseCost (p:pptr; var c:TFullPrice);      {4.1.1: mining station instead of a starbase}
+function  RmxGet (pid:int; var orders:string; var fest:boolean) : boolean;   {4.1.16: Randmax line of a planet}
+procedure RmxPut (pid:int; const orders:string; fest:boolean);
+function  NuBaseTypeOf (pid:int) : int;                      {4.1.14: 0 normal, 1 radiation shielded, 2 mining station, 3 command center}
+function  NuMaxBaseDef (pid,owner:int) : int;                {4.1.14}
+function  NuMaxBaseFig (pid,owner:int) : int;
+function  BaseIdOf (b:bptr) : int;
 function PlanetCanBuildFighter(p:pptr) : boolean;
 
 procedure InitVPAData;
@@ -1017,7 +1044,8 @@ procedure CutShipNames(var s : string);
 
 Implementation
 
-uses    Screen,ExtFeat,VPA3,Building
+uses    NuGame, {4.1.1}
+        Screen,ExtFeat,VPA3,Building
 {$IFDEF VPACC},
         VPACC,Hullfunc
 {$ENDIF};
@@ -1037,7 +1065,7 @@ procedure LockReservedMemory;
 procedure UnLockReservedMemory (m:long);
   begin
     if ResMem=nil then RunError(251);
-    if m>ReservedMemory then RunError(250);
+    {PORT: size check against the DOS memory reserve removed}
     FreeMem(ResMem,ReservedMemory);
     ResMem:=nil;
   end;
@@ -1161,6 +1189,118 @@ function BDSearch (id:int) : int;
     BDSearch:=0;
   end;
 
+{ 4.1.0: file layout: owner..WW (92 bytes), 10 launchers, 10 torpedoes, fighters..cBn (22 bytes) }
+procedure BaseFromDat (var d:BDatRec; var b:BRec);
+  begin
+    Move(d[1],b,112);
+    b.LL[11]:=0;
+    Move(d[113],b.TT,20);
+    b.TT[11]:=0;
+    Move(d[133],b.fighters,22);
+  end;
+
+procedure BaseToDat (var b:BRec; var d:BDatRec);
+  begin
+    Move(b,d[1],112);
+    Move(b.TT,d[113],20);
+    Move(b.fighters,d[133],22);
+  end;
+
+procedure ReadBaseDat (var f:file; var b:BRec);
+  var d : BDatRec;
+  begin
+    BlockRead(f,d,BRecordSize-2);
+    BaseFromDat(d,b);
+  end;
+
+{ 4.1.0: VPA64BASEn.INI, written by c2nu.pl 0.4.14 on every unpack:
+    [NOW]  planet=launchers,torpedoes   of type 11 on the base, as ordered
+    [OLD]  the same at the beginning of the turn
+  VPA64 rewrites [NOW] when it saves; c2nu.pl reads it for the turn file. }
+function Base11Get (old:boolean; id:int; var l,t:int) : boolean;
+  var   tf      : text;
+        s       : string;
+        want    : string[5];
+        sec     : string[5];
+        p,q     : int;
+        k,code  : long;
+        fm      : byte;
+  begin
+    Base11Get:=No; l:=0; t:=0;
+    if not Addon.NU then Exit;
+    if old then want:='[OLD]' else want:='[NOW]';
+    if IOResult<>0 then ;
+    fm:=FileMode; FileMode:=0;
+    Assign(tf,addir+'VPA64BASE'+plstr+'.INI'); Reset(tf);
+    FileMode:=fm;
+    if IOResult<>0 then Exit;
+    sec:='';
+    while not Eof(tf) do
+    begin
+      ReadLn(tf,s);
+      if IOResult<>0 then Break;
+      if s='' then Continue;
+      if s[1]='[' then sec:=Copy(s,1,5)
+      else if sec=want then
+      begin
+        p:=Pos('=',s); q:=Pos(',',s);
+        if (p>1) and (q>p) then
+        begin
+          Val(Copy(s,1,p-1),k,code);
+          if (code=0) and (k=id) then
+          begin
+            Val(Copy(s,p+1,q-p-1),k,code); if code=0 then l:=k;
+            Val(Copy(s,q+1,255),k,code);   if code=0 then t:=k;
+            Base11Get:=Yes;
+            Break;
+          end;
+        end;
+      end;
+    end;
+    Close(tf);
+    if IOResult<>0 then ;
+  end;
+
+procedure Base11Save;
+  var   tf      : text;
+        i,id,pass,l,t : int;
+        b       : bptr;
+        ol,ot   : array [1..2] of ^IntArr;
+  begin
+    if (not Addon.NU) or (BDis=nil) or (BDisN<=0) then Exit;
+    if IOResult<>0 then ;
+    GetMem(ol[1],BDisN*2); GetMem(ol[2],BDisN*2);
+    for i:=1 to BDisN do
+    begin
+      Base11Get(Yes,BDis^[i].id,l,t);
+      ol[1]^[i]:=l; ol[2]^[i]:=t;
+    end;
+    Assign(tf,addir+'VPA64BASE'+plstr+'.INI'); Rewrite(tf);
+    if IOResult=0 then
+    begin
+      Writeln(tf,'; launchers and torpedoes of type 11 (Quantum) on the own starbases');
+      Writeln(tf,'; planet=launchers,torpedoes   [NOW] as ordered, [OLD] at the beginning of the turn');
+      for pass:=1 to 2 do
+      begin
+        if pass=1 then Writeln(tf,'[NOW]') else Writeln(tf,'[OLD]');
+        for i:=1 to BDisN do
+        begin
+          id:=BDis^[i].id;
+          l:=ol[1]^[i]; t:=ol[2]^[i];
+          if pass=1 then
+          begin
+            b:=TEnd^.data^.base[id];
+            if b<>nil then begin l:=b^.LL[11]; t:=b^.TT[11] end;
+          end;
+          Writeln(tf,id,'=',l,',',t);
+        end;
+      end;
+      Close(tf);
+    end;
+    if IOResult<>0 then ;
+    FreeMem(ol[1],BDisN*2); FreeMem(ol[2],BDisN*2);
+  end;
+
 procedure LoadBDis (id:int; var b:BRec);
   var   i       : int;
         f       : file;
@@ -1168,8 +1308,9 @@ procedure LoadBDis (id:int; var b:BRec);
     i:=BDSearch(id);            { MUST be i<>0 }
     OpenRW(f,xFName[Ba]+plstr+'.DIS',Yes);
     Seek(f,BDis^[i].fpos);
-    BlockRead(f,b,BRecordSize-2);
+    ReadBaseDat(f,b);           {4.1.0}
     CloseData(f);
+    Base11Get(Yes,id,b.LL[11],b.TT[11]);
   end;
 
 function ShipIsHere (i,x,y:int) : boolean;
@@ -1209,8 +1350,9 @@ function EraseGameFile (const name:string) : boolean;
 function OpenFile (var f:file; name:str79; mode:byte; mustbe:boolean) : boolean;
   begin
     OpenFile:=No;
-    FileMode:=mode;
-    Assign(f,name);
+    if IOResult<>0 then {PORT};
+    FileMode:=mode or $40; {PORT: allow shared open}
+    Assign(f,FindShared(name)); {4.0a16}
     Reset(f,1);
     if (IOResult<>0) or (FileSize(f)=0) then
       if mustbe then begin Writeln(#13#10'Can''t read file ',name); Halt end
@@ -1220,18 +1362,36 @@ function OpenFile (var f:file; name:str79; mode:byte; mustbe:boolean) : boolean;
 
 
 
+{ 4.0a11: starbase primary orders of planets.nu above 6 (StarbaseMissions) }
+const NuBaseOrd : array [7..23] of string[17] =
+        ('Send Megacredits','Recv Megacredits','Lay Mines','Lay Web Mines','Mine Sweep',
+         'Send Fighters','Receive Fighters','Upgrade to CCC','Make Homeworld',
+         'Send Duranium','Receive Duranium','Send Tritanium','Receive Tritanium',
+         'Send Molybdenum','Recv Molybdenum','Send Supplies','Receive Supplies');
+
+function BaseOrdName (o:int) : str20;
+  { 4.0a8: planets.nu has primary orders above 6; their names are not known here }
+  begin
+    if (o>=0) and (o<=6) then BaseOrdName:=BaseOrd[o]
+    else if (o>=7) and (o<=23) then BaseOrdName:=NuBaseOrd[o]   {4.0a11}
+    else BaseOrdName:='NU order '+NStr0(o);
+  end;
+
 function OpenData (var f:file; name:filename; mustbe:boolean) : boolean;
   begin
     OpenData:=No;
-    FileMode:=0;
+    if IOResult<>0 then {PORT: drop stale I/O error};
+    if addir[0]<>#0 then if V64('',name)='' then ; {4.0a5}
+    name:=V64(addir,name); {4.0a5: VPA64 file names}
+    FileMode:=0 or $40; {PORT: allow shared open}
     Assign(f,addir+name);
     Reset(f,1);
     if (IOResult<>0) or (FileSize(f)=0) then
     begin
-      Assign(f,name);
+      Assign(f,FindShared(name)); {4.0a16}
       Reset(f,1);
       if (IOResult<>0) or (FileSize(f)=0) then
-        if mustbe then begin Writeln(#13#10'Can''t read file ',name); Halt end
+        if mustbe then begin Writeln(#13#10'Can''t read file ',name,' (looked in ',addir,', the current directory, the VPA64 directory and the one above)'); Halt end
                   else Exit;
     end;
     OpenData:=Yes;
@@ -1241,7 +1401,9 @@ function Exists (name:filename) : boolean;
   var f : file;
   begin
     Exists:=No;
-    FileMode:=0;
+    if IOResult<>0 then {PORT};
+    name:=V64(addir,name); {4.0a5}
+    FileMode:=0 or $40; {PORT: allow shared open}
     Assign(f,addir+name);
     Reset(f,1);
     if (IOResult<>0) or (FileSize(f)=0) then
@@ -1253,7 +1415,9 @@ function Exists (name:filename) : boolean;
 function OpenRW (var f:file; name:filename; mustbe:boolean) : boolean;
   begin
     OpenRW:=Yes;
-    FileMode:=2;
+    if IOResult<>0 then {PORT};
+    name:=V64(addir,name); {4.0a5}
+    FileMode:=2 or $40; {PORT: allow shared open}
     Assign(f,addir+name);
     Reset(f,1);
     if IOResult<>0 then
@@ -1264,6 +1428,8 @@ function OpenRW (var f:file; name:filename; mustbe:boolean) : boolean;
 
 function OpenW (var f:file; name:filename; mustbe:boolean) : boolean;
   begin
+    if IOResult<>0 then {PORT};
+    name:=V64(addir,name); {4.0a5}
     Assign(f,addir+name);
     Rewrite(f,1);
     if IOResult=0 then OpenW:=Yes
@@ -1405,6 +1571,165 @@ procedure PutBuildQ(pid, exp : int);
   (rehost) of an existing turn, everything after that will be discarded.
                --sr
 }
+{4.0: one-time conversion of a version 6 database (VPA up to 3.83) to version 7.
+ Only the tables whose size depends on the number of planets and ships change:
+ they are padded to the new size, everything else is copied unchanged.
+ The old file is kept as VPAn.DB6.}
+procedure ConvertDatabase6;
+  const BufSize = 60000;
+  var   src,dst         : file;
+        tb              : TBlock;
+        b               : DBlock;
+        buf             : pointer;
+        fpT,fpEnd,want  : long;
+        got             : word;
+        fill            : byte;
+        ok              : boolean;
+        bak             : string[80];
+        b2              : DBlock;       {4.0a9}
+        p0,pp,qq        : long;
+        skipped         : long;
+        skipturns       : int;
+        found,turnbad   : boolean;
+  function GoodHdr (var h:DBlock; after:long) : boolean;
+    { after = file position behind the header }
+    var c : array [1..4] of char absolute h;
+        i : int;
+    begin
+      GoodHdr:=No;
+      for i:=1 to 4 do if not (c[i] in ['A'..'Z']) then Exit;
+      if (h.size<0) or (after+h.size>fpEnd) then Exit;
+      GoodHdr:=Yes;
+    end;
+  procedure CopyBytes (count:long);
+    var k : long;
+    begin
+      while ok and (count>0) do
+      begin
+        k:=count; if k>BufSize then k:=BufSize;
+        BlockRead(src,buf^,k,got);
+        if got<>k then ok:=No else BlockWrite(dst,buf^,k);
+        Dec(count,k);
+      end;
+    end;
+  procedure PadBytes (count:long; value:byte);
+    var k : long;
+    begin
+      FillChar(buf^,BufSize,value);
+      while count>0 do
+      begin
+        k:=count; if k>BufSize then k:=BufSize;
+        BlockWrite(dst,buf^,k);
+        Dec(count,k);
+      end;
+    end;
+  begin
+    Writeln('Converting VPA database to the 4.0 format (one time)...');
+    bak:=addir+dbname+'6';
+    Assign(dst,bak); Erase(dst); if IOResult<>0 then ;
+    Assign(src,addir+dbname); Rename(src,bak);
+    if IOResult<>0 then begin Writeln('ERROR: can''t rename ',addir,dbname,' to ',bak); Halt end;
+    FileMode:=$40; Reset(src,1);
+    Assign(dst,addir+dbname); Rewrite(dst,1);
+    if IOResult<>0 then RunError(252);
+    GetMem(buf,BufSize);
+    ok:=Yes; skipped:=0; skipturns:=0;
+    BlockWrite(dst,DBHeader,DBHeadLen);
+    Seek(src,DBHeadLen);
+    while ok and not Eof(src) do
+    begin
+      BlockRead(src,tb,SizeOf(tb),got);
+      if (got<>SizeOf(tb)) or (tb.tag<>T_TAG) or (tb.size<0) then begin ok:=No; Break end;
+      fpEnd:=FilePos(src)+tb.size;
+      if fpEnd>FileSize(src) then begin ok:=No; Break end;
+      fpT:=FilePos(dst);
+      BlockWrite(dst,tb,SizeOf(tb));
+      turnbad:=No;
+      while ok and (FilePos(src)+SizeOf(b)<=fpEnd) do
+      begin
+        p0:=FilePos(src);
+        BlockRead(src,b,SizeOf(b),got);
+        if got<>SizeOf(b) then begin ok:=No; Break end;
+        if not GoodHdr(b,p0+SizeOf(b)) then
+        begin                           {4.0a9: look for the next valid block of this turn}
+          found:=No; pp:=p0+1;
+          while (not found) and (pp+SizeOf(b)<=fpEnd) do
+          begin
+            Seek(src,pp); BlockRead(src,b,SizeOf(b),got);
+            if (got=SizeOf(b)) and GoodHdr(b,pp+SizeOf(b)) then
+            begin
+              qq:=pp+SizeOf(b)+b.size;
+              if qq=fpEnd then found:=Yes
+              else if qq+SizeOf(b)<=fpEnd then
+              begin
+                Seek(src,qq); BlockRead(src,b2,SizeOf(b2),got);
+                if (got=SizeOf(b2)) and GoodHdr(b2,qq+SizeOf(b2)) then found:=Yes;
+              end;
+            end;
+            if not found then inc(pp);
+          end;
+          if not turnbad then begin turnbad:=Yes; inc(skipturns) end;
+          if not found then
+          begin
+            inc(skipped,fpEnd-p0);
+            Seek(src,fpEnd);
+            Break;
+          end;
+          inc(skipped,pp-p0);
+          Seek(src,pp+SizeOf(b));
+        end;
+        want:=b.size; fill:=0;
+        if b.tag=E_TAG    then begin want:=long(NUM_PLANETS)*SizeOf(EPln); b.number:=NUM_PLANETS end else
+        if b.tag=N_TAG    then begin want:=NUM_PLANETS; b.number:=NUM_PLANETS end else
+        if b.tag=XY_TAG   then begin want:=long(NUM_PLANETS)*4; fill:=$FF; b.number:=NUM_PLANETS end else
+        if b.tag=PEXP_TAG then begin want:=NUM_PLANETS; fill:=$FF; b.number:=NUM_PLANETS end else
+        if b.tag=SEXP_TAG then begin want:=NUM_SHIPS; fill:=$FF; b.number:=NUM_SHIPS end else
+        if b.tag=BQ_TAG   then begin want:=long(NUM_PLANETS+1)*2; b.number:=NUM_PLANETS+1 end;
+        got:=0;
+        if want>=b.size then
+        begin
+          fpEnd:=fpEnd;                 { nothing to skip }
+          tb.size:=b.size; b.size:=want;
+          BlockWrite(dst,b,SizeOf(b));
+          CopyBytes(tb.size);
+          PadBytes(want-tb.size,fill);
+        end
+        else begin                      { table was larger than now: cut }
+          tb.size:=b.size; b.size:=want;
+          BlockWrite(dst,b,SizeOf(b));
+          CopyBytes(want);
+          Seek(src,FilePos(src)+tb.size-want);
+        end;
+      end;
+      if ok then
+      begin
+        CopyBytes(fpEnd-FilePos(src));  { odd bytes at the end of the turn, if any }
+        tb.size:=FilePos(dst)-fpT-SizeOf(tb);
+        Seek(dst,fpT+4); BlockWrite(dst,tb.size,4);
+        Seek(dst,FileSize(dst));
+      end;
+    end;
+    if IOResult<>0 then ok:=No;
+    if ok and (skipped>0) then
+      Writeln('  NOTE: ',skipped,' unreadable bytes in ',skipturns,' old turn(s) were left out.');
+    FreeMem(buf,BufSize);
+    Close(src); Close(dst);
+    if IOResult<>0 then ;
+    if not ok then
+    begin                               { put the old file back }
+      Erase(dst); if IOResult<>0 then ;
+      Assign(src,bak); Rename(src,addir+dbname);
+      Writeln('ERROR: VPA database is damaged, conversion not possible.');
+      RunError(254);
+    end;
+    if FileExistsDos(addir+'VPA'+plstr+'.DB') then
+    begin                               {4.0a5: the untouched VPAn.DB is the backup}
+      Assign(src,bak); Erase(src); if IOResult<>0 then ;
+      Writeln('  done. The old database VPA',plstr,'.DB stays unchanged.');
+    end
+    else Writeln('  done. The old database is kept as ',bak);
+  end;
+
 procedure ReadTurnList;
   var   id      : array [1..DBHeadLen] of char;
         tb      : TBlock;
@@ -1440,7 +1765,15 @@ procedure ReadTurnList;
       Writeln;
       BlockRead(f,id,DBHeadLen);
       if Copy(id,1,14)<>DBHeader then RunError(254);
-      if byte(id[15])<>DBVersion then
+      if byte(id[15])=6 then            {4.0: old format, convert once}
+      begin
+        Close(f);
+        ConvertDatabase6;
+        Assign(f,addir+dbname);
+        Reset(f,1);
+        BlockRead(f,id,DBHeadLen);
+      end;
+      if (byte(id[15])<>DBVersion) and (byte(id[15])<>7) then {4.1.0: 7 differs only in the base records, see B_TAG}
         begin Writeln('ERROR: Unknown version of VPA database'); Halt end;
       fp:=FilePos(f);
       while not Eof(f) do
@@ -1492,7 +1825,7 @@ procedure DisposeTurnData (t:tptr);
     if t^.data=nil then Exit;
     with t^.data^ do
     begin
-      for i:=0 to 999 do          {Bug? This should't be on 500, Quapla}
+      for i:=0 to NUM_SHIPS do          {Bug? This should't be on 500, Quapla}
       begin
         if (i>=1) and (i<=NUM_PLANETS) then
         begin
@@ -1500,7 +1833,7 @@ procedure DisposeTurnData (t:tptr);
           if base[i]<>nil then Dispose(base[i]);
           if mines[i]<>nil then Dispose(mines[i]);
         end;
-        if (i>=1) and (i<=999) then
+        if (i>=1) and (i<=NUM_SHIPS) then
           if ship[i]<>nil then Dispose(ship[i]);
         if (i>=1) and (i<=50) and (ion[i]<>nil) then Dispose(ion[i]);
         if (i>=1) and (i<=100) and (ufo[i]<>nil) then Dispose(ufo[i]);
@@ -1587,13 +1920,18 @@ function LoadTurnData (t:tptr) : boolean;
             BlockRead(f,k,2);
             if (k<1) or (k>NUM_PLANETS) or NoMem(SizeOf(BRec)) then Exit;
             if base[k]=nil then New(base[k]);
-            BlockRead(f,base[k]^,SizeOf(BRec));
+            if b.size div b.number-2=BRecordSize-2 then   {4.1.0: record of database version 7}
+            begin
+              BlockRead(f,BaseDatBuf,BRecordSize-2);
+              BaseFromDat(BaseDatBuf,base[k]^);
+            end
+            else BlockRead(f,base[k]^,SizeOf(BRec));
           end   else
         if b.tag=S_TAG then
           for i:=1 to b.number do
           begin
             BlockRead(f,k,2);
-            if (k<1) or (k>999) or NoMem(SizeOf(SRec)) then Exit;
+            if (k<1) or (k>NUM_SHIPS) or NoMem(SizeOf(SRec)) then Exit;
             if ship[k]=nil then New(ship[k]);
             BlockRead(f,ship[k]^,SizeOf(SRec) - 2);
             ship[k]^.ship_id := k;
@@ -1602,7 +1940,7 @@ function LoadTurnData (t:tptr) : boolean;
           for i:=1 to b.number do
           begin
             BlockRead(f,k,2);
-            if (k<1) or (k>500) or NoMem(SizeOf(MRec)) then Exit;
+            if (k<1) or (k>NUM_MINES) or NoMem(SizeOf(MRec)) then Exit;
             if mines[k]=nil then New(mines[k]);
             BlockRead(f,mines[k]^,SizeOf(MRec));
           end   else
@@ -1630,9 +1968,9 @@ function LoadTurnData (t:tptr) : boolean;
             if worm[k]=nil then New(worm[k]);
             BlockRead(f,worm[k]^,SizeOf(WRec));
           end   else
-        if b.tag=E_TAG then BlockRead(f,eplan,SizeOf(eplan)) else
-        if b.tag=N_TAG then BlockRead(f,newplan,SizeOf(newplan)) else
-        if b.tag=XY_TAG then BlockRead(f,xyplan,SizeOf(xyplan)) else { number=NUM_PLANETS, size=2000 }
+        if b.tag=E_TAG then begin BlockRead(f,eplan,MinL(b.size,SizeOf(eplan))); Seek(f,fp+b.size) end else
+        if b.tag=N_TAG then begin BlockRead(f,newplan,MinL(b.size,SizeOf(newplan))); Seek(f,fp+b.size) end else
+        if b.tag=XY_TAG then begin BlockRead(f,xyplan,MinL(b.size,SizeOf(xyplan))); Seek(f,fp+b.size) end else
         if b.tag=A_TAG then
         begin
           if mark<>nil then FreeMem(mark,nmark*SizeOf(MapMark));
@@ -1712,7 +2050,7 @@ function LoadTurnData (t:tptr) : boolean;
         if b.tag=BQ_TAG then
         begin
           NewBuildQData(t);
-          i := Min(b.size, NUM_PLANETS+1);
+          i := MinL(b.size, SizeOf(BuildQ^)); {4.0: was NUM_PLANETS+1 bytes, i.e. only half of the table}
           BlockRead(f,BuildQ^,i);
           Seek(f,fp+b.size);
         end else
@@ -1735,7 +2073,7 @@ procedure SetSPlan;
   begin
     FillChar(splan,SizeOf(splan),0);
     chuns:=No;
-    for i:=1 to 999 do
+    for i:=1 to NUM_SHIPS do
       if TTurn^.data^.ship[i]<>nil then
       with TTurn^.data^.ship[i]^ do
       begin
@@ -1908,7 +2246,15 @@ function MiningRate (p:pptr; NTDMc:long; NTDMm:int; plimited:boolptr) : int;
                                                                                else add := 0;
           l:=((((long(NTDMm)*MinRate[owner]+add) div 100)*IIF(Nrace=3,2,1) )*mines+add) div 100
           end else if Addon.NU then
-            l:=Round(long(NTDMm)*mines/100* MinRate[owner]/100*IIF(Nrace=3,2,1)) {different calc NU}
+            begin
+            l:=Round(long(NTDMm)*mines/100* MinRate[owner]/100*IIF(Nrace=3,2,1)); {different calc NU}
+            if NuDebrisN>0 then           {4.1.1: a mining station doubles the rate}
+            begin
+              add:=PlanetIdOf(p);
+              if NuPlanetoid(add) then if TTurn^.data^.base[add]<>nil then
+                l:=Round(long(NTDMm)*mines/100* MinRate[owner]/100*IIF(Nrace=3,2,1)*2);
+            end;
+          end
           else
             l:=Round(Round(long(NTDMm)*mines/100) * MinRate[owner]/100) * IIF(Nrace=3,2,1);
         if plimited<>nil then plimited^ := (l > NTDMc);
@@ -2036,6 +2382,11 @@ function NHappyChange (id:int; accurate:boolean) : int;
             i:=i+trunc( (500-Sqrt(natives)-tempNtax*85
                      -(mines+factories) div 2+Ngovt*50 )/100)
                      +IIF(Nrace=4,10,0); (*Dacian*)
+            if Addon.NU and (NuStN>0) then          {4.1.9: nebula bonus}
+              with TTurn^.data^ do
+                if (id>=1) and (id<=NUM_PLANETS) and (xyplan[id,1]>=0) then
+                  if NuNebulaIntensity(xyplan[id,1],xyplan[id,2])>0 then
+                    if NuNebulaVisibility(NuNebulaIntensity(xyplan[id,1],xyplan[id,2]))<50 then Inc(i,5);
         (*
         i:=Round( 500-Sqrt(natives)-tempNtax*85
                      -(mines+factories) div 2+Ngovt*50 ) div 100
@@ -2309,8 +2660,9 @@ function Location (x,y:int) : str20;
           xx:=xyplan[k,1];
           yy:=xyplan[k,2];
           gr2:=GravityRange*GravityRange;
-          if (RoundWells and (Distance2(x,y,xx,yy)<=gr2)) or
-             ((not RoundWells) and (Abs(x-xx)<=GravityRange) and (Abs(y-yy)<=GravityRange)) then
+          if (not NuPlanetoid(k)) and    {4.1.4}
+             ((RoundWells and (Distance2(x,y,xx,yy)<=gr2)) or
+             ((not RoundWells) and (Abs(x-xx)<=GravityRange) and (Abs(y-yy)<=GravityRange))) then
           begin
             LocationPlanet:=k;
             LocationX:=xx;
@@ -2717,7 +3069,8 @@ PROCEDURE CalcMove (var sh:SRec; tow_sh:sptr; limit_fuel:boolean);
       _dist:=Trunc(_sdist);
       _travel:=warp*warp;
       if IsShipFunc(sh,hfGravitonic) then _travel:=_travel*2;
-      _fuel:=Engines[El].burn[warp];
+      if (El<1) or (El>9) or (warp<1) or (warp>9) then _fuel:=0 {4.0a6: unknown engine/warp}
+      else _fuel:=Engines[El].burn[warp];
       _pmass:=mass;
       CorrectShipMass( @sh, _pmass);
       _mass_save := _pmass;
@@ -2825,7 +3178,8 @@ procedure CalcMovement (h,tow_h:sptr; var burn,time:int);
         end;
         i2:=warp*warp;
         if IsShipFunc(h^,hfGravitonic) then i2:=i2*2;
-        ef:=Engines[El].burn[warp];
+        if (El<1) or (El>9) or (warp<1) or (warp>9) then ef:=0 {4.0a6}
+        else ef:=Engines[El].burn[warp];
         kf:=ef/100000;
         n:=Ceil(dd/i2);
         dec(n);
@@ -2947,27 +3301,13 @@ procedure FreeShipFuncQueryResult(var qr:THullFuncQueryResult);
   end;
 
 {$ELSE}
-function IsHullFunc (h:byte; f:HullFuncs) : int; assembler;
-  asm   { returns # of (h,f) pair in HullFunc }
-        push    ds
-        mov     bl,h
-        mov     bh,f
-        mov     dx,HullFN
-        or      dx,dx
-        jz      @@3
-        lds     si,HullFunc
-        mov     cx,dx
-        cld
-@@1:    lodsw
-        cmp     ax,bx
-        je      @@2
-        loop    @@1
-        xor     dx,dx
-        jmp     @@3
-@@2:    sub     dx,cx
-        inc     dx
-@@3:    xchg    ax,dx
-        pop     ds
+function IsHullFunc (h:byte; f:HullFuncs) : int;
+  var i : int;        { returns # of (h,f) pair in HullFunc }
+  begin
+    IsHullFunc:=0;
+    for i:=1 to HullFN do
+      if word(HullFunc^[i])=word(h)+(word(ord(f)) shl 8) then
+      begin IsHullFunc:=i; Exit end;
   end;
 
 { check whether ship has a function }
@@ -3000,7 +3340,7 @@ end;
 
 function ControlPosition(xt:xtype; id:int):long;
 begin
-  if (xt=Sh) and (id>NUM_PLANETS) then
+  if (xt=Sh) and (id>500) then {4.0: layout of the control file, not the planet count}
    ControlPosition := (1499+id)*4
   else
    ControlPosition := int(xt)*2000+(id-1)*4;
@@ -3025,7 +3365,7 @@ function UnderTow (id:int) : int;       { tower's id or 0 }
     UnderTow:=0;
     h0:=TTurn^.data^.ship[id];
     if (h0=NIL) or (h0^.when<>turn) then Exit;
-    for i:=1 to 999 do
+    for i:=1 to NUM_SHIPS do
     begin
       h1:=TTurn^.data^.ship[i];
       if (i<>id) and (h1<>nil) and (h1^.when=turn) and
@@ -3041,7 +3381,7 @@ var xx,yy:int;
 begin
   xx:=TTurn^.data^.xyplan[pid,1];
   yy:=TTurn^.data^.xyplan[pid,2];
-  InGravityWell:=((RoundWells and
+  InGravityWell:=((x=xx) and (y=yy)) or (not NuPlanetoid(pid)) and ((RoundWells and {4.1.4}
                   (Distance2(x,y,xx,yy)<=GravityRange*GravityRange)) or
                   ((not RoundWells) and
                   (Abs(x-xx)<=GravityRange) and (Abs(y-yy)<=GravityRange)))
@@ -3175,10 +3515,261 @@ BEGIN
   END;
 END;
 
+function PlanetIdOf (p:pptr) : int;
+  var i : int;
+  begin
+    PlanetIdOf:=0;
+    if p=nil then Exit;
+    with TTurn^.data^ do
+      for i:=1 to NUM_PLANETS do
+        if planet[i]=p then begin PlanetIdOf:=i; Exit end;
+  end;
+
+function NuAdvOn (n:int) : boolean;
+  begin
+    NuAdvOn:=Addon.NU and (n>=0) and (n<=255) and NuAdv[n];
+  end;
+
+function NuQuantumShown (b:bptr) : boolean;
+  begin
+    NuQuantumShown:=No;
+    if not Addon.NU then Exit;
+    if (Race[player]=1) and (NuSetOn('quantumtorpedos') or not NuInfo) then NuQuantumShown:=Yes   { without VPA64NU.INI: assume yes }
+    else if b<>nil then NuQuantumShown:=(b^.LL[11]>0) or (b^.TT[11]>0);
+  end;
+
+function NuPlanetoid (id:int) : boolean;
+  begin
+    NuPlanetoid:=Addon.NU and (id>=1) and (id<=NuMaxPlan) and (NuDebris[id]>0);
+  end;
+
+{ planets.nu client: 0 clans, 500 with a mining station; the hot/cold world
+  rules of Fury, Robots, Rebels and Colonies still apply where the planetoid
+  has a temperature }
+function NuPlanetoidMaxClans (id:int) : long;
+  var m : long;
+      p : pptr;
+  begin
+    m:=0;
+    if TTurn^.data^.base[id]<>nil then m:=500;
+    p:=TTurn^.data^.planet[id];
+    if (p<>nil) and (p^.owner>=1) and (p^.owner<=NUM_RACES) and (p^.climate>=0) and (p^.climate<=100) then
+    begin                               { climate = 100 - temperature }
+      if (Race[p^.owner] in [4,9,10,11]) and (100-p^.climate>80) and (m<60) then m:=60;
+      if (Race[p^.owner]=10) and (100-p^.climate<=19) then m:=90000;
+    end;
+    NuPlanetoidMaxClans:=m;
+  end;
+
+{ 4.1.14: the kind of the starbase of a planet. c2nu 0.4.17 tells it for the
+  bases that exist; for a base that is not built yet it follows from the place:
+  a planetoid gets a mining station, a planet inside the radiation of a star
+  cluster a radiation shielded base (not for the Robots, they are immune). }
+{ 4.1.16: randmax.ini of the game directory.  Three sections, divided by lines
+  of stars; the second holds one line per planet: number, orders, remark.
+  A remark that begins with "#fest" fixes the line for Randgen64. }
+const RmxPid    : int = -1;          { last planet asked for }
+      RmxOrd    : string = '';
+      RmxFest   : boolean = No;
+      RmxFound  : boolean = No;
+
+function RmxLineId (const line:AnsiString) : long;
+  var i : int;
+      n : long;
+  begin
+    RmxLineId:=-1;
+    i:=1; n:=0;
+    while (i<=Length(line)) and (line[i] in ['0'..'9']) do
+    begin
+      n:=n*10+Ord(line[i])-48; Inc(i);
+      if n>99999 then Exit;
+    end;
+    if (i>1) and ((i>Length(line)) or (line[i] in [' ',#9])) then RmxLineId:=n;
+  end;
+
+function RmxStars (const line:AnsiString) : boolean;
+  begin
+    RmxStars:=Copy(line,1,3)='***';
+  end;
+
+procedure RmxSplit (const line:AnsiString; var ord,rem:AnsiString);    { orders without the number / remark without its sign }
+  var i,a,b : int;
+  begin
+    i:=1;
+    while (i<=Length(line)) and (line[i] in ['0'..'9']) do Inc(i);
+    ord:=Copy(line,i,Length(line)); rem:='';
+    a:=Pos('#',ord); b:=Pos(';',ord);
+    if (a=0) or ((b>0) and (b<a)) then a:=b;
+    if a>0 then begin rem:=Copy(ord,a+1,Length(ord)); ord:=Copy(ord,1,a-1) end;
+    while (Length(ord)>0) and (ord[1] in [' ',#9]) do Delete(ord,1,1);
+    while (Length(ord)>0) and (ord[Length(ord)] in [' ',#9]) do Delete(ord,Length(ord),1);
+    while (Length(rem)>0) and (rem[1] in [' ',#9]) do Delete(rem,1,1);
+  end;
+
+function RmxGet (pid:int; var orders:string; var fest:boolean) : boolean;
+  var t        : text;
+      line,o,r : AnsiString;
+      sec      : int;
+  begin
+    if pid<>RmxPid then
+    begin
+      RmxPid:=pid; RmxFound:=No; RmxOrd:=''; RmxFest:=No;
+      {$I-}
+      Assign(t,addir+'randmax.ini'); Reset(t);
+      if IOResult=0 then
+      begin
+        sec:=1;
+        while (not Eof(t)) and (sec<=2) do
+        begin
+          ReadLn(t,line);
+          if IOResult<>0 then Break;
+          if RmxStars(line) then Inc(sec)
+          else if (sec=2) and (pid>0) and (RmxLineId(line)=pid) then
+          begin
+            RmxSplit(line,o,r);
+            RmxOrd:=Copy(o,1,80);
+            RmxFest:=(LowerCase(Copy(r,1,4))='keep') or (LowerCase(Copy(r,1,4))='fest');   { "fest": 4.1.16 }
+            RmxFound:=Yes;
+            Break;
+          end;
+        end;
+        Close(t);
+        if IOResult=0 then ;
+      end;
+      {$I+}
+    end;
+    orders:=RmxOrd; fest:=RmxFest;
+    RmxGet:=RmxFound;
+  end;
+
+{ writes the line of the planet; everything else in the file stays as it is.
+  The old file is kept as randmax.vpa until the new one is complete. }
+procedure RmxPut (pid:int; const orders:string; fest:boolean);
+  var t,u      : text;
+      line,o,r,nl : AnsiString;
+      sec      : int;
+      done     : boolean;
+      ids      : string[8];
+  procedure NewLine;
+    begin
+      Str(pid,ids);
+      while Length(ids)<3 do ids:='0'+ids;
+      nl:=ids+' '+orders;
+      if (LowerCase(Copy(r,1,4))='keep') or (LowerCase(Copy(r,1,4))='fest') then
+      begin
+        Delete(r,1,4);
+        while (Length(r)>0) and (r[1] in [' ',#9]) do Delete(r,1,1);
+      end;
+      if fest then begin nl:=nl+' #keep'; if r<>'' then nl:=nl+' '+r end
+      else if r<>'' then nl:=nl+' # '+r;
+    end;
+  begin
+    if pid<=0 then Exit;
+    RmxPid:=-1;
+    {$I-}
+    Assign(t,addir+'randmax.ini'); Reset(t);
+    if IOResult<>0 then Exit;
+    Assign(u,addir+'randmax.new'); Rewrite(u);
+    if IOResult<>0 then begin Close(t); if IOResult=0 then ; Exit end;
+    sec:=1; done:=No;
+    while not Eof(t) do
+    begin
+      ReadLn(t,line);
+      if RmxStars(line) then
+      begin
+        if (sec=2) and not done then
+        begin
+          r:=''; NewLine; WriteLn(u,nl); done:=Yes;
+        end;
+        Inc(sec);
+        WriteLn(u,line);
+      end
+      else if (sec=2) and (not done) and (RmxLineId(line)=pid) then
+      begin
+        RmxSplit(line,o,r);
+        NewLine; WriteLn(u,nl); done:=Yes;
+      end
+      else WriteLn(u,line);
+    end;
+    Close(t); Close(u);
+    if (IOResult=0) and done then
+    begin
+      Assign(u,addir+'randmax.vpa'); Erase(u); if IOResult=0 then ;
+      Assign(t,addir+'randmax.ini'); Rename(t,addir+'randmax.vpa');
+      if IOResult=0 then
+      begin
+        Assign(u,addir+'randmax.new'); Rename(u,addir+'randmax.ini');
+        if IOResult<>0 then
+        begin                           { put the old file back }
+          Assign(t,addir+'randmax.vpa'); Rename(t,addir+'randmax.ini');
+          if IOResult=0 then ;
+        end;
+      end;
+    end
+    else begin
+      Assign(u,addir+'randmax.new'); Erase(u); if IOResult=0 then ;
+    end;
+    {$I+}
+  end;
+
+function NuBaseTypeOf (pid:int) : int;
+  begin
+    NuBaseTypeOf:=0;
+    if (not Addon.NU) or (pid<1) or (pid>NUM_PLANETS) or (pid>NuMaxPlan) then Exit;
+    with TTurn^.data^ do
+    begin
+      if (NuBaseType[pid]>=0) and (base[pid]<>nil) then begin NuBaseTypeOf:=NuBaseType[pid]; Exit end;
+      if NuPlanetoid(pid) then begin NuBaseTypeOf:=2; Exit end;
+      if (planet[pid]<>nil) and (NuStN>0) then
+        if (planet[pid]^.owner>=1) and (planet[pid]^.owner<=NUM_RACES) then
+          if (Race[planet[pid]^.owner]<>9) and (NuRadiationAt(xyplan[pid,1],xyplan[pid,2])>0) then NuBaseTypeOf:=1;
+    end;
+  end;
+
+function NuMaxBaseDef (pid,owner:int) : int;
+  begin
+    case NuBaseTypeOf(pid) of
+      1 : NuMaxBaseDef:=250;
+      2 : NuMaxBaseDef:=50;
+      3 : NuMaxBaseDef:=300;
+      else NuMaxBaseDef:=GetMaxDefenseOnBase(owner);
+    end;
+  end;
+
+function NuMaxBaseFig (pid,owner:int) : int;
+  begin
+    case NuBaseTypeOf(pid) of
+      1 : NuMaxBaseFig:=80;
+      2 : NuMaxBaseFig:=20;
+      3 : NuMaxBaseFig:=120;
+      else NuMaxBaseFig:=GetMaxFightersOnBase(owner);
+    end;
+  end;
+
+function BaseIdOf (b:bptr) : int;
+  var i : int;
+  begin
+    BaseIdOf:=0;
+    if b=nil then Exit;
+    with TTurn^.data^ do
+      for i:=1 to NUM_PLANETS do
+        if base[i]=b then begin BaseIdOf:=i; Exit end;
+  end;
+
+procedure PlanetoidBaseCost (p:pptr; var c:TFullPrice);
+  begin
+    if not Addon.NU then Exit;
+    case NuBaseTypeOf(PlanetIdOf(p)) of
+      2 : begin c.MC:=480; c.Tri:=242; c.Dur:=70; c.Mol:=160; c.Supplies:=0 end;
+      1 : begin c.MC:=1100; c.Tri:=582; c.Dur:=145; c.Mol:=380; c.Supplies:=0 end;   {4.1.14: radiation shielded}
+    end;
+  end;
+
 function PlanetCanBuildBase(p:pptr) : boolean;
 var sbc : TFullPrice;
 begin
   GetBaseCost(p^.owner, sbc);
+  PlanetoidBaseCost(p, sbc); {4.1.1}
   PlanetCanBuildBase := (p^.funds+p^.supplies >= sbc.Supplies+sbc.MC)   
                     and (p^.supplies          >= sbc.Supplies)
                     and (p^.T                 >= sbc.Tri)
@@ -3194,6 +3785,7 @@ var sbc,rc : TFullPrice;
 begin
   p := TTurn^.data^.planet[id];
   GetBaseCost(p^.owner, sbc);
+  PlanetoidBaseCost(p, sbc); {4.1.1}
   rc.MC := p^.funds;
   rc.supplies := p^.supplies;
   rc.Tri := p^.T;

@@ -40,7 +40,7 @@ CONST __HullfuncNames_37 : STRING[9] = 'Commander';
 CONST __HullfuncNames_38 : STRING[10] = 'Ion shield';
 CONST __HullfuncNames_39 : STRING[24] = 'Hardened cloaking device';
 CONST __HullfuncNames_40 : STRING[34] = 'Advanced de-cloaking Tachyon field';
-CONST HullfuncNames : ARRAY[1..41] OF WORD = (
+CONST HullfuncNames : ARRAY[1..41] OF POINTER = (
     Ofs(__HullfuncNames_0),
     Ofs(__HullfuncNames_1),
     Ofs(__HullfuncNames_2),

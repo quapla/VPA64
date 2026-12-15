@@ -1,9 +1,9 @@
-{$I switches.inc}
+{$V-}{$I-}{$PACKRECORDS 1}{$CODEALIGN VARMIN=1}{$CODEALIGN VARMAX=1}{$CODEALIGN CONSTMIN=1}{$CODEALIGN CONSTMAX=1}{$I switches.inc}
 Unit	Messages;	(* VPA Message Processor *)
 
 Interface
 
-uses	AuxF,VPAData;
+uses TPCompat,	AuxF,VPAData;
 
 type	Msg     = record
 		    lines       : byte;
@@ -60,7 +60,7 @@ procedure CloseMessageFile;
 
 Implementation
 
-uses	StrF,Graph,Screen,Mouse,Keyboard,TCombat,DOS,ConfigIO
+uses	StrF,ptcgraph,Screen,Mouse,Keyboard,TCombat,DOS,ConfigIO,nugame
 {$IFDEF VPACC},
         PHostM
 {$ENDIF}{,PVCR};
@@ -203,7 +203,7 @@ function MessageSubject(var m:Msg):string;
       S[4]:=')';
       S[0]:=#4;
       IF i=0 THEN S:=S+' Anonymous Message' ELSE
-       S:=S+' '+RaceFull[i];
+       S:=S+' '+MsgRaceFull[i];
       MessageSubject:=S;
     END ELSE BEGIN
       i:=Pos(')',S);     { "(-x####) <<<  >>>" }
@@ -340,7 +340,7 @@ function DetermineSender (var m:Msg) : byte;
 	m_to:=11;
 	while m_to>0 do
 	begin
-	  if s=RaceFull[m_to] then Break;
+	  if s=MsgRaceFull[m_to] then Break;
 	  dec(m_to);
 	end;
       end;
@@ -590,12 +590,12 @@ procedure WriteOMsgHeader (r:MsgRaces);
   begin
     TextAttr:=cMsg xor 8;
     WriteLine(1,'<< '+SSMStr+' >>');
-    WriteLine(2,'FROM: '+RaceFull[player]);
+    WriteLine(2,'FROM: '+MsgRaceFull[player]);
     s:='Races ';
     for i:=1 to 12 do
       if r[i] then begin s:=s+NStr(i)+','; j:=i end;
     dec(ls);
-    if ls<9 then s:=RaceFull[j]
+    if ls<9 then s:=MsgRaceFull[j]
     else if r[12] then
     begin
       dec(ls,3);
@@ -841,7 +841,7 @@ function ChooseRaces (var r:MsgRaces; cstr:str8) : boolean; { Yes if Universal }
       if i<13 then
       begin
 	WriteXY(MsgX+4,MsgY+1+i,chr(IIF(r[i],ord('*'),ord(' '))));
-	WriteXY(MsgX+6,MsgY+1+i,RaceFull[i]);
+	WriteXY(MsgX+6,MsgY+1+i,MsgRaceFull[i]);
       end
       else if i=13 then WriteXY(MsgX+6,MsgY+1+13,'Universal Message')
       else WriteXY(MsgX+6,MsgY+1+14,'Team Message');
@@ -1258,6 +1258,34 @@ procedure GetVCR (n:word; var vcr:VCRData);
     end;
   end;
 
+{ 4.1.15: a recorded planets.nu fight runs with the values the host used
+  (VPA64NU.INI [VCRS]); without them the torpedo ranges at least }
+procedure NuVcrRules (n:word; var vcr:VCRData);
+  var lr,nlr : LRType;
+      b,cd   : int;
+  begin
+    NuCombatDefaults;
+    if not Addon.NU then Exit;
+    for lr:=Left to Right do
+    begin
+      nlr:=LRType(byte(lr) xor 1);
+      if (vcr.dd[lr].launs>0) and (vcr.dd[lr].tl>=1) and (vcr.dd[lr].tl<=11) then
+        NuTorpDist[lr]:=NuTorpRange[vcr.dd[lr].tl];
+      if (turn=today) and (n>=1) and (n<=NuVcrN) then
+      begin
+        b:=byte(lr)*5;
+        NuBeamKill[lr]:=Max(1,NuVcr[n,b]);
+        NuBeamRate[lr]:=Max(1,NuVcr[n,b+1]);
+        NuTorpRate[lr]:=Max(1,NuVcr[n,b+2]);
+        NuTorpMiss[nlr]:=NuVcr[n,b+3];          { torpedoes fired at this side }
+        cd:=NuVcr[n,b+4];
+        if cd>100 then begin NuFtrDef[lr]:=cd-100; NuCrewDef[lr]:=100 end
+        else if cd<0 then NuFtrDef[lr]:=-cd
+        else NuCrewDef[lr]:=cd;
+      end;
+    end;
+  end;
+
 procedure GetVCRMessage (n:word; var m:Msg);
   var	vcr	: VCRData;
 	lr	: LRType;
@@ -1331,7 +1359,9 @@ procedure GetVCRMessage (n:word; var m:Msg);
     if pvcr then exit;
     DrawMessage(m);
     for lr:=Left to Right do vcr.dd[lr].race:=Race[vcr.dd[lr].race];
+    NuVcrRules(n,vcr);                  {4.1.15}
     Combat(vcr,No,9,Off,Yes);
+    NuCombatDefaults;
     if not KeyPressed then
     begin
       m.text[4]:='';
@@ -1383,7 +1413,7 @@ function CheckObj : int;
     ObjFile:=No;
     if DFiles and (turn=today) then
     begin
-      if OpenRW(g,'VPAMSG'+plstr+'.DAT',No) then
+      if OpenRW(g,'VPA64MSG'+plstr+'.DAT',No) then
       begin
 	ObjFile:=Yes;
 	objoffs:=0;
@@ -1441,7 +1471,9 @@ procedure ViewVCR (n:word);
       UnlockReservedMemory(ReservedMemory);
       TCombatInit(Yes);
       for lr:=Left to Right do vcr.dd[lr].race:=Race[vcr.dd[lr].race];
+      NuVcrRules(n,vcr);                {4.1.15}
       Combat(vcr,Yes,VCSpeed,VCSet and 8<>0,No);
+      NuCombatDefaults;
       TCombatFinish;
       LockReservedMemory;
     end
@@ -1507,9 +1539,9 @@ procedure ViewVCR (n:word);
     end;
     if not errr then
     begin
-      if BadVideoOrMouse then RestoreCrtMode;
-      if customBGI then SetGraphMode(bgiMode) else
-        if not useSVGA then SetGraphMode(VGAHi) else SetGraphMode(gmVesa640x480x256);
+      if BadVideoOrMouse then PortRestoreCrtMode;
+      if customBGI then PortSetGraphMode(bgiMode) else
+        if not useSVGA then PortSetGraphMode(VGAHi) else PortSetGraphMode(gmVesa640x480x256);
       DrawRightScreen;
       DrawMsgScreen;
     end;
@@ -1621,8 +1653,8 @@ procedure ViewMessages;
       if chh=13 then chh:=ord(CRChar[msgt]);
       if (msgt=m_In) and (m_to<>0) and ((chh=ord('m')) and (msgobj=0)) then chh:=ord('r');
       case chh of
-	$4B00	: NextMsg(Mem[Seg0040:$17] and 3<>0);
-	$4D00	: NextMsg(Mem[Seg0040:$17] and 3<>0);
+	$4B00	: NextMsg(KbdFlags and 3<>0);
+	$4D00	: NextMsg(KbdFlags and 3<>0);
 	$4800	: if msgt<>m_In then
 		  begin
 		    repeat msgt:=pred(msgt) until (nm1[msgt]>0) or (msgt=m_In);
@@ -1891,26 +1923,12 @@ procedure StoreWinPlanMess;
   end;
 
 procedure EncodeObject (var obj; var buf; len:word);
-  label	a1;
+  var i : word;
   begin
-    if len<>0 then
+    for i:=1 to len do
     begin
-      asm
-	push	ds
-	lds	si,obj
-	les	di,buf
-	mov	cx,len
-	cld
-a1:	lodsb
-      end;
-      inline	($D4/$10);
-      asm
-	add	al,'a'
-	add	ah,'a'
-	stosw
-	loop	a1
-	pop	ds
-      end;
+      ByteArr(buf)[2*i-1]:=(ByteArr(obj)[i] and 15)+ord('a');
+      ByteArr(buf)[2*i]:=(ByteArr(obj)[i] shr 4)+ord('a');
     end;
   end;
 

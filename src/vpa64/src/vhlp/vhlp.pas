@@ -1,9 +1,9 @@
-Unit	VHLP;
+{$V-}{$I-}{$PACKRECORDS 1}{$CODEALIGN VARMIN=1}{$CODEALIGN VARMAX=1}{$CODEALIGN CONSTMIN=1}{$CODEALIGN CONSTMAX=1}Unit	VHLP;
 {$I-}
 
 Interface
 
-uses	AuxF;
+uses TPCompat,	AuxF;
 
 const	VHLPid	: array [1..4] of char = 'VHLP';
 	VHLPver	: byte = 1;
@@ -39,7 +39,7 @@ procedure ShowHelp (var f:file; pageid:int);
 
 Implementation
 
-uses	Graph,Keyboard;
+uses	ptcgraph,Keyboard;
 
 procedure ShowHelp (var f:file; pageid:int);
   var   vd	: VDRec;

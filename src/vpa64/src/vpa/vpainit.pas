@@ -1,4 +1,4 @@
-{
+{$V-}{$I-}{$PACKRECORDS 1}{$CODEALIGN VARMIN=1}{$CODEALIGN VARMAX=1}{$CODEALIGN CONSTMIN=1}{$CODEALIGN CONSTMAX=1}{
 *******************************************************************
 * VPAINIT.PAS - Main Part - Initialisation
 *
@@ -14,12 +14,12 @@ Unit  VPAInit;  (* VPA Initialization Part *)
 
 Interface
 
-uses
+uses TPCompat,
   AuxF,VPAData;
 
 const
   KeepWayPoints : boolean = No;
-  VPACTLIST_INI : string[12] = '';
+  VPACTLIST_INI : string[24] = ''; {4.0a5: was 12}
   
 procedure GetShipTarget (id:int; var h:SRec; var ht:STRec);
 procedure LoadPlanetsData;
@@ -28,7 +28,9 @@ function  StartVPA : boolean;
 Implementation
 
 uses
-  StrF,Graph,Screen,Mouse,Keyboard,Config,MsgRead,Messages,Report,ExtFeat,Ini,
+  PortWin, {4.0a7}
+  NuGame,  {4.0a12}
+  StrF,ptcgraph,Screen,Mouse,Keyboard,Config,MsgRead,Messages,Report,ExtFeat,Ini,
 {$IFDEF VPACC}
         PHostM,Hullfunc,
 {$ENDIF}
@@ -56,7 +58,7 @@ var
   passwn  : byte;
   frm,rep : str79;
 
-  HaveShip: array [1..999] of boolean;
+  HaveShip: array [1..NUM_SHIPS] of boolean;
 
 procedure InvalidParm (var parm:string);
   begin
@@ -87,10 +89,11 @@ procedure Parameters;
     hlp:=(plstr='/?');
     if hlp or (ParamCount=0) then
     begin
-    Writeln('Use: VPA race [dir] [/B] [/K] [/M] [/O] [/P] [/PW:pwd] [/R] [/S] [/REP:frm,rep]');
-      if not hlp then Writeln(' or  VPA /?   for help')
+    Writeln('VPA64 '+Version+' - VGA Planets Assistant for Windows (64 bit)'#13#10+
+            'Use: VPA64 race [dir] [/B] [/K] [/M] [/O] [/P] [/PW:pwd] [/R] [/W] [/REP:frm,rep]');
+      if not hlp then Writeln(' or  VPA64 /?   for help')
       else begin
-  Write(#13#10'Where    race          is  a number in 1..11'+
+  Write(#13#10'Where    race          is  a number in 1..12'+
         #13#10'         dir           is  current game directory'+
         #13#10'Use      /B            to  run VPA in batch mode'+
         #13#10'         /F            to  run VPA without Forecast'+
@@ -101,7 +104,10 @@ procedure Parameters;
         #13#10'         /PW:pwd       to  specify player password',
         #13#10'         /R            to  run VPA in read-only mode'+
         #13#10'         /REP:frm,rep  to  generate report file'+
-        #13#10'         /S            to  run VPA in SVGA mode',
+        #13#10'         /W            to  use the small 640x480 window'+
+        #13#10'         /FS           for full screen (largest 4:3 picture)'+
+        #13#10'         /FI           for full screen (whole-number enlargement)'+
+        #13#10'         /FF           for full screen (whole screen, picture stretched)',
         #13#10'         /BGI:drv,dir,mode  to  load and use another BGI driver'+
 {       #13#10'         /V            to  ignore VCL command file'+}
         #13#10'Read the complete description in VPA.FAQ'+
@@ -114,9 +120,12 @@ procedure Parameters;
       Halt;
     end;
     Val(plstr,player,i);
-    if not (player in [1..11]) then
-      begin Writeln('Race = 1..11'); Halt end;
-    dbname:='VPA'+plstr+'.DB';
+    if not (player in [1..NUM_RACES]) then {4.0a5: was 1..11}
+      begin Writeln('VPA64 '+Version+': Race = 1..12'); Halt end;
+    if player=12 then
+      Writeln('NOTE: playing as race 12 (Horwasp) is experimental - score table and'#13#10+
+              '      race settings of the host only know 11 races.');
+    dbname:='VPA64_'+plstr+'.DB'; {4.0a5: was VPAn.DB}
     for i:=2 to ParamCount do
     begin
       parm:=ParamStr(i);
@@ -151,6 +160,11 @@ procedure Parameters;
       end
       else RWMode:=Off;
     'S' : useSVGA := true;
+    'W' : BigWindow := False; {4.0a7: plain 640x480 window}
+    'F' : if (byte(parm[0])>=3) and (UChr[byte(parm[3])]='S') then FullScreen:=1   {4.0a13: /FS}
+          else if (byte(parm[0])>=3) and (UChr[byte(parm[3])]='I') then FullScreen:=2 {/FI}
+          else if (byte(parm[0])>=3) and (UChr[byte(parm[3])]='F') then FullScreen:=3 {4.0a18: /FF}
+          else InvalidParm(parm);
 {   'V' : DoVCL:=No;}
     else      InvalidParm(parm)
   end;
@@ -271,7 +285,7 @@ procedure LoadPlanetsData;
     FillChar(StormName^, SizeOf(TStormName), 0);
   
     OpenData(f,'PLANET.NM',Yes);
-    BlockRead(f, PlanName^, SizeOf(TPlanName));
+    BlockRead(f, PlanName^, MinL(FileSize(f),SizeOf(TPlanName))); {4.0: the file is shorter than the table}
     {BlockRead(f,PlanName,500*20);}
     CloseData(f);
 
@@ -281,17 +295,21 @@ procedure LoadPlanetsData;
       {BlockRead(f,StormName,50*20);}
       CloseData(f);
     end
-    else FillChar(StormName,SizeOf(StormName),' ');
+    else FillChar(StormName^,SizeOf(StormName^),' '); {PORT: the DOS code overwrote the pointer itself}
 
     OpenData(f,'RACE.NM',Yes);
     BlockRead(f,RaceFull,11*30);
-    RaceFull[12]:='The Game Host                 ';
+    RaceFull[12]:='The Horwasp Plague            ';
+    RaceFull[RACE_UNKNOWN]:='Unknown                       ';
+    Move(RaceFull,MsgRaceFull,SizeOf(MsgRaceFull));
+    MsgRaceFull[12]:='The Game Host                 ';
     Seek(f,30*11+20*(player-1));
     BlockRead(f,pname,20);
     Seek(f,(30+20)*11);
     BlockRead(f,RaceName[1],12*11);
     RaceName[0]:='            ';
-    RaceName[12]:='??????????  ';
+    RaceName[12]:='Horwasp     ';
+    RaceName[RACE_UNKNOWN]:='??????????  ';
     CloseData(f);
 
     OpenData(f,'BEAMSPEC.DAT',Yes);
@@ -331,11 +349,14 @@ procedure LoadPlanetsData;
     CloseData(f);
 
     OpenData(f,'TRUEHULL.DAT',Yes);
-    BlockRead(f,RaceHull,SizeOf(RaceHull));
+    FillChar(RaceHull,SizeOf(RaceHull),0);
+    BlockRead(f,RaceHull,11*20*2); {4.0: the file has eleven rows}
     CloseData(f);
 
     OpenData(f,'HULLSPEC.DAT',Yes);
-    for i:=1 to NUM_HULLS do
+    FillChar(Hulls,SizeOf(Hulls),0);
+    for i:=1 to NUM_HULLS do FillChar(Hulls[i].name,SizeOf(Hulls[i].name),' ');
+    for i:=1 to Min(FileSize(f) div 60,NUM_HULLS) do   {4.0: c2nu writes 221 records so far}
     begin
       BlockRead(f,s[1],30); s[0]:=#30;
       ProcessName(s[1],30);
@@ -362,6 +383,7 @@ procedure ClearAlienShip (var h:SRec);
 
 procedure GetShipTarget (id:int; var h:SRec; var ht:STRec);
   begin
+    if (id<1) or (id>NUM_SHIPS) then Exit; {PORT: ship id outside the tables, was written over other data}
     if HaveShip[id] then Exit;
     with TEnd^.data^ do
     begin
@@ -461,7 +483,7 @@ procedure LoadMap;
     var i,a : int;
   xy  : xypair;
     begin
-      for i:=1 to NUM_PLANETS do
+      for i:=1 to Min(FileSize(f) div 6,NUM_PLANETS) do {4.0: only the planets the file has}
       begin
         BlockRead(f,xy,4);
         if (xy[1]>=MapX0) and (xy[1]<=MapY0) and
@@ -584,7 +606,8 @@ procedure ReadData;
     Hullfunc.InitHullFunc;
     LoadPHostCommands;
    {$ENDIF}
-    Write('Reading VPA database file ',addir,dbname,'...');
+    if V64(addir,dbname)='' then ; {4.0a5: take over an old VPAn.DB once}
+    Write('Reading VPA64 database file ',addir,dbname,'...');
     ReadTurnList;
     if not DFiles then
       if today=0 then
@@ -743,7 +766,8 @@ procedure ReadData;
           for i:=1 to n do
           begin
             BlockRead(f,k,2);
-            BlockRead(f,b.owner,BRecordSize-2);
+            ReadBaseDat(f,b);           {4.1.0}
+            if racenr=player then Base11Get(No,k,b.LL[11],b.TT[11]);
             if (base[k]=nil) or Diff(b,base[k]^,SizeOf(BRec)) then
             begin
               if base[k]=nil then
@@ -773,6 +797,7 @@ procedure ReadData;
             h.when:=today;
             h.ship_id:=k;
             BlockRead(f,h.owner,SRecordSize-2);
+            if (k<1) or (k>NUM_SHIPS) then Continue; {PORT: ship id outside the tables}
             if h.owner=racenr then begin
               if (h.weapons>0) or (h.bays>0) or (h.launchers>0)
                then Inc(tmpscore[racenr][2])
@@ -920,7 +945,7 @@ procedure ReadData;
 
         if NewTurn then       {Already NewTurn cheked}
         begin
-          for k:=1 to 999 do  { clear lost our ships }
+          for k:=1 to NUM_SHIPS do  { clear lost our ships }
           with ship[k]^ do
           if (ship[k]<>nil) and (when<>today) and ((owner=player) or IsData[owner]) then
           begin EraseBoundMarkers(k); Dispose(ship[k]); ship[k]:=nil
@@ -983,13 +1008,14 @@ procedure ReadData;
           for i:=1 to n do
           begin
             BlockRead(f,k,2);
-            BlockRead(f,b,BRecordSize-2);   { owner MUST be = player }
+            ReadBaseDat(f,b);   { owner MUST be = player } {4.1.0}
             with BDis^[i] do
             begin
               id:=k;
               fpos:=FilePos(f)-BRecordSize+2;
               TF[0]:=b.fighters;
               Move(b.TT[1],TF[1],10*2);
+              Base11Get(Yes,k,b.LL[11],TF[11]); {4.1.0}
             end;
           end;
           CloseData(f);
@@ -1046,7 +1072,7 @@ procedure ReadData;
           if n<>today then Continue;
           kore_r[k]:=Yes;
           Seek(f,$66);
-          for i:=1 to NUM_PLANETS do
+          for i:=1 to 500 do {4.0: the file has 500 minefield records}
           begin
             BlockRead(f,mk,SizeOf(MKRec));
             if mk.owner<>0 then
@@ -1101,7 +1127,7 @@ procedure ReadData;
       begin
         for k:=1 to 500 do  { check old mines }
           if (mines[k]<>nil) and (mines[k]^.when<>today) then
-            for i:=1 to 999 do
+            for i:=1 to NUM_SHIPS do
               with ship[i]^ do
               if (ship[i]<>nil) and (when=today) and
            ((owner=player) or IsData[owner]) and (mission=2) and (px1<>-1) and
@@ -1114,7 +1140,7 @@ procedure ReadData;
         end;
         for k:=1 to 500 do  { check newly-swept mines }
           if (mines[k]<>nil) and (mines[k]^.when=today) then
-            for i:=1 to 999 do
+            for i:=1 to NUM_SHIPS do
               with ship[i]^ do
               if (ship[i]<>nil) and (when=today) and
            ((owner=player) or IsData[owner]) and (mission=2) and (px1<>-1) and
@@ -1131,7 +1157,7 @@ procedure ReadData;
               if Not AltWormholes then
         for k:=0 to 199 do      { check active wormholes }
           if (worm[k]<>nil) and (worm[k]^.when<>today) then
-            for i:=1 to 999 do
+            for i:=1 to NUM_SHIPS do
               with ship[i]^ do
               if (ship[i]<>nil) and (when=today) and
            ((owner=player) or IsData[owner]) and (fcode='WRS') and
@@ -1182,7 +1208,7 @@ procedure ReadData;
         if (ufo[k]<>nil) and (ufo[k]^.when<>today) then
         begin
           j:=ufo[k]^.x; r:=ufo[k]^.y;
-          for i:=1 to 999 do
+          for i:=1 to NUM_SHIPS do
             with ship[i]^ do
             if (ship[i]<>nil) and (when=today) and
          ((owner=player) or IsData[owner]) and
@@ -1206,7 +1232,7 @@ procedure ReadData;
     end;
         { Adjust ship speeds - no change for warp 0 or 1 }
         if (AutoAdjustWarp) then begin
-          for i:=1 to 999 do with ship[i]^ do begin
+          for i:=1 to NUM_SHIPS do with ship[i]^ do begin
             if (ship[i]<>nil) and (when=today) and
                ((owner=player) or IsData[owner]) and AutoAdjustWarp and
                (ship[i]^.warp > 1)
@@ -1217,7 +1243,7 @@ procedure ReadData;
 
       if Diff(eplan,ep,SizeOf(eplan)) then DataChg:=Yes;
 
-      VPACTLIST_INI:='VPACTL'+plstr+'.INI';
+      VPACTLIST_INI:='VPA64CTL'+plstr+'.INI';
       if OpenRW(f,VPACTLIST_INI,No) then
       begin
         BlockRead(f,actlist,SizeOf(actlist));
@@ -1231,6 +1257,43 @@ procedure ReadData;
     end;
 
     ExtFeatReadDataHook;
+  end;
+
+{$I litt_vpa.inc}   {PORT: LITT_VPA.CHR as a byte table, was linked as litt_vpa.obj}
+{ 4.0a20: planets.nu sends every game setting with every turn (c2nu.pl writes
+  them to VPA64NU.INI).  Those that have a counterpart in VPA's host
+  configuration are taken over; a changed value is reported and saved to
+  HCONFIG.INI on exit.  Only for planets.nu games. }
+procedure NuApplyConfig;
+  procedure SetInt (const key,name:string; var v:int);
+    begin
+      if NuSet(key)='' then Exit;
+      if v<>NuSetInt(key) then
+      begin
+        Writeln('planets.nu: ',name,' ',v,' -> ',NuSetInt(key),'  (',key,')');
+        v:=NuSetInt(key);
+        HConfChg:=Yes;
+      end;
+    end;
+  procedure SetBool (const key,name:string; var v:boolean; inverse:boolean);
+    const YN : array [boolean] of string[3] = ('No','Yes');
+    var n : boolean;
+    begin
+      if NuSet(key)='' then Exit;
+      n:=NuSetOn(key) xor inverse;
+      if v<>n then
+      begin
+        Writeln('planets.nu: ',name,' ',YN[v],' -> ',YN[n],'  (',key,')');
+        v:=n;
+        HConfChg:=Yes;
+      end;
+    end;
+  begin
+    if not NuInfo then Exit;
+    SetInt ('structuredecayrate','STRUCTUREDECAY',StructureDecay);
+    SetBool('nowarpwells','GRAVITYWELLS',Gravity,Yes);
+    SetBool('cloningenabled','CLONING',Cloning,No);
+    SetBool('nominefields','MINES',IsMines,Yes);
   end;
 
 procedure OpenGraph;
@@ -1250,7 +1313,7 @@ procedure OpenGraph;
     OpenFile(f,ResName,0,Yes);
     CloseData(f);
     FillChar(ScreenPos,SizeOf(ScreenPos),0);
-    VPASCR_INI:='VPASCR'+plstr+'.INI';
+    VPASCR_INI:='VPA64SCR'+plstr+'.INI';
     if OpenRW(f,VPASCR_INI,No) then
     begin
       gd:=FileSize(f);
@@ -1265,34 +1328,26 @@ procedure OpenGraph;
       if gd<>VPASCR_Size then Erase(f);
     end;
     InitRatios;
-    GrMode0:=mem[Seg0040:$49];
+    GrMode0:=3; {PORT: was the BIOS video mode byte}
 
-    if useSVGA then
-    begin
-        gd := InstallUserDriver('SVGA',nil);
-        if GraphResult<>grOK then
-        begin
-                Writeln('Error installing SVGA driver.');
-                halt(1);
-        end;
-        GrErr(RegisterBGIDriver(@svgaProc));
-        Gm := gmVesa640x480x256;    {start in 640x480x256 VESA mode}
-    end
-    else if CustomBGI then
-    begin
-      Writeln('Using custom BGI driver: ',bgiDRV,'/',bgiDir,'/',bgiMode);
-      gd := InstallUserDriver(bgiDrv,nil);
-      gm := bgiMode;
-    end
-    else
-    begin
-        GrErr(RegisterBGIDriver(@EGAVGADriverProc));
-        bgiDir:='';
-        gd:=Detect;
-    end;
-    if UseSmallFont then GrErr(RegisterBGIFont(@SmallFontProc));
+    {PORT: one fixed mode, 640x480 with 16 colours, in a window.
+     The SVGA and custom BGI driver modes of the DOS version are not available.}
+    useSVGA:=No;
+    CustomBGI:=No;
+    bgiDir:='';
+    gd:=VGA;
+    gm:=VGAHi;
+    if UseSmallFont then GrErr(RegisterBGIFont(@LittVpaFont));
+    if ADDON.NU then NuLoad(addir+'VPA64NU.INI'); {4.0a12}
+    if ADDON.NU and NuInfo and not NuHasStellar then {4.1.2}
+      Writeln('planets.nu: VPA64NU.INI has no star map yet (needs c2nu.pl 0.4.15+): fetch again or run "c2nu.pl nuini"');
+    if ADDON.NU then NuApplyConfig; {4.0a20}
+    if ADDON.NU then ExtMissionsStartAt:=200; {4.0a8: keep the PHost meanings of missions 20..38 away from planets.nu missions}
+    PortBeforeInitGraph; {4.0a7: enlarged window}
     InitGraph(gd,gm,bgiDir);
     GrErr(-1);
+    PortAfterInitGraph;
+    PortSavePalette;
     GrMode:=Yes;
    {$IFDEF VPAMM}
     { VPA/MM behaves as SVGA most of the time: we need to do manual
@@ -1344,7 +1399,7 @@ procedure CheckOutMap;
     mw0:=MapWrap; MapWrap:=No;
     was:=No;
     with TEnd^.data^ do
-    for k:=1 to 999 do
+    for k:=1 to NUM_SHIPS do
     if ship[k]<>nil then
     with ship[k]^ do
       if (when=today) and ((x<MapX0) or (x>MapY0) or (y<MapX0) or (y>MapY0)) then
@@ -1713,8 +1768,9 @@ function StartVPA : boolean;
   ini_initialize;
   InitVPAData;
 {    Writeln(ReadKey); Writeln(ReadKey); Writeln(ReadKey); writeln(readkey); readkey;}
-  Writeln(#13#10'-= VGA Planets Assistant '+Version+'  (c) 1993-98 Alex V. Ivlev, 2002-23 VPA Team =-');
-  Writeln(      '========================    30 Years Anniversary !    ======================='#13#10);
+  Writeln(#13#10'-= VPA64 '+Version+' - VGA Planets Assistant  (c) 1993-98 Alex V. Ivlev, 2002-23 VPA Team =-');
+  Writeln(      '========================    30 Years Anniversary !    ======================='#13#10+
+          '======    64-bit rewrite 2026 by Steffen Frey and Claude.ai    ======'#13#10); {4.0a17}
   Parameters;
   Writeln('Running with ',MemAvail div 1024,'K of free memory');
   Writeln;
@@ -1728,16 +1784,7 @@ function StartVPA : boolean;
   LoadPlanetsData;
   CheckDataFiles;
   CheckNewRST;
-  asm
-  nop
-  nop
-  nop
-  nop
-  jmp @@1
-  mov SWPlan,0
-  mov RegWP,1
-@@1:
-    end;
+  {PORT: removed a block of dead assembler (jumped over itself)}
   if not DFiles then RWMode:=Off;
     ReadData; { includes CheckPHOST, ReadConfig2 and MapInit }
   { XYPLANn must not be sent in UTILn, because ReadMessages needs it }
@@ -1758,10 +1805,7 @@ function StartVPA : boolean;
     begin
     if GPause then PressAnyKey;
       InitHelp;
-      asm
-  mov es,Seg0040
-  and byte ptr es:[17h],not 40h
-      end;
+      {PORT: DOS version switched CapsLock off here}
       OpenGraph;
       InitMouse;
       if NewTurn then CheckOutMap;

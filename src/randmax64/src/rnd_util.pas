@@ -12,6 +12,9 @@ uses rnd_type;
 
 var
 
+  { RANDMAX64: True for a planets.nu game: structure limits are cut off, not rounded }
+  rm_NuHost: Boolean;
+
   { randmax orders }
   rm_PlanetOrders: array[0..RM_NUM_PLANETS] of rm_PlanetCommandLinePtr;
   rm_NumSafeFCs: longint;
@@ -499,7 +502,8 @@ begin
   if lClans<0 then lClans:=0;
   
   {writeln('lGovm:',int(lGovm),' lClans:',int(lClans),' lStructures:',int(lStructures),' lTax:',int(lTax));}
-  if rm_RandmaxConfig.DefaultUSENU then
+  { RANDMAX64: V3.4 had "if DefaultUSENU then" in front of this formula, which left
+    the value undefined for all other hosts.  The formula is the same for every host. }
   lHappyChange :=   5
                   + lGovm/2
                   - sqrt(lClans/10000)
@@ -754,6 +758,14 @@ begin
   rm_NatIncomePerPercent := trunc((lIncome * rm_RandmaxConfig.DefaultNatTax.TaxRate + 50)/100);
 end;
 
+{ RANDMAX64: THost and PHost round the root, planets.nu cuts it off }
+function rm_StructRound(pValue: Double): Longint;
+begin
+  if rm_NuHost or rm_RandmaxConfig.DefaultUseNU   { V3.4: -x / unu, or planets.nu detected }
+  then rm_StructRound := trunc(pValue)
+  else rm_StructRound := round(pValue);
+end;
+
 { **********************************************
   for a fixed planet, calculate
   the maximal number of factories
@@ -765,8 +777,7 @@ begin
   rm_GetPlanetData(pPlanetID, lPlanet);
   if (lPlanet.Clans <= 100)
   then rm_MaxFactories := lPlanet.Clans
-  else if rm_RandmaxConfig.DefaultUseNU then rm_MaxFactories := 100 + trunc(SQRT(lPlanet.Clans - 100))
-       else                                  rm_MaxFactories := 100 + round(SQRT(lPlanet.Clans - 100)); {Quapla}
+  else rm_MaxFactories := 100 + rm_StructRound(SQRT(lPlanet.Clans - 100));
 end;
 
 { **********************************************
@@ -780,8 +791,7 @@ begin
   rm_GetPlanetData(pPlanetID, lPlanet);
   if (lPlanet.Clans <= 200)
   then rm_MaxMines := lPlanet.Clans
-  else if rm_RandmaxConfig.DefaultUseNU then rm_MaxMines := 200 + trunc(SQRT(lPlanet.Clans - 200))
-       else                                  rm_MaxMines := 200 + round(SQRT(lPlanet.Clans - 200)); {Quapla}
+  else rm_MaxMines := 200 + rm_StructRound(SQRT(lPlanet.Clans - 200));
 end;
 
 
@@ -796,8 +806,7 @@ begin
   rm_GetPlanetData(pPlanetID, lPlanet);
   if (lPlanet.Clans <= 50)
   then rm_MaxDefense := lPlanet.Clans
-  else if rm_RandmaxConfig.DefaultUseNU then rm_MaxDefense := 50 + trunc(SQRT(lPlanet.Clans - 50))
-       else                                  rm_MaxDefense := 50 + round(SQRT(lPlanet.Clans - 50)); {Quapla}
+  else rm_MaxDefense := 50 + rm_StructRound(SQRT(lPlanet.Clans - 50));
 end;
 
 

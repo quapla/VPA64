@@ -1,4 +1,4 @@
-Program	VHLPMake;	(* VHLP Compiler *)
+{$V-}{$I-}{$PACKRECORDS 1}{$CODEALIGN VARMIN=1}{$CODEALIGN VARMAX=1}{$CODEALIGN CONSTMIN=1}{$CODEALIGN CONSTMAX=1}Program	VHLPMake;	(* VHLP Compiler *)
 {$I-}
 {$M 2048,0,0}
 
@@ -16,7 +16,7 @@ Program	VHLPMake;	(* VHLP Compiler *)
 	...
 }
 
-uses	AuxF,StrF,VHLP;
+uses TPCompat,	AuxF,StrF,VHLP;
 
 var	f	: file;
 	t	: text;

@@ -1,4 +1,4 @@
-{---------------------------------------------------------------------------}
+{$V-}{$I-}{$PACKRECORDS 1}{$CODEALIGN VARMIN=1}{$CODEALIGN VARMAX=1}{$CODEALIGN CONSTMIN=1}{$CODEALIGN CONSTMAX=1}{---------------------------------------------------------------------------}
 {                                                                           }
 {               P l a n e t s   C o m m a n d   C e n t e r                 }
 {                                                                           }
@@ -16,7 +16,7 @@ UNIT MsgWin;
 INTERFACE
 
 {$IFNDEF VPA}
-USES UI;
+USES TPCompat, UI;
 {$ENDIF}
 
 {--- String with up to 1024 chars ---}
@@ -67,20 +67,13 @@ IMPLEMENTATION
 {$IFNDEF VPA}
 USES Drivers,Global,AAFont,User,Config,LowLevel,VGARegs;
 {$ELSE}
-USES VPACC, Graph, StrF, Screen;
+USES VPACC, ptcgraph, StrF, Screen, Keyboard;
 {$ENDIF}
 
 { Read a character, upcase it }
-FUNCTION ReadkeyUC : CHAR; ASSEMBLER;
-ASM
-	xor	ax,ax
-	int	16h
-	cmp	al,'a'
-	jb	@@ok
-	cmp	al,'z'
-	ja	@@ok
-	sub	al,32
-@@ok:
+FUNCTION ReadkeyUC : CHAR;
+BEGIN
+  ReadkeyUC := UpCase(Char(Lo(Keyboard.ReadKey)));
 END;
 
 {

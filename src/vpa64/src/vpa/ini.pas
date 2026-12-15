@@ -1,4 +1,4 @@
-{
+{$V-}{$I-}{$PACKRECORDS 1}{$CODEALIGN VARMIN=1}{$CODEALIGN VARMAX=1}{$CODEALIGN CONSTMIN=1}{$CODEALIGN CONSTMAX=1}{
 *******************************************************************
 * INI.PAS - Main Part - Ini-Handlings
 *
@@ -29,7 +29,7 @@ Unit Ini;
 
 Interface
 
-uses strf;
+uses TPCompat, strf;
 
 type
    ini_files  = (ini_file_vpa,ini_file_cmistakes,ini_file_addon,ini_file_vpahelp);
@@ -68,7 +68,7 @@ procedure ini_parseline(ini_file:ini_files;name:str20;line:string);
 
 Implementation
 
-uses Graph,auxf,Screen,Vpadata,vpainit,rst_trn,extfeat,vpa3,messages, Config,vpa4,dos,vpa2;
+uses ptcgraph,auxf,Screen,Vpadata,vpainit,rst_trn,extfeat,vpa3,messages, Config,vpa4,dos,vpa2;
 
 type
    Pini_entry = ^Tini_entry;
@@ -223,15 +223,15 @@ begin
 			with lines[MenuValue]^ do begin
 				if (ini_file = ini_file_vpahelp) then begin 
 					if (hlpfound[1+controllines]) and (hlpfound[MenuValue]) then begin 
-						RestoreCrtMode;										{files are here}
+						PortRestoreCrtMode;										{files are here}
 						if (MenuValue-controllines = 1) then hlpfile := '  ' else hlpfile:=name;
 						Exec(lines[1+controllines]^.name,hlpfile); 
 						if DosError<>0 then begin 
 							Writeln('Can''t run '+lines[1+controllines]^.name+' '+hlpfile+'(DOS Error '+NStr0(DosError)+')');
 							PressAnyKey;
 						end;
-						if customBGI then SetGraphMode(bgiMode) else
-						if not useSVGA then SetGraphMode(VGAHi) else SetGraphMode(gmVesa640x480x256);						
+						if customBGI then PortSetGraphMode(bgiMode) else
+						if not useSVGA then PortSetGraphMode(VGAHi) else PortSetGraphMode(gmVesa640x480x256);						
 						NewMenu;
 						LockReservedMemory;
 						ResetMouseAndVideo;
@@ -254,7 +254,7 @@ begin
 			if ((MenuValue=2) and cansave) then ini_read(ini_file);
 			if ((MenuValue=3) and cansave) then ini_save(ini_file);
 			if ((MenuValue=4) and cansave) then begin
-			  RestoreCrtMode;
+			  PortRestoreCrtMode;
 				Exec('edit.com',GetIniFile(ini_file));
 				if DosError<>0 then begin 
 							Writeln('Can''t run ''edit.com'' '+GetIniFile(ini_file)+'(DOS Error '+NStr0(DosError)+')');
@@ -263,8 +263,8 @@ begin
 					Ini_Read(ini_file_vpahelp); 
 					Check_VPAHelp;
 				end;
-				if customBGI then SetGraphMode(bgiMode) else
-				if not useSVGA then SetGraphMode(VGAHi) else SetGraphMode(gmVesa640x480x256);
+				if customBGI then PortSetGraphMode(bgiMode) else
+				if not useSVGA then PortSetGraphMode(VGAHi) else PortSetGraphMode(gmVesa640x480x256);
 				NewMenu;
 				LockReservedMemory;
 				ResetMouseAndVideo;
@@ -518,35 +518,35 @@ begin
    
   case ini_file of
     ini_file_vpa  : begin
-      inname:=addir+'VPA.INI';
-      bakname:=addir+'VPA.BAK';
+      inname:=addir+V64(addir,'VPA.INI'); {4.0a5}
+      bakname:=addir+'VPA64.BAK';
       Assign(infile,inname);
-      Assign(tmpfile,addir+'VPA.TMP');
+      Assign(tmpfile,addir+'VPA64.TMP');
       Assign(bakfile,bakname);
 (*    save:=false;		Why this? Quapla *)
       save:=true;
       end;
     ini_file_cmistakes  : begin
-      inname:=addir+'VPACM'+plstr+'.INI';
-      bakname:=addir+'VPACM'+plstr+'.BAK';
+      inname:=addir+V64(addir,'VPACM'+plstr+'.INI'); {4.0a5}
+      bakname:=addir+'VPA64CM'+plstr+'.BAK';
       Assign(infile,inname);
-      Assign(tmpfile,addir+'VPACM'+plstr+'.TMP');
+      Assign(tmpfile,addir+'VPA64CM'+plstr+'.TMP');
       Assign(bakfile,bakname);
       save:=true;
       end;
     ini_file_addon  : begin
-      inname:=addir+'VPAADDON.INI';
-      bakname:=addir+'VPAADDON.BAK';
+      inname:=addir+V64Newer(addir,'VPAADDON.INI'); {4.0a5}
+      bakname:=addir+'VPA64ADDON.BAK';
       Assign(infile,inname);
-      Assign(tmpfile,addir+'VPAADDON.TMP');
+      Assign(tmpfile,addir+'VPA64ADDON.TMP');
       Assign(bakfile,bakname);
       save:=true;
       end;
     ini_file_vpahelp  : begin
-      inname:='VPAHELP.INI';
-      bakname:='VPAHELP.BAK';
+      inname:=V64('','VPAHELP.INI'); {4.0a5}
+      bakname:='VPA64HELP.BAK';
       Assign(infile,inname);
-      Assign(tmpfile,'VPAHELP.TMP');
+      Assign(tmpfile,'VPA64HELP.TMP');
       Assign(bakfile,bakname);
       save:=true;
       end;
@@ -618,10 +618,10 @@ end; { ini_save }
 function GetIniFile(ini_file : ini_files):string;
 begin
 	GetIniFile:='';
-	case ini_file of   ini_file_vpa  : GetIniFile:='VPA.INI';
-										 ini_file_cmistakes : GetIniFile:=addir+'VPACM'+plstr+'.INI';
-										 ini_file_addon  : GetIniFile:=addir+'VPAADDON.INI';
-										 ini_file_vpahelp  : GetIniFile:='VPAHELP.INI';
+	case ini_file of   ini_file_vpa  : GetIniFile:=V64('','VPA.INI');
+										 ini_file_cmistakes : GetIniFile:=addir+V64(addir,'VPACM'+plstr+'.INI');
+										 ini_file_addon  : GetIniFile:=addir+V64Newer(addir,'VPAADDON.INI');
+										 ini_file_vpahelp  : GetIniFile:=V64('','VPAHELP.INI');
 	end;
 end;									 
 

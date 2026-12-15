@@ -1,4 +1,4 @@
-{
+{$V-}{$I-}{$PACKRECORDS 1}{$CODEALIGN VARMIN=1}{$CODEALIGN VARMAX=1}{$CODEALIGN CONSTMIN=1}{$CODEALIGN CONSTMAX=1}{
   VPA / PCC Glue
 
   Some definitions to make PCC source code work inside VPA. Not
@@ -8,9 +8,9 @@ UNIT VPACC;
 
 INTERFACE
 
-USES Screen, VPAData;
+USES TPCompat, Screen, VPAData;
 
-CONST NUM_SHIPS   = 999;
+CONST NUM_SHIPS   = 2047;  {4.0: was 999}
        {$IFDEF VPA510}
           NUM_PLANETS = 510;       {experimental for 510 planets}
        {$ELSE}
@@ -105,7 +105,7 @@ TYPE TDosStream = OBJECT
            handle : INTEGER;
            status : INTEGER;
            CONSTRUCTOR Init(CONST fn : STRING; mode : WORD);
-           DESTRUCTOR  Done;
+           DESTRUCTOR  Done; VIRTUAL;   {PORT: Free Pascal constructors need an object with a method table}
            FUNCTION    PRead(VAR buf; size : WORD):WORD;
            FUNCTION    PWrite(VAR buf; size : WORD):WORD;
            PROCEDURE   Seek(pos:LONGINT);
@@ -129,7 +129,7 @@ VAR RaceIDs  : ARRAY[1..11] OF INTEGER ABSOLUTE Race;
 
 IMPLEMENTATION
 
-USES StrF, VPA2, Graph;
+USES StrF, VPA2, ptcgraph;
 
 PROCEDURE CatChar(VAR s:STRING; c:CHAR);
 BEGIN
@@ -174,91 +174,37 @@ END;
   it years ago from Turbo Vision.
 }
 
-CONSTRUCTOR TDosStream.Init(CONST fn : STRING; mode : WORD); ASSEMBLER;
-VAR NameBuf:ARRAY[0..79] OF CHAR;
-ASM
-        PUSH    DS
-        LDS     SI,fn           { zero-terminate filename }
-        LEA     DI,NameBuf
-        MOV     DX,DI
-        PUSH    SS
-        POP     ES
-        CLD
-        LODSB
-        CMP     AL,79           { 79 = max length of DOS file name }
-        JB      @Kurz
-        MOV     AL,79
-  @Kurz:CBW
-        XCHG    AX,CX
-        REP     MOVSB
-        XCHG    AX,CX
-        STOSB
-        PUSH    SS
-        POP     DS
-
-        XOR     CX,CX
-        MOV     AX,Mode         { Mode = DOS Function number + access mode }
-        INT     21H
-        POP     DS
-        LES     DI,Self
-        MOV     ES:[DI].TDosStream.Status,0
-        JNC     @OK
-        MOV     ES:[DI].TDosStream.Status,AX
-        MOV     AX,-1
-  @OK:  LES     DI,Self
-        MOV     ES:[DI].TDosStream.Handle,AX
+CONSTRUCTOR TDosStream.Init(CONST fn : STRING; mode : WORD);
+BEGIN
+  Status := 0;
+  Handle := DosOpen(fn, mode, Status);
 END;
 
-DESTRUCTOR TDosStream.Done; ASSEMBLER;
-ASM
-        les     di, Self
-        mov     ah, 3Eh
-        mov     bx, es:[di].TDosStream.Handle
-        or      bx, bx
-        js      @no
-        int     21h
-@no:
+DESTRUCTOR TDosStream.Done;
+BEGIN
+  IF Handle >= 0 THEN DosClose(Handle);
 END;
 
-FUNCTION TDosStream.PRead(VAR buf; size : WORD):WORD; ASSEMBLER;
-ASM
-        LES     DI,Self
-        CMP     ES:[DI].TDosStream.Status,0
-        JNE     @Fehler            { refuse read when there was an error }
-
-        PUSH    DS
-        LDS     DX,Buf
-        MOV     CX,size
-        MOV     BX,ES:[DI].TDosStream.Handle
-        MOV     AH,3FH
-        INT     21H
-        POP     DS
-        jnc     @ok
-        LES     DI,Self
-        mov     es:[di].TDosStream.Status,ax
-@Fehler:xor     ax, ax          { 0 Bytes read }
-@OK:
+FUNCTION TDosStream.PRead(VAR buf; size : WORD):WORD;
+VAR err : INTEGER;
+    n   : WORD;
+BEGIN
+  PRead := 0;
+  IF Status <> 0 THEN Exit;          { refuse read when there was an error }
+  n := DosRead(Handle, buf, size, err);
+  IF err <> 0 THEN BEGIN Status := err; n := 0 END;
+  PRead := n;
 END;
 
-FUNCTION TDosStream.PWrite(VAR buf; size : WORD):WORD; ASSEMBLER;
-ASM
-        LES     DI,Self
-        xor     ax, ax
-        CMP     ES:[DI].TDosStream.Status,0
-        JNE     @Nix            { go on holiday after error }
-
-        PUSH    DS
-        LDS     DX,Buf
-        MOV     CX,size
-        MOV     BX,ES:[DI].TDosStream.Handle
-        MOV     AH,40H
-        INT     21H
-        POP     DS
-        jnc     @nix
-@Fehler:LES     DI,Self
-        mov     es:[di].TDosStream.Status, ax
-        xor     ax, ax
-@Nix:
+FUNCTION TDosStream.PWrite(VAR buf; size : WORD):WORD;
+VAR err : INTEGER;
+    n   : WORD;
+BEGIN
+  PWrite := 0;
+  IF Status <> 0 THEN Exit;          { go on holiday after error }
+  n := DosWrite(Handle, buf, size, err);
+  IF err <> 0 THEN BEGIN Status := err; n := 0 END;
+  PWrite := n;
 END;
 
 PROCEDURE TDosStream.Seek(pos:LONGINT);
@@ -296,19 +242,9 @@ BEGIN
   END;
 END;
 
-FUNCTION TDosStream.LSeek(pos:LONGINT; whence:INTEGER):LONGINT; ASSEMBLER;
-ASM
-        les     di, Self
-        mov     bx, es:[di].TDosStream.Handle
-        mov     ah, 42h
-        mov     al, whence.byte
-        mov     cx, pos.word.2
-        mov     dx, pos.word.0
-        int     21h
-        jnc     @ok
-        xor     ax,ax           { unclean, but who cares. }
-        cbw
-@ok:
+FUNCTION TDosStream.LSeek(pos:LONGINT; whence:INTEGER):LONGINT;
+BEGIN
+  LSeek := DosSeek(Handle, pos, whence);
 END;
 
 (*

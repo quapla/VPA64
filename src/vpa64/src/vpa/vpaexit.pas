@@ -1,4 +1,4 @@
-{$I switches.inc}            
+{$V-}{$I-}{$PACKRECORDS 1}{$CODEALIGN VARMIN=1}{$CODEALIGN VARMAX=1}{$CODEALIGN CONSTMIN=1}{$CODEALIGN CONSTMAX=1}{$I switches.inc}            
 Unit	VPAExit;	(* VPA Final Part *)
 
 Interface
@@ -9,7 +9,7 @@ procedure QuitVPA;
 
 Implementation
 
-uses	AuxF,StrF,Mouse,Keyboard,Graph,Screen,VPAData,Messages,MsgRead,Config,RST_TRN,VPAInit
+uses TPCompat,	AuxF,StrF,Mouse,Keyboard,ptcgraph,Screen,VPAData,Messages,MsgRead,Config,RST_TRN,VPAInit
 {$IFDEF TASKS}
     ,Tasks
 {$ENDIF}
@@ -50,6 +50,8 @@ procedure SaveData;
     end
     else Writeln('Updating VPA database...');
     OpenRW(f,dbname,Yes);
+    Seek(f,DBHeadLen-1);                {4.1.0: a version 7 file becomes version 8 with the first save}
+    BlockWrite(f,DBVersion,1);
 
     Seek(f,TEnd^.fpos);
     tb.tag:=T_TAG;
@@ -111,7 +113,7 @@ procedure SaveData;
     begin
 
       pn:=0; bn:=0; sn:=0; mn:=0; isn:=0; un:=0; wn:=0;
-      for i:=0 to 999 do
+      for i:=0 to NUM_SHIPS do
       begin
 	if (i>=1) and (i<=NUM_PLANETS) then
 	begin
@@ -119,7 +121,7 @@ procedure SaveData;
 	  if base[i]<>nil then inc(bn);
 	  if mines[i]<>nil then inc(mn);
 	end;
-	if (i>=1) and (i<=999) then
+	if (i>=1) and (i<=NUM_SHIPS) then
 	  if ship[i]<>nil then inc(sn);
 	if (i>=1) and (i<=50) and (ion[i]<>nil) then inc(isn);
 	if (i>=1) and (i<=100) and (ufo[i]<>nil) then inc(un);
@@ -162,7 +164,7 @@ procedure SaveData;
 	b.size:=long(sn)*(SizeOf(SRec)-2+2);
 	b.number:=sn;
 	BlockWrite(f,b,SizeOf(b));
-	for i:=1 to 999 do
+	for i:=1 to NUM_SHIPS do
 	  if ship[i]<>nil then
 	  begin
 	    BlockWrite(f,i,2);
@@ -177,7 +179,7 @@ procedure SaveData;
 	b.size:=long(mn)*(SizeOf(MRec)+2);
 	b.number:=mn;
 	BlockWrite(f,b,SizeOf(b));
-	for i:=1 to 500 do
+	for i:=1 to NUM_MINES do {4.0: must match the count taken above}
 	  if mines[i]<>nil then
 	  begin
 	    BlockWrite(f,i,2);
@@ -315,7 +317,7 @@ procedure SaveData;
       Seek(f,fp2);
       if IOResult<>0 then RunError(252);
 
-      if OpenRW(g,'VPAMSG'+plstr+'.DAT',No) then
+      if OpenRW(g,'VPA64MSG'+plstr+'.DAT',No) then
       begin
 	b.tag:=MO_TAG;
 	b.size:=long(keepmsg^[1])*4;
@@ -467,18 +469,7 @@ procedure SaveGameData;
     SavePHostCommands;
    {$ENDIF}
     really:=No;
-    asm
-	push	ds
-	pop	es
-	lea	di,Changed
-	mov	cx,sChanged
-	xor	al,al
-	cld
-	repe	scasb
-	jcxz	@@1
-	mov	really,1
-@@1:
-    end;
+    really:=AnyNonZero(Changed,sChanged-1); {PORT: as the DOS code, the last byte is not looked at}
     if not really then Exit;
     Writeln('Updating game data... ');
     OpenCtrl(ctrl1,'CONTROL.DAT');
@@ -501,7 +492,12 @@ procedure SaveGameData;
 	    Pl	: p:=Addr(planet[k]^.fcode);
 	    Ba	: p:=Addr(base[k]^.defense);
 	  end;
-	  BlockWrite(f,p^,xISize[xt]-4);
+	  if xt=Ba then                {4.1.0: BRec is no longer the file layout}
+	  begin
+	    BaseToDat(base[k]^,BaseDatBuf);
+	    BlockWrite(f,BaseDatBuf[3],BRecordSize-4);
+	  end
+	  else BlockWrite(f,p^,xISize[xt]-4);
 	  Seek(f,fp);
 	  isum:=ReadAndSum(f,xISize[xt]);
 	end;
@@ -529,10 +525,11 @@ procedure SaveGameData;
     end;
     CloseData(ctrl1);
     CloseData(ctrl2);
+    Base11Save;                         {4.1.0}
   end;
 
-procedure Greets; external;
-{$L greets.obj}
+procedure Greets; begin end; {PORT}
+
 
 procedure WriteGreeting;
   var	p	: pointer;
@@ -550,13 +547,7 @@ procedure WriteGreeting;
     end;
   begin
     if (not CreatedNewBase) and (Random(100)>20) then Exit;
-    asm
-	call	Greets
-	mov	word ptr p,ax
-	mov	word ptr p+2,dx
-	mov	l,bx
-	mov	n,cx
-    end;
+    Exit; {PORT: the greetings table (greets.asm) is not ported yet}
     rs:=PlanetsRegInfo[1];
     if (Pos('WINPLAN',PlanetsRegInfo[2])<>0) and OpenData(f,'REG.KEY',No) then
     begin
@@ -633,12 +624,7 @@ procedure SaveAll;
 procedure SaveChanges;
   begin
     Clear(0,0,479,479);
-    asm
-	mov	ah,2
-	xor	bh,bh
-	xor	dx,dx
-	int	10h
-    end;
+    {PORT: BIOS cursor home removed}
     SaveAll;
     ch:=2;
   end;

@@ -1,0 +1,67 @@
+VPA64 - Regeln aus dem planets.nu-Client (nu.js) als Referenz
+=============================================================
+Stand: nu.js vom 14.12.2026, NU_CLIENT_BUILD_CHECK = 1451.
+Die Datei selbst gehoert planets.nu und liegt NICHT im Paket. Hier steht nur,
+welche Regel in VPA64 auf welche Funktion des Clients zurueckgeht, damit sie
+bei einer neuen nu.js gezielt nachgeprueft werden kann. Der Host laeuft auf dem
+Server; der Client enthaelt nur Anzeige, Warnungen und den Kampfablauf (VCR).
+
+Sternkarte (VPA64 4.1.1, nugame.pas / vpa2.pas StellarWarning)
+  getSegmentRadiation, getRadiation   Strahlung = ceil(temp/100*(1-d/sqrt(mass)))
+  radiationEffect                     Robots 0, radiationShieldedHulls 0,
+                                      getarnt /2, Rumpf 29 und 31 /3
+  isNeutronStar                       Kernradius 5..10
+  nebulaIntensityAt, nebulaVisibility Dichte (mind. 15), Sicht = floor(4000/(Dichte+1))
+  getBlackHoleBand                    Ring = ceil((d-Kern)/Ringbreite), 9 Ringe
+  (Warnung "Warp speed too high ...") Zielpunkt in Ring n und Warp > n
+  deathPathSegment                    Kern von Stern/Schwarzem Loch: d <= Radius+1;
+                                      Truemmerscheibe: d <= debrisdisk+1 fuer
+                                      isTooBigForDebrisDisk, nicht fuer Rasse 8
+  isTooBigForDebrisDisk               Masse >= 200 oder Rumpf 14, 17, 18, 109
+  debrisdisks                         nur Planeten mit debrisdisk > 1 tragen den Radius
+
+Planetoiden (vpadata.pas)
+  maxSupported bei debrisdisk > 0     0 Clans, mit Basis 500; Fury/Robot/Rebel/
+                                      Colonies ueber 80 Grad 60; Rebel bis 19 Grad 90000
+  colGrowth                           0 (in VPA64 noch nicht in der Vorhersage)
+  Basiskosten basetype 2              70 Dur, 242 Trit, 160 Moly, 480 mc
+  Abbau                               factor *= 2 mit Basis
+  starbaseScreen                      kein Tech, keine Torpedos, kein SpaceDock
+
+Kampf (tcombat.pas / vcs.pas NuRules)
+  FireTorp                            Treffer, wenn Zufall 1..100 >= TorpMissPercent
+                                      des ZIELS (Standard 35)
+  getShipCombatObject                 Staffelruempfe (squadronHulls 1065, 1071, 2065,
+                                      2071): 90; einzelne Gunboats (65, 71):
+                                      torpedomissrateforsinglegunboats; beide:
+                                      CrewDefensePercent = 100 + elusivefighterdefense;
+                                      Fed + frigateHulls: -fedfrigatefighterdefense
+  FighterShootLeft/Right              Jaegerschuss trifft, wenn Zufall 1..100 > Abwehr
+  runShipSim                          Quantum (Art 11) gegen gravitonicHulls (44, 45,
+                                      46): quantumtorpedomissrateforgravitonics;
+                                      Bonusmasse +360, wenn links Jaeger und rechts
+                                      Masse >= 140
+  getTorpRange                        combatrange, sonst 340 fuer Art 11, sonst 300
+  (nicht nachgebildet)                Staffel: nach "zerstoert" Schaden 0, Schild 100,
+                                      ein Strahl weniger, neuer Kampf mit neuem Zufall
+  mineUnitsPerTorp                    Art * Art (auch im neuen Torpedosatz)
+
+Web-Minen (vpa2.pas NuWebImmune)
+  crystalwebimmunity                  0 gegen alle Webs immun, 1 gegen Webs von
+                                      Nicht-Kristallen, 2 nur gegen eigene
+
+Planetenformeln planets.nu (VPA64 4.1.9)
+  Quelle: planets.nu "How to play" - Taxes, Happiness and Growth - Details;
+          Rechner https://www.vgaplanets.ca/vga-planets-calculator (vgapcalc.js)
+  Native Zufriedenheit       wie THost, zusaetzlich +5 im Nebel mit Sicht < 50 LJ
+                             (vpadata.pas NHappyChange)
+  Ueberbevoelkerung          versorgt = Round(Supplies/4); gestorben =
+                             Ceil((Clans - Maximum - versorgt)/10); Supplies
+                             verbraucht = 1 + (Clans - Maximum - versorgt) div 400
+                             (extfeat.pas ColonistGrowth)
+  Planetoid                  kein Wachstum; Maximum 0 / 500 mit Station
+  Seit 4.1.11 angeglichen    Amorphe fressen 100 - Zufriedenheit - Steueraenderung
+                             (VPA: 95 - Zufriedenheit, mind. 5); Crystal mit
+                             "Improved Desert Habitation" (Temp*Temp/4000);
+                             kein Native-Wachstum auf unbesiedelten Planeten
+Weitere Quellen, nur vermerkt: Nu Replayer (github.com/ChallengeSY/nu-replayer)

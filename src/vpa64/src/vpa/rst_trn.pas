@@ -1,10 +1,10 @@
-{$I switches.inc}
+{$V-}{$I-}{$PACKRECORDS 1}{$CODEALIGN VARMIN=1}{$CODEALIGN VARMAX=1}{$CODEALIGN CONSTMIN=1}{$CODEALIGN CONSTMAX=1}{$I switches.inc}
 Unit	RST_TRN;	(* RST, TRN, registration, protection *)
 {$I-}
 
 Interface
 
-uses	AuxF;
+uses TPCompat,	AuxF;
 
 const	DeleteRST		: boolean = Yes;
 	ScrambleShipNames	: boolean = No;
@@ -40,6 +40,7 @@ function DeScrambleShipNames (race:int) : boolean;
 	sname	: ^snames;
 	buf	: pointer;
 	was	: boolean;
+	bi	: int;
   const	RBlock	= 30000;
   function ProcessName (s:pnarr) : boolean;
     var	j	: int;
@@ -57,7 +58,7 @@ function DeScrambleShipNames (race:int) : boolean;
   begin
     DeScrambleShipNames:=Yes;
     plstr:=NStr(race);
-    if not OpenRW(snm,'VPASNM'+plstr+'.DAT',No) then Exit;
+    if not OpenRW(snm,'VPA64SNM'+plstr+'.DAT',No) then Exit;
     Writeln('Descrambling ',RaceName[race],' ship names...');
     DeScrambleShipNames:=No;
     sn:=Min(FileSize(snm) div SizeOf(snrec),1000);
@@ -98,66 +99,20 @@ function DeScrambleShipNames (race:int) : boolean;
       BlockRead(dat,buf^,RBlock,n);
       if IOResult=0 then ;
       if n=0 then Break;
-      asm
-	cld
-	push	ds
-	lds	si,buf
-	les	di,buf
-	mov	cx,n
-@@11:	lodsb
-	sub	al,13
-	stosb
-	loop	@@11
-	pop	ds
-      end;
-      asm
-	mov	was,No
-	les	di,buf
-	mov	al,byte ptr ScrambledName
-	mov	cx,n
-	sub	cx,19
-@@1:	repne	scasb
-	jcxz	@@2
-	push	cx
-	push	di
-	lea	si,ScrambledName+1
-	mov	cx,ScrambledNameLen-1
-	repe	cmpsb
-	pop	di
-	pop	cx
-	jne	@@1
-	push	ax
-	push	cx
-	push	di
-	push	es
-	push	es
-	dec	di
-	push	di
-	inc	di
-	push	bp		{!!! local call !!!}
-	call	ProcessName
-	mov	was,al
-	pop	es
-	pop	di
-	pop	cx
-	pop	ax
-	jmp	@@1
-@@2:
+      for bi:=1 to n do Dec(ByteArr(buf^)[bi],13);
+      { look for the alias marker 'Serial #' and put the real name back }
+      was:=No;
+      bi:=1;
+      while bi<=n-20 do
+      begin
+        if (ByteArr(buf^)[bi]=byte(ScrambledName[1])) and
+           (CompareByte(ByteArr(buf^)[bi+1],ScrambledName[2],ScrambledNameLen-1)=0) then
+          was:=ProcessName(pnarr(@ByteArr(buf^)[bi]));  { as in the DOS code: last hit decides }
+        Inc(bi);
       end;
       if was then
       begin
-	asm
-	cld
-	push	ds
-	lds	si,buf
-	les	di,buf
-	mov	cx,n
-@@12:	lodsb
-	add	al,13
-	stosb
-	loop	@@12
-	pop	ds
-	end;
+	for bi:=1 to n do Inc(ByteArr(buf^)[bi],13);
 	Seek(dat,FilePos(dat)-n);
 	BlockWrite(dat,buf^,n);
       end;
@@ -246,19 +201,11 @@ procedure CheckPlanetsRegistration;
       BlockRead(f,buf^,DOSPReadSize);
       CloseData(f);
       bpos:=0;
-      asm
-	cld
-	les	di,buf
-	mov	bx,di
-	mov	al,'5'
-	mov	cx,DOSPReadSize
-@@1:	repne	scasb
-	jcxz	@@2
-	cmp	byte ptr es:[di],'7'
-	jne	@@1
-	sub	di,bx
-	mov	bpos,di
-@@2:
+      i:=1;
+      while i<DOSPReadSize do
+      begin
+        if (buf^[i]=ord('5')) and (buf^[i+1]=ord('7')) then begin bpos:=i; Break end;
+        Inc(i);
       end;
       if bpos=0 then j:=int(regdata[51])+1
       else begin
@@ -381,7 +328,7 @@ procedure MakeTRN;
             flag   : byte;
         end;
     begin
-      FileMode := 0;
+      FileMode:=0 or $40; {PORT: allow shared open}
       Assign(T, addir + name);
       Reset(t, 1);
       if IOResult<>0 then begin
@@ -455,7 +402,7 @@ procedure MakeTRN;
     n:=0;
     for i:=1 to 18 do inc(n,byte(Stamp[i]));
     BlockWrite(trn,n,3);	{skip +1 byte}
-    s:='VPATRN.TMP';		{ VPATRN.TMP structure: }
+    s:='VPA64TRN.TMP';		{ VPATRN.TMP structure: }
     if not OpenW(cmd,s,No) then	{ cmdlen (2), command (cmdlen), ... }
     begin
       Close(trn);
@@ -471,10 +418,10 @@ procedure MakeTRN;
     begin
       CheckMem(n*SizeOf(snrec));
       GetMem(sname,n*SizeOf(snrec));
-      snfirst:=not OpenRW(snm,'VPASNM'+plstr+'.DAT',No);
+      snfirst:=not OpenRW(snm,'VPA64SNM'+plstr+'.DAT',No);
       if snfirst then
       begin
-	OpenW(snm,'VPASNM'+plstr+'.DAT',Yes);
+	OpenW(snm,'VPA64SNM'+plstr+'.DAT',Yes);
 	FillChar(sname^,n*SizeOf(snrec),0);
       end
       else BlockRead(snm,sname^,n*SizeOf(snrec));
@@ -559,8 +506,8 @@ procedure MakeTRN;
     begin
       BlockRead(dis,k,2);
       BlockRead(dat,k,2);
-      BlockRead(dat,b,BRecordSize-2);
-      BlockRead(dis,b0,BRecordSize-2);
+      ReadBaseDat(dat,b);         {4.1.0: BRec is no longer the file layout}
+      ReadBaseDat(dis,b0);
       DiffI2($28,b.defense,b0.defense);
       DiffI2($29,b.El,b0.El);
       DiffI2($2A,b.Hl,b0.Hl);
@@ -1050,8 +997,8 @@ procedure UnpackRST (race:int);
       if IOResult=0 then ;
     end;
 
-    snm_:='VPASNM'+plstr+'.DAT';
-    snb_:='VPASNB'+plstr+'.DAT';
+    snm_:='VPA64SNM'+plstr+'.DAT';
+    snb_:='VPA64SNB'+plstr+'.DAT';
     if OpenRW(dat,snm_,No) then
     begin
       CloseData(dat);

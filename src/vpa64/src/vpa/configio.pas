@@ -1,4 +1,4 @@
-{ This is a port of the configuration reader class of PCC 1.1.5.
+{$V-}{$I-}{$PACKRECORDS 1}{$CODEALIGN VARMIN=1}{$CODEALIGN VARMAX=1}{$CODEALIGN CONSTMIN=1}{$CODEALIGN CONSTMAX=1}{ This is a port of the configuration reader class of PCC 1.1.5.
   It provides a nice way to read and write configuration files
   with minimum effort. }
 
@@ -21,7 +21,7 @@ TYPE CConfigIO = OBJECT
 
 IMPLEMENTATION
 
-USES VPAData, StrF, Screen;
+USES TPCompat, VPAData, StrF, Screen;
 
 {$I-}
 

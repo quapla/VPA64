@@ -1,0 +1,92 @@
+; VPA64SUITE.INI - Einstellungen der VPA64 Suite
+;
+; Die Suite aendert in dieser Datei nur einzelne Werte (Status eines Spiels,
+; Count, neue Spiele). Alle anderen Zeilen und eigene Bemerkungen bleiben stehen.
+; Pfade: relativ zum Ordner der Suite oder absolut (D:\VGAP\...).
+
+[Global]
+; Perl-Programm fuer c2nu.pl und c2connect.pl.
+;   perl.exe                        = das mitgelieferte Perl (perl\perl\bin), sonst Suchpfad
+;   perl\perl\bin\perl.exe          = das mitgelieferte Perl, fest eingetragen
+;   C:\Strawberry\perl\bin\perl.exe = ein eigenes Perl (voller Pfad)
+Perl=perl.exe
+; Skript fuer planets.nu (Host=NU). Vorgabe: c2nu\c2nu.pl
+C2nu=c2nu\c2nu.pl
+; Skript fuer PlanetsCentral (Host=PCC). Vorgabe: c2nu\c2connect.pl
+C2connect=c2nu\c2connect.pl
+; VPA64. Vorgabe: vpa64\vpa64.exe
+Vpa64=vpa64\vpa64.exe
+; Randmax64. Vorgabe: randmax64\randmax64.exe
+Randmax64=randmax64\randmax64.exe
+; Randgen64 (laeuft vor Randmax64). Vorgabe: randgen64\randgen64.exe
+Randgen64=randgen64\randgen64.exe
+; Editor fuer [P] und [E]. Beispiele: notepad.exe, notepad++.exe, oder voller Pfad
+Editor=notepad.exe
+; Ordner mit den Spielverzeichnissen. Vorgabe: games   Beispiel: D:\VGAP
+GamesDir=games
+; Schalter fuer VPA64, mehrere mit Leerzeichen getrennt:
+;   (leer) = grosses Fenster          /W  = kleines Fenster 640x480
+;   /FF    = Vollbild ohne Raender (Bild in die Breite gezogen)
+;   /FS    = Vollbild 4:3, groesstes Bild, schwarze Raender links/rechts
+;   /FI    = Vollbild 4:3, ganzzahlig vergroessert (schaerfstes Bild)
+;   Alt+Enter wechselt im Programm zwischen Fenster und Vollbild.
+VpaOptions=/FF
+; Sicherung vor jedem Holen nach <Spiel>\ARCH:  1 = ja, 0 = nein
+BackupBeforeFetch=1
+; Zugangsdateien (c2nu.ini, c2connect.ini) mit in die Sicherung:
+;   1 = ja, Sicherung vollstaendig (nicht weitergeben)   0 = nein
+BackupKeyFiles=1
+; Die Uebersicht fragt planets.nu alle so viele Minuten, ob bei einem Spiel ein
+; neuer Zug bereitliegt (Zeile wird gruen, Status "NEU: Zug n", Signalton).
+;   10 = Vorgabe   0 = nie fragen   kleinster Wert 2
+AutoCheckMinutes=10
+; Anzahl der Spiele; es gelten die Abschnitte [Game1] bis [Game<Count>].
+; Wird von [N] und [I] hochgezaehlt. Spiel entfernen: [D] in der Uebersicht
+; (nimmt den Abschnitt heraus, nummeriert die folgenden um, verringert Count).
+Count=0
+
+; ---------------------------------------------------------------------------
+; Die Spiele stehen in den Abschnitten [Game1], [Game2] ... Die Suite legt sie
+; mit [N] (neues Spiel) oder [I] (VGAPSUIT.INI uebernehmen) an.
+; Bei [N] wird eine startup.zip in das neue Spielverzeichnis entpackt, falls es
+; sie gibt: zuerst <Spielverzeichnis>\startup.zip, sonst <GamesDir>\startup.zip
+; (eigene Lizenzen, INI-Dateien ...; vorhandene Dateien bleiben). Die Zeilen:
+;
+; Dir=            Name des Spielverzeichnisses unter GamesDir (oder voller Pfad)
+; Title=          Anzeigename in der Liste, frei waehlbar
+; Host=           NU   = planets.nu
+;                 PCC  = PlanetsCentral
+;                 FILE = Ergebnis- und Zugdatei ueber Ordner (Mail, anderer Host)
+; HostId=         NU:   Spielnummer, z. B. 541612
+;                 PCC:  Pfad auf dem Server, z. B. u/benutzer/games/1-name
+;                 FILE: leer
+; Player=         eigene Spielernummer 1..11
+; Randmax=        Randmax64 vor dem Spielen laufen lassen: 1 = ja, 0 = nein
+; RandmaxOptions= zusaetzliche Schalter fuer Randmax64 (randmax64\randmax.htm), meist leer
+; Randgen=        Randgen64 vor jedem Randmax64 laufen lassen: 1 = ja (Vorgabe), 0 = nein
+; RandgenOptions= Schalter fuer Randgen64 (randgen64\LIESMICH.txt). Vorgabe: -d21
+;   Die Suite haengt -s5 an (gerechneter Wert), wenn hier kein -s steht.
+;                 -p<Spieler> setzt die Suite selbst davor. Beispiele: -d21 -o15 -s1
+; HostDays=       Hosttage, 7 Zeichen fuer So Mo Di Mi Do Fr Sa; "_" = kein Hostlauf
+;                 SMTWTFS = taeglich, _M_W_F_ = Mo/Mi/Fr, leer = keine Restzeit-Anzeige
+; HostTime=       Uhrzeit des Hostlaufs, hh:mm in Ortszeit, z. B. 03:45
+; NextHost=       nur NU, traegt die Suite nach jedem Holen selbst ein: naechster
+;                 Hostlauf laut planets.nu in Ortszeit (2026-12-14 02:24) oder
+;                 "On Ready". Gilt vor HostDays/HostTime, solange er in der Zukunft liegt.
+; Status=         setzt die Suite selbst: neu, uebernommen, geholt, gespielt,
+;                 gesendet, ueberarbeitet, hostlauf
+; Inbox=          nur FILE: Ordner, in dem die Ergebnisdatei ankommt, z. B. Up-Down
+; RstFile=        nur FILE: Name der Ergebnisdatei im Ordner Inbox, z. B. player4.rst
+; Outbox=         nur FILE: Ordner, in den [U] die fertige TRN-Datei kopiert
+;
+; Beispiel (ohne die Strichpunkte, und Count oben auf 1):
+; [Game1]
+; Dir=HS541612
+; Title=Heimatsektor
+; Host=NU
+; HostId=541612
+; Player=1
+; Randmax=1
+; HostDays=SMTWTFS
+; HostTime=03:45
+; ---------------------------------------------------------------------------

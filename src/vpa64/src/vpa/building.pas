@@ -1,4 +1,4 @@
-{
+{$V-}{$I-}{$PACKRECORDS 1}{$CODEALIGN VARMIN=1}{$CODEALIGN VARMAX=1}{$CODEALIGN CONSTMIN=1}{$CODEALIGN CONSTMAX=1}{
 *******************************************************************
 * Building.PAS - Main Part Base Building
 *
@@ -12,7 +12,7 @@ Unit    Building;
 
 Interface
 
-uses    AuxF, VPAData;
+uses TPCompat,    AuxF, VPAData;
 
 type
   stptr = ^shipTable;
@@ -44,7 +44,8 @@ function ShowMinesim (ship:int) : int;
 
 Implementation
 
-uses    Graph,Screen,StrF,TCombat,Keyboard,Mouse,ExtFeat,vpa4,vpa2
+uses    NuGame, {4.0.29}
+        ptcgraph,Screen,StrF,TCombat,Keyboard,Mouse,ExtFeat,vpa4,vpa2
 {$IFDEF VPACC},
         Hullfunc
 {$ENDIF};
@@ -89,7 +90,7 @@ var     ttt,ddd,mmm,ccc : long;
         ha              : array [1..20] of boolean;
         ea              : array [1..9] of boolean;
         wa              : array [1..10] of boolean;
-		ta              : array [1..10] of boolean;		{NU-TODU Change, 11 not yet possible?}
+		ta              : array [1..11] of boolean;             {4.1.0}
         chh             : word;
         j               : bldType;
         blW,blT         : byte;
@@ -168,10 +169,10 @@ procedure DrawShip;
         if useSVGA then
         begin
           convertImage(img[Left]^,img256);
-          PutImage(SX+(104-img[Left]^[1]) div 2,SY+(93-img[Left]^[2]) div 2,img256,NormalPut);
+          PortPutPic(SX+(104-img[Left]^[1]) div 2,SY+(93-img[Left]^[2]) div 2,img256,NormalPut);
         end
         else
-          PutImage(SX+(104-img[Left]^[1]) div 2,SY+(93-img[Left]^[2]) div 2,img[Left]^,NormalPut);
+          PortPutPic(SX+(104-img[Left]^[1]) div 2,SY+(93-img[Left]^[2]) div 2,img[Left]^,NormalPut);
     SetColor(Yellow);
     with Hulls[currhull] do
     begin
@@ -383,7 +384,7 @@ procedure DrawTorps;
     Line(6*8+4,0,6*8+4,20+10*8-1);
     Line(22*8+4,0,22*8+4,20+10*8-1);
     for i:=1 to 11 do begin
-		if (i=11) and (not ADDON.NU) then break;
+		if (i=11) and (not NuQuantumShown(lbase)) then break; {4.1.11}
 		Draw1Torp(i);		
 	end;
   end;
@@ -490,7 +491,7 @@ procedure WriteAll;
     end;
     for i:=1 to 11 do
     begin
-	  if (i=11) and (not ADDON.NU) then break;
+	  if (i=11) and (not NuQuantumShown(lbase)) then break; {4.1.11}
       n:=lbase^.LL[i];
       with Torps[i] do
         ta[i]:=(n>0) or ((ttt>=T*n) and (ddd>=D*n) and (mmm>=M*n) and (lbase^.Tl>=tech));
@@ -543,7 +544,7 @@ procedure ClearBeams;
 
 procedure ClearTorps;
   begin
-    if ADDON.NU then Clear(TX*8,(PY+2)*16,(TX+11)*8-1,(PY+13)*16-1) else Clear(TX*8,(PY+2)*16,(TX+11)*8-1,(PY+12)*16-1);
+    if NuQuantumShown(lbase) then Clear(TX*8,(PY+2)*16,(TX+11)*8-1,(PY+13)*16-1) else Clear(TX*8,(PY+2)*16,(TX+11)*8-1,(PY+12)*16-1);
   end;
 
 procedure GetShip;
@@ -576,7 +577,7 @@ procedure GetShip;
       if blT>0 then
       begin
         if not clone then for n:=1 to 11 do begin
-			if (n=11) and (not ADDON.NU) then break;
+			if (n=11) and (not NuQuantumShown(lbase)) then break; {4.1.11}
 			WriteTorp(n,n=bldN[bldT],Yellow,No);
 		end;
       end
@@ -960,7 +961,7 @@ function BuildShip : boolean;
         x:=xyplan[baseid,1];
         y:=xyplan[baseid,2];
       end;
-      for k:=1 to 999 do begin
+      for k:=1 to NUM_SHIPS do begin
         if ShipIsHere(k,x,y) then
         begin
           h:=TTurn^.data^.ship[k];
@@ -1045,7 +1046,7 @@ procedure DrawFirst;
     SetLineStyle(SolidLn,0,NormWidth);
     SetColor(LightGray);
     Line(0,PY*16-8,639,PY*16-8);
-    if ADDON.NU then Line(EX*8-9,(PY+12)*16+7,TX*8-9,(PY+12)*16+7) else Line(EX*8-9,(PY+12)*16+7,639,(PY+12)*16+7);
+    if NuQuantumShown(lbase) then Line(EX*8-9,(PY+12)*16+7,TX*8-9,(PY+12)*16+7) else Line(EX*8-9,(PY+12)*16+7,639,(PY+12)*16+7);
     Line(EX*8-9,PY*16-8,EX*8-9,479);
     Line(WX*8-9,PY*16-8,WX*8-9,(PY+12)*16+7);
     Line(TX*8-9,PY*16-8,TX*8-9,(PY+12)*16+7);
@@ -1095,6 +1096,7 @@ procedure ShowAllHullfuncs(hull:int);
 
 BEGIN
   if (turn<today) or (ltype<>LockP) or (lplan=nil) {or (lbase=nil)} then Exit;
+  if NuPlanetoid(lock and LockLo) then Exit; {4.1.1: a mining station has no dock and no tech levels}
 
   if (lbase=nil) then begin {N pressed -> New Base Simulation }
     mylock := lock and LockLo;
@@ -1110,6 +1112,7 @@ BEGIN
     for ii := 1 to 9 do b0.EE[ii]:=0; 
     for ii := 1 to 20 do b0.HH[ii]:=0; 
     for ii := 1 to 10 do begin b0.WW[ii]:=0; b0.LL[ii]:=0; b0.TT[ii]:=0; end;
+    b0.LL[11]:=0; b0.TT[11]:=0; {4.1.0}
     TTurn^.data^.base[mylock]:=@b0;
     lbase:=TTurn^.data^.base[mylock];
   end
@@ -1160,8 +1163,7 @@ BEGIN
         case chh of
 {up,dn} $4800,$5000,$4900,$5100 :
 {pgup,pgdn}       begin
-                    if ADDON.NU then ii:=IIF(j=bldH,maxH,IIF(j=bldE,9,IIF(j=bldT,10,10)))
-					{11 - not yet possible, DB flaws NU-TODO}
+                    if ADDON.NU then ii:=IIF(j=bldH,maxH,IIF(j=bldE,9,IIF(j=bldT,IIF(NuQuantumShown(lbase),11,10),10))) {4.1.0: Quantum launchers; 4.1.11}
 					else ii:=IIF(j=bldH,maxH,IIF(j=bldE,9,10));
                     kk:=IIF(chh<$5000,-1,1);
                     jj:=IIF(Hi(chh) and 1=0,1,5)*kk;
@@ -1190,9 +1192,9 @@ BEGIN
         ord('+'): if RWM and BuildPart(1) then WriteAll;
         ord('-'): if RWM and BuildPart(-1) then WriteAll;
 {F1}    $3B00   : begin
-                    if BadVideoOrMouse then RestoreCrtMode;
-                    if customBGI then SetGraphMode(bgiMode)
-                    else SetGraphMode(VGAHi);
+                    if BadVideoOrMouse then PortRestoreCrtMode;
+                    if customBGI then PortSetGraphMode(bgiMode)
+                    else PortSetGraphMode(VGAHi);
                     Help;
                     DrawFirst;
                   end;
@@ -1219,10 +1221,10 @@ BEGIN
   begin
     TCombatFinish;
     LockReservedMemory;
-    if BadVideoOrMouse then RestoreCrtMode;
+    if BadVideoOrMouse then PortRestoreCrtMode;
     if not useSVGA then
-      if customBGI then SetGraphMode(bgiMode)
-      else SetGraphMode(VGAHi);
+      if customBGI then PortSetGraphMode(bgiMode)
+      else PortSetGraphMode(VGAHi);
     DrawRightScreen;
     helpscr:=0;
     MoveMouseTo(mx,my);
@@ -1287,16 +1289,16 @@ const
     for i:=1 to 11 do
     begin
       TextAttr:=IIF(No,Yellow,DarkGray);
-      WriteXY(MsgX+6,MsgY+1+i,RaceFull[i]);
+      WriteXY(MsgX+6,MsgY+1+i,MsgRaceFull[i]);
     end;
     i:=1;
     ChooseOneRace:=i;
     repeat
       TextAttr:=IIF(Yes,Yellow,DarkGray);
-      WriteXY(MsgX+6,MsgY+1+i,RaceFull[i]);
+      WriteXY(MsgX+6,MsgY+1+i,MsgRaceFull[i]);
       ch:=ReadKey;
       TextAttr:=IIF(No,Yellow,DarkGray);
-      WriteXY(MsgX+6,MsgY+1+i,RaceFull[i]);
+      WriteXY(MsgX+6,MsgY+1+i,MsgRaceFull[i]);
 
       case ch of
         $4800   : i:=IIF(i=1,im,i-1);
@@ -1335,7 +1337,7 @@ begin
                                                        else bldN[bldE]:=1;
                    if (lship^.Wl>=1)and(lship^.Wl<=10) then bldN[bldW]:=lship^.Wl
                                                        else bldN[bldW]:=1;
-                   if (lship^.Tl>=1)and(lship^.Tl<=10) then bldN[bldT]:=lship^.Tl
+                   if (lship^.Tl>=1)and(lship^.Tl<=IIF(ADDON.NU,11,10)) then bldN[bldT]:=lship^.Tl
                                                        else bldN[bldT]:=1;
                  end;
              end;
@@ -1357,7 +1359,7 @@ begin
                                                           else bldN[bldE]:=1;
                       if (lship^.Wl>=1)and(lship^.Wl<=10) then bldN[bldW]:=lship^.Wl
                                                           else bldN[bldW]:=1;
-                      if (lship^.Tl>=1)and(lship^.Tl<=10) then bldN[bldT]:=lship^.Tl
+                      if (lship^.Tl>=1)and(lship^.Tl<=IIF(ADDON.NU,11,10)) then bldN[bldT]:=lship^.Tl
                                                           else bldN[bldT]:=1;
                     end;
               end;
@@ -1401,8 +1403,8 @@ begin
    for i:=1 to 9 do lbase^.EE[i]:=0;
    for i:=1 to 20 do lbase^.HH[i]:=0;
    for i:=1 to 10 do lbase^.WW[i]:=0;
-   for i:=1 to 10 do lbase^.LL[i]:=0;
-   for i:=1 to 10 do lbase^.TT[i]:=0;
+   for i:=1 to 11 do lbase^.LL[i]:=0; {4.1.0}
+   for i:=1 to 11 do lbase^.TT[i]:=0;
    lbase^.cHl := 0;
    lbase^.cEl := 0;
    lbase^.cWl := 0;
@@ -1609,7 +1611,7 @@ function _UnderTow (id:int) : int;       { tower's id or 0 }
         h1      : sptr;
   begin
     _UnderTow:=0;
-    for i:=1 to 999 do
+    for i:=1 to NUM_SHIPS do
     begin
       h1:=TempShips[i];
       if (h1<>nil) and (h1^.when=turn) and
@@ -1713,7 +1715,9 @@ begin
           h:=TempShips[k];
           if (h<>nil) and (GoodShips^[k]) and (Race[h^.owner]=2) and (h^.when=turn) and
            (h^.x=x) and (h^.y=y) and (h^.mission in [9,ExtMissionsStartAt+11]) and
-           (h^.weapons>0) and (h^.fuel>0) then inc(hn);
+           (h^.weapons>0) and (h^.fuel>0) and
+           ((not ADDON.NU) or (Race[player]<>2) or (not NuSetOn('racehullsonlyhiss')) or
+            NuIsRaceHull(NuHullOf(h^.hull))) then inc(hn); {4.0.29}
         end;
       end;
       HissHChange:=Min(hn,MaxShipsHissing)*HissEffect;
@@ -2359,7 +2363,7 @@ end;
     with lplan^ do
     begin
       mkt := Min(D,funds div 10);
-      mkt := Min(GetMaxDefenseOnBase(lbase^.owner)-lbase^.defense,mkt);
+      mkt := Min(NuMaxBaseDef(PlanetIdOf(lplan),lbase^.owner)-lbase^.defense,mkt);
       if (mkt>0) then
       begin
         dec(D,mkt);
@@ -2402,10 +2406,10 @@ end;
    begin
    if (FreeFighters[owner]<>0) then
    begin
-     if (lbase^.fighters < GetMaxFightersOnBase(owner)) then
+     if (lbase^.fighters < NuMaxBaseFig(PlanetIdOf(lplan),owner)) then
      begin
        GetFreeFighterCost(owner,cost);
-       targetfighters := Min(GetMaxFightersOnBase(owner) - lbase^.fighters,FreeFighters[owner]);
+       targetfighters := Min(NuMaxBaseFig(PlanetIdOf(lplan),owner) - lbase^.fighters,FreeFighters[owner]);
        if cost.Tri>0 then targetfighters := Min(targetfighters, T div cost.Tri);
        if cost.Dur>0 then targetfighters := Min(targetfighters, D div cost.Dur);
        if cost.Mol>0 then targetfighters := Min(targetfighters, M div cost.Mol);
@@ -2465,7 +2469,7 @@ end;
          dec(WW[i],fc);
        end; {recycle engines}
        {recycle lunchers}
-       for i:=1 to 10 do
+       for i:=1 to 11 do {4.1.0}
        begin
          fc := LL[i];
          if (cTl=i) then dec(fc,cTn);
@@ -2768,6 +2772,11 @@ begin
       begin
         New(Ships^[i]);
         Ships^[i]^:= h1^;
+        if (Ships^[i]^.owner=player) and (Ships^[i]^.mission>=900) then
+        begin {4.0.27: the real mission; the megacredits are off the ship already}
+          Dec(Ships^[i]^.mission,900);
+          Ships^[i]^.tow_ship:=0;
+        end;
         if (Ships^[i]^.when = today) then
           Ships^[i]^.when := today+1;
       end
@@ -2877,7 +2886,7 @@ var
    x_,y_ :int;
    N_,T_,D_,M_,supplies,funds,colonists_,natives: long;
    Cstat, Nstat, Nrace: int;
-   tr : array [0..11] of int;
+   tr : array [0..12] of int; {4.0.29: 1..11 torpedoes, 12 fighters}
    s:string;
 begin 
    CheckMem(sizeof(Ships^)); GetMem(Ships, sizeof(Ships^));
@@ -2903,6 +2912,13 @@ begin
    forceBase := false; forcePlanet:=false;
    x_:=mmx;
    y_:=mmy;
+   {4.0a23: the forecast for a ship is made where the ship is}
+   if (ShpNum>0) and (ShpNum<=NUM_SHIPS) then
+     if TTurn^.data^.ship[ShpNum]<>nil then
+     begin
+       x_:=TTurn^.data^.ship[ShpNum]^.x;
+       y_:=TTurn^.data^.ship[ShpNum]^.y;
+     end;
    templock := lock;
    turn      := today+1;
    { CloneID   := 0;            cloning allowed}
@@ -2951,6 +2967,16 @@ begin
           end;
           if (lplan^.Nc = -1) or (lplan^.N = -1) or (lplan^.Nm =- 1) then 
           begin
+            if ShpNum>0 then
+            begin       {4.0a23: partly known planet - what is unknown counts as nothing}
+              if lplan^.N<0 then lplan^.N:=0;
+              if lplan^.T<0 then lplan^.T:=0;
+              if lplan^.D<0 then lplan^.D:=0;
+              if lplan^.M<0 then lplan^.M:=0;
+              if lplan^.supplies<0 then lplan^.supplies:=0;
+              if lplan^.funds<0 then lplan^.funds:=0;
+            end
+            else
             lplan := nil;
           end;     
      end else lplan:=nil { No Planet with number }
@@ -2965,6 +2991,11 @@ begin
       begin
         New(Ships^[i]);
         Ships^[i]^:= h1^;
+        if (Ships^[i]^.owner=player) and (Ships^[i]^.mission>=900) then
+        begin {4.0.27: the real mission; the megacredits are off the ship already}
+          Dec(Ships^[i]^.mission,900);
+          Ships^[i]^.tow_ship:=0;
+        end;
         if (Ships^[i]^.when = today) then
           Ships^[i]^.when := today + 1;
       end
@@ -3004,17 +3035,17 @@ begin
           inc(tr[Tl],TFnum);
           inc(tr[0],TFnum);
         end;
-        if (bays>0) then inc(tr[11],TFnum); 
+        if (bays>0) then inc(tr[12],TFnum); 
       end; 
      end; 
    end;
 
    if (lbase <> nil) then begin
-      for i:=1 to 10 do begin 
+      for i:=1 to 11 do begin {4.1.0}
         inc(tr[i],lbase^.TT[i]);
         inc(tr[0],lbase^.TT[i]);
       end;
-      inc(tr[11],lbase^.fighters);
+      inc(tr[12],lbase^.fighters);
    end;
     
    {show results}
@@ -3047,10 +3078,11 @@ begin
               OutTextXY(MX0+100, 248+2*8, 'ZERO');
           end else
           OutTextXY(MX0+100, 248+2*8, Nstr0(Ships^[ShpNum]^.fuel));
-          OutTextXY(MX0+100, 248+6*8, Nstr0(Ships^[ShpNum]^.Sup));
-          OutTextXY(MX0+100, 248+3*8, Nstr0(Ships^[ShpNum]^.T));
-          OutTextXY(MX0+100, 248+4*8, Nstr0(Ships^[ShpNum]^.D));
-          OutTextXY(MX0+100, 248+5*8, Nstr0(Ships^[ShpNum]^.M));
+          {4.0.27: only what the mission changes}
+          if Ships^[ShpNum]^.Sup<>Sup then OutTextXY(MX0+100, 248+6*8, Nstr0(Ships^[ShpNum]^.Sup));
+          if Ships^[ShpNum]^.T<>T then OutTextXY(MX0+100, 248+3*8, Nstr0(Ships^[ShpNum]^.T));
+          if Ships^[ShpNum]^.D<>D then OutTextXY(MX0+100, 248+4*8, Nstr0(Ships^[ShpNum]^.D));
+          if Ships^[ShpNum]^.M<>M then OutTextXY(MX0+100, 248+5*8, Nstr0(Ships^[ShpNum]^.M));
         end else 
          if (TTurn^.data^.xyplan[number,1]=x_) and (TTurn^.data^.xyplan[number,2]=y_) then {was over planet, {Refit?}
          if (mission = 9) and (Race[RealShipOwner(ShpNum)]=1) and (fuel>0) and (Ships^[ShpNum]^.name[20]='!') then begin 
@@ -3090,7 +3122,7 @@ begin
         s := 'C: '+NStr0(colonists_)+' ('+NStr0(Cstat)+'%) | ';
         if natives >0 then s := s+'N: '+NStr0(natives)+' '+copy(NatRace[NRace],1,3)+' ('+Nstr0(Nstat)+'%) | ';
         if tr[0]>0 then s:=s+'Tp: '+NStr0(tr[0])+' | ';
-        if tr[11]>0 then s:=s+'F: '+NStr0(tr[11])+' | ';
+        if tr[12]>0 then s:=s+'F: '+NStr0(tr[12])+' | ';
         s:=s+'$+S: '+NStr0(funds+supplies);
         OutTextXY(5,13,copy(s, 1, min(length(s),59)));
         ShowShips(today+1,108+23*8,showF_, @Ships^);  {Moved up here}
@@ -3133,9 +3165,9 @@ begin
        OutTextXY(MX0,108+9*8,'S.+F.: '+NStr0(funds+supplies)) ; 
       
       { Show torpedos } 
-      for i:=1 to 10 do 
+      for i:=1 to IIF(ADDON.NU,11,10) do
         OutTextXY(MX0,108+10*8+i*8,Torps[i].name+'   : '+NStr0(tr[i])) ;
-      OutTextXY(MX0,108+10*8+11*8,'Fighters : '+NStr0(tr[11])) ;
+      OutTextXY(MX0,108+10*8+(IIF(ADDON.NU,11,10)+1)*8,'Fighters : '+NStr0(tr[12])) ;
       { Ships Here }
       OutTextXY(MX0,108+24*8,'Ships at Position:');
       ShowShips(today+1,108+23*8,showF_, @Ships^); 
@@ -3237,7 +3269,7 @@ var     TempShips             : shipTable;
         h1      : sptr;
   begin
     UnderTow:=0;
-    for i:=1 to 999 do
+    for i:=1 to NUM_SHIPS do
     begin
       h1:=TempShips[i];
       if (h1<>nil) and (h1^.when=turn_) and
@@ -3556,6 +3588,11 @@ begin
       begin
         New(Ships^[i]);
         Ships^[i]^:= h1^;
+        if (Ships^[i]^.owner=player) and (Ships^[i]^.mission>=900) then
+        begin {4.0.27: the real mission; the megacredits are off the ship already}
+          Dec(Ships^[i]^.mission,900);
+          Ships^[i]^.tow_ship:=0;
+        end;
         if (Ships^[i]^.when = today) then
           Ships^[i]^.when := today+1;
       end
@@ -3610,8 +3647,9 @@ var i,j,field,free,return:integer;
     for i:=1 to NUM_MINES do begin           
       m:=mine2^[i];
       if (m<>NIL) then begin
-        if (m^.web and 1=0) then m^.units:=Trunc(m^.units*(100.0-MineDecayRate)/100.0)
-                      else m^.units:=Trunc(m^.units*(100.0-WebMineDecayRate)/100.0);
+        {4.0a19: was the PHost formula for every host; DecayMineUnits is the
+         same for PHost and takes the THost formula for THost and planets.nu}
+        m^.units:=MaxL(DecayMineUnits(m^.units,(m^.web and 1=1)),0);
       end;
     end;
   end;
@@ -3979,6 +4017,11 @@ begin
     begin
       New(Ships^[i]);
       Ships^[i]^:= h1^;
+        if (Ships^[i]^.owner=player) and (Ships^[i]^.mission>=900) then
+        begin {4.0.27: the real mission; the megacredits are off the ship already}
+          Dec(Ships^[i]^.mission,900);
+          Ships^[i]^.tow_ship:=0;
+        end;
       if (Ships^[i]^.when = today) then
         Ships^[i]^.when := today+1;
     end

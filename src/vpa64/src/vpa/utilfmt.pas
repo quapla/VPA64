@@ -1,4 +1,4 @@
-{
+{$V-}{$I-}{$PACKRECORDS 1}{$CODEALIGN VARMIN=1}{$CODEALIGN VARMAX=1}{$CODEALIGN CONSTMIN=1}{$CODEALIGN CONSTMAX=1}{
   UTILx.DAT format definition. This file is shared between VPA and PCC.
 }
 {$I switches.inc}
@@ -7,7 +7,7 @@ UNIT UtilFmt;
 INTERFACE
 
 {$IFNDEF VPA}
-USES Global;
+USES TPCompat, Global;
 {$ELSE}
 USES VPAData;
 

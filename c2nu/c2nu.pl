@@ -31,6 +31,8 @@
 #    login USER PW  Log in with user Id and password
 #    list           List games (must be logged in)
 #    info [GAME]    Information about a game
+#    query EP K V...     Talk to given endpoint (must be logged in),
+#                   passing the given key/value pairs.
 #if CMD_RST
 #    rst [GAME [TRN]]    Download Nu RST (must be logged in). GAME is the game
 #                   number and can be omitted on second and later uses.
@@ -92,23 +94,28 @@
 #
 #endif
 #  Since the server usually sends gzipped data, this script needs the
-#  'gzip' program in the path to decompress it.
+#  'gzip' program in the path to decompress it (VPA64 version: only if
+#  Perl's IO::Uncompress::Gunzip is missing).
 #
 #  (c) 2011-2012,2016,2017 Stefan Reuther
 #      2023 with additions by Quapla for VPA
 #
 use strict;
+# VPA64 0.4.11: newer Perls (5.22+) warn about spare sprintf arguments; the
+# message templates rely on them
+BEGIN { if ($] >= 5.022) { require warnings; warnings->unimport('redundant') } }
 use Socket;
 use IO::Handle;
 use IO::Socket;
 use bytes;              # without this, perl 5.6.1 doesn't correctly read Unicode stuff
 
-my $VERSION = "0.4.5";
+my $VERSION = "0.4.20";
+our %g_base11;                      # 0.4.14: planet id => [launchers, torpedoes, old launchers, old torpedoes] of type 11
 my $opt_rootDir = "/usr/share/planets";
 my $opt_rst = "c2rst.txt";
 my $opt_trn = "c2trn.txt";
-my $USE_Hulls = 220;
-my $USE_Planets = 510;
+my $USE_Hulls = 232;       # VPA64 4.0: 232 hull types (was 220)
+my $USE_Planets = 2047;    # VPA64 4.0: reads as many planets as the file has (was 510)
 
 # Initialisation
 stateSet('api', 'api.planets.nu');
@@ -155,6 +162,8 @@ if ($cmd eq 'help') {
     doList();
 } elsif ($cmd eq 'info') {
     doInfo();
+} elsif ($cmd eq 'query') {
+    doQuery();
 #if CMD_RST
 } elsif ($cmd =~ /^rst([12]?)$/) {
     doDownloadResult() unless $1 eq '2';
@@ -181,6 +190,12 @@ if ($cmd eq 'help') {
     doWriteVcr()       unless $1 eq '1';
 #endif
 #if CMD_RUNHOST
+} elsif ($cmd eq 'nuini') {
+    # 0.4.16: write VPA64NU.INI again from the saved result (c2rst.txt) without
+    # unpacking - the game files and the orders in them stay untouched.
+    my $parsedReply = jsonParse(readFile($opt_rst));
+    stateCheckReply($parsedReply);
+    makeVPA64NuFile($parsedReply);
 } elsif ($cmd eq 'runhost') {
     doRunHost();
 #endif
@@ -230,6 +245,7 @@ sub doHelp {
 #endif
 #if CMD_RUNHOST
     print "  runhost           run host for solo game\n";
+    print "  nuini             write VPA64NU.INI again from the saved result\n";
 #endif
 #if CMD_SERVE
     print "  serve RST...      serve results locally\n";
@@ -292,8 +308,12 @@ sub doList {
         foreach (@{$parsedReply->{games}}) {
             my $gameName = $_->{game}{name} || '?';
             my $gameNr   = $_->{game}{id}   || 0;
-            my $type     = $_->{game}{gametype} == 2 ? 'Normal' :
-                $_->{game}{gametype} == 1 ? 'Training' : '?';
+            my $type     = !defined($_->{game}{gametype}) ? 'unknown' :
+                $_->{game}{gametype} == 2 ? 'Normal' :
+                $_->{game}{gametype} == 1 ? 'Training' :
+                $_->{game}{gametype} == 100 ? 'Home Sector' :
+                '('.$_->{game}{gametype}.')';
+                # also in code: 3 (team/league??), 4 (melee?), 5 (blitz?), 6 (championship?), 7, 8 (single-player mobile)
             my $race = $_->{player}{raceid} || '?';
 
             # Print
@@ -321,9 +341,11 @@ sub doInfo {
             $game = $_;
         } elsif (/^--?raw$/) {
             $dumper = \&infoShowRaw;
+        } elsif (/^--?brief$/) {
+            $dumper = \&infoShowBrief;     # 0.4.18: for the VPA64 Suite
         } elsif (/^--?help$/) {
             print "Usage:\n";
-            print "  $0 info [GAME] [--raw]\n";
+            print "  $0 info [GAME] [--raw|--brief]\n";
             exit 0;
         } else {
             die "info: invalid parameter '$_'\n";
@@ -336,10 +358,11 @@ sub doInfo {
         die "info: need one parameter, game id\n";
     }
 
-    print "Getting info...\n";
+    print "Getting info...\n" unless $dumper == \&infoShowBrief;
     my $reply = httpCall("POST /game/loadinfo HTTP/1.0\n",
                          httpBuildQuery(gameid => $game,
-                                        apikey => stateGet('apikey')));
+                                        apikey => stateGet('apikey')),
+                         $dumper == \&infoShowBrief);
     my $parsedReply = jsonParse($reply->{BODY});
     if (!$parsedReply->{game}) {
         print "++ Did not get a valid result ++\n";
@@ -348,6 +371,21 @@ sub doInfo {
     }
 }
 
+
+# 0.4.18: the few values the VPA64 Suite needs to see whether a new turn is
+# there: one "info.NAME=VALUE" line each.
+sub infoShowBrief {
+    my $p = shift;
+    my $g = $p->{game};
+    my $clean = sub { my $x = shift; $x = "" unless defined $x; $x =~ s/[\r\n]/ /g; $x };
+    print "info.turn=", ($g->{turn} || 0) + 0, "\n";
+    print "info.status=", $clean->($g->{statusname}), "\n";
+    print "info.timetohost=", $clean->($g->{timetohostshort}), "\n";
+    foreach (@{$p->{players} || []}) {
+        next unless ref($_) eq 'HASH' && $_->{id};
+        print "info.ready.$_->{id}=", ($_->{turnready} ? 1 : 0), "\n";
+    }
+}
 
 sub infoShowPlayers {
     my $p = shift;
@@ -365,6 +403,31 @@ sub infoShowRaw {
     jsonDump(\*STDOUT, $p, "");
 }
 
+
+######################################################################
+#
+#  General Query
+#
+######################################################################
+
+sub doQuery {
+    if (!@ARGV) {
+        die "query: need endpoint name\n";
+    }
+    my $endpoint = shift @ARGV;
+    if ($endpoint !~ m|^/|) {
+        die "query: endpoint must start with '/'\n";
+    }
+    if (@ARGV % 2) {
+        die "query: must have an even number of parameters (key, value)\n";
+    }
+
+    my $reply = httpCall("POST $endpoint HTTP/1.0\n",
+                         httpBuildQuery(apikey => stateGet('apikey'),
+                                        @ARGV),
+                         1);
+    print $reply->{BODY};
+}
 
 
 ######################################################################
@@ -616,29 +679,48 @@ sub makeSpecFile {
 
     # Populate file
     if ($fileName eq 'hullspec.dat') {
-        $count = 0;
+        # Hulls 1..105 keep their number. Every planets.nu hull above 105 gets a
+        # slot of its own in 106..$numEntries. A slot once assigned (remembered in
+        # the state file) is kept, so hull numbers stay the same from turn to turn
+        # even when planets.nu adds hulls or changes the order of its list.
+        my %slotOf;      # nu hull id -> slot
+        my %slotUsed;    # slot -> nu hull id
+        # 1st pass: keep remembered slots; if two hulls remember the same slot
+        # (older versions did that), the first one in the list keeps it
+        foreach my $e (@$replyPart) {
+            next if $e->{id} <= 105;
+            my $slot = stateGet($e->{id});
+            if ($slot =~ /^\d+$/ && $slot > 105 && $slot <= $numEntries && !exists $slotUsed{$slot}) {
+                $slotOf{$e->{id}} = $slot;
+                $slotUsed{$slot} = $e->{id};
+            }
+        }
+        # 2nd pass: the others get the lowest free slot
         $countID = 105;
-        if ($numEntries>$USE_Hulls)  {
-            print "VPA V3.80 Can handle max. $USE_Hulls Shiphulls (yet) - contact VPA-Crew to fix\n";
+        foreach my $e (@$replyPart) {
+            next if $e->{id} <= 105 || exists $slotOf{$e->{id}};
+            do { $countID += 1 } while (exists $slotUsed{$countID});
+            if ($countID > $numEntries) {
+                print "WARNING: no free hull slot for hull $e->{id} ($e->{name}); VPA64 handles $numEntries hull types\n";
+                next;
+            }
+            $slotOf{$e->{id}} = $countID;
+            $slotUsed{$countID} = $e->{id};
         }
         foreach my $e (@$replyPart) {
             $count += 1;
-            # now VPA can handle all 220 shiphulls
-            if (($e->{id} > 0) && ($countID <= $numEntries)) {
-                if ($e->{id} <= 105) {
-                    $HullID = $e->{id}
-                } else {
-                    # Map ID > 105
-                    $countID += 1;
-                    stateSet($e->{id}, $countID);
-                    $HullID = $countID;
-                    #print "ID $e->{id} is $e->{name} as NEWHull $countID done\n";
-                }
-                foreach (sort keys %$e) {
-                    if (exists $fieldToSlot{$_}) {
-                        $file[$HullID - 1][$fieldToSlot{$_}] = $e->{$_};
-                        #print "ID $e->{id} is $e->{name} as NEWHull $HullID done\n";
-                    }
+            next if $e->{id} <= 0;
+            if ($e->{id} <= 105) {
+                $HullID = $e->{id};
+            } elsif (exists $slotOf{$e->{id}}) {
+                $HullID = $slotOf{$e->{id}};
+                stateSet($e->{id}, $HullID);
+            } else {
+                next;
+            }
+            foreach (sort keys %$e) {
+                if (exists $fieldToSlot{$_}) {
+                    $file[$HullID - 1][$fieldToSlot{$_}] = $e->{$_};
                 }
             }
         }
@@ -897,7 +979,13 @@ sub makeUtilData {
     # Since we're getting all planets, we must filter here
     foreach my $planet (@{$parsedReply->{rst}{planets}}) {
         next if $planet->{ownerid} == $player || $planet->{ownerid} == 0 ;
-        utilWrite(12, pack("v5V8", $planet->{id}, $planet->{ownerid}, $planet->{temp}, $planet->{nativetype}, 
+        # 0.4.20: the owner as race (was the player number of planets.nu: in a game
+        # where the Robots are player 2 VPA64 showed "Lizard"); an unknown
+        # temperature (-1) as 101, which VPA64 takes as "not known" (was shown as "Cool -1")
+        utilWrite(12, pack("v5V8", $planet->{id}, rstMapOwnerToRace($parsedReply, $planet->{ownerid}),
+        (defined($planet->{temp}) && $planet->{temp} >= 0 ? $planet->{temp} : 101),
+        (defined($planet->{nativeclans}) && $planet->{nativeclans} < 0 ? 65535 : $planet->{nativetype}),   # natives not known
+
         $planet->{nativegovernment}, $planet->{nativeclans}*100, $planet->{neutronium}, $planet->{tritanium},
         $planet->{duranium}, $planet->{molybdenum}, $planet->{clans}*100, $planet->{supplies},$planet->{megacredits} ));
     }
@@ -913,7 +1001,9 @@ sub makeUtilData {
     #+34     DWORD   Supplies
     #+38     DWORD   Money
 
-    foreach my $stars (@{$parsedReply->{rst}{stars}}) {
+    # 0.4.15: VPA64 4.1.1 draws the star clusters itself (VPA64NU.INI, [STARS]);
+    # they are no longer written as Ufo, which showed only one circle per star.
+    foreach my $stars (()) {
         utilWrite(33, pack("v7A20A20A20v", $stars->{id}, $stars->{x}, $stars->{y}, 1, $stars->{radius}, 0, 0,
                       $stars->{name}, "Radius:", pack('L', $stars->{radius}), 0));
         utilWrite(33, pack("v7A20A20A20v", $stars->{id}, $stars->{x}, $stars->{y}, 2, int(sqrt($stars->{mass}) + 0.5), 0, 0,
@@ -1040,6 +1130,7 @@ sub doUnpack {
     my ($bdat, $bdis) = unpPackBases($parsedReply, $player, $pControl, $pAdjust);
     unpWriteFile("bdata$race.dat", $bdat, $datSig);
     unpWriteFile("bdata$race.dis", $bdis, $disSig);
+    unpWriteBase11($race);              # 0.4.14
 
     # Planets
     my ($pdat, $pdis) = unpPackPlanets($parsedReply, $player, $pControl, $pAdjust);
@@ -1282,6 +1373,27 @@ sub unpPackBases {
             $pAdjust->{$adjkey}{molybdenumUsed} += $stock->{builtamount};
         }
 
+        # 0.4.14: launchers and torpedoes of type 11 (Quantum). BDATA has no
+        # place for them; they go to VPA64BASEn.INI (see unpWriteBase11).
+        {
+            my $tube = asearch($parsedReply->{rst}{torpedos}, "id", 11);
+            if (defined($tube)) {
+                my $ls = unpFindStock($base->{id}, $parsedReply, 4, 11);
+                my $ts = unpFindStock($base->{id}, $parsedReply, 5, 11);
+                my $lnew = $ls->{amount};
+                my $lold = $ls->{amount} - $ls->{builtamount};
+                unpAddCost($pAdjust, $adjkey, $ls->{builtamount}, $tube, 'launchercost');
+                my $tnew = $ts->{amount};
+                my $told = $ts->{amount} - $ts->{builtamount};
+                unpAdjustProduce(\$told, $pAdjust, $adjkey, "torp11Built");
+                $pAdjust->{$adjkey}{cashUsed} += $ts->{builtamount} * $tube->{torpedocost};
+                $pAdjust->{$adjkey}{tritaniumUsed} += $ts->{builtamount};
+                $pAdjust->{$adjkey}{duraniumUsed} += $ts->{builtamount};
+                $pAdjust->{$adjkey}{molybdenumUsed} += $ts->{builtamount};
+                $g_base11{$base->{planetid}} = [$lnew, $tnew, $lold, $told];
+            }
+        }
+
         # Fighters
         {
             my $new = $base->{fighters};
@@ -1519,7 +1631,10 @@ sub unpPackShips {
                 $msn = pack("v", $ship->{mission});
             }
             $msn .= pack("v", rstMapOwnerToRace($parsedReply, $ship->{enemy}));
-            $msn .= pack("v", $ship->{mission} == 6 ? $ship->{mission1target} : $addtarget);
+            # VPA64 4.0a8: missions from 15 up (VPA number 16 up) keep both targets:
+            # mission1target in the intercept slot ("I"), mission2target in the tow slot ("T")
+            $msn .= pack("v", $ship->{mission} == 6 ? $ship->{mission1target} :
+                              ($ship->{mission} >= 15 && !$addmission) ? $ship->{mission2target} : $addtarget);
             
             $dat .= $msn;
             $dis .= $msn;
@@ -1574,7 +1689,7 @@ sub unpPackShips {
             #}
 
             # Remainder of mission
-            $msn = pack("v", $ship->{mission} == 7 ? $ship->{mission1target} : 0);
+            $msn = pack("v", ($ship->{mission} == 7 || $ship->{mission} >= 15) ? $ship->{mission1target} : 0);
             $dat .= $msn;
             $dis .= $msn;
 
@@ -1606,6 +1721,52 @@ sub unpPackShips {
 }
 
 # Find a stock
+# 0.4.14: VPA64BASEn.INI - launchers and torpedoes of type 11 on the own
+# starbases.  [NOW] is what VPA64 changes, [OLD] the beginning of the turn.
+sub unpWriteBase11 {
+    my $race = shift;
+    my $nl = "\r\n";
+    print "Writing VPA64BASE$race.INI...\n";
+    open(my $out, ">", "VPA64BASE$race.INI") or do { print "WARNING: cannot write VPA64BASE$race.INI: $!\n"; return; };
+    binmode $out;
+    print $out "; launchers and torpedoes of type 11 (Quantum) on the own starbases$nl";
+    print $out "; planet=launchers,torpedoes   [NOW] as ordered, [OLD] at the beginning of the turn$nl";
+    print $out "[NOW]$nl";
+    print $out "$_=$g_base11{$_}[0],$g_base11{$_}[1]$nl" foreach sort { $a <=> $b } keys %g_base11;
+    print $out "[OLD]$nl";
+    print $out "$_=$g_base11{$_}[2],$g_base11{$_}[3]$nl" foreach sort { $a <=> $b } keys %g_base11;
+    close $out;
+}
+
+# 0.4.14: maketurn - take tube11/torp11 of every base from VPA64BASEn.INI [NOW];
+# without the file (or without a line for the base) the stock stays as it was.
+sub mktLoadBase11 {
+    my $race = shift;
+    my $pBases = shift;
+    my $parsedReply = shift;
+    my %now;
+    if (open(my $in, "<", "VPA64BASE$race.INI")) {
+        my $sec = '';
+        while (<$in>) {
+            s/[\r\n]+$//;
+            if (/^\[(\w+)\]/) { $sec = uc($1); next; }
+            if ($sec eq 'NOW' && /^\s*(\d+)\s*=\s*(-?\d+)\s*,\s*(-?\d+)/) { $now{$1} = [$2, $3]; }
+        }
+        close $in;
+    }
+    foreach my $bb (@$pBases) {
+        my $origBase = asearch($parsedReply->{rst}{starbases}, 'planetid', $bb->{id});
+        next if !defined($origBase);
+        if (exists $now{$bb->{id}}) {
+            $bb->{tube11} = $now{$bb->{id}}[0];
+            $bb->{torp11} = $now{$bb->{id}}[1];
+        } else {
+            $bb->{tube11} = unpFindStock($origBase->{id}, $parsedReply, 4, 11)->{amount};
+            $bb->{torp11} = unpFindStock($origBase->{id}, $parsedReply, 5, 11)->{amount};
+        }
+    }
+}
+
 sub unpFindStock {
     my $baseId = shift;
     my $parsedReply = shift;
@@ -1726,14 +1887,236 @@ sub makeVPAfiles{
     #stateSet('unlimitedfuel', $unlimitedfuel);
     #stateSet('unlimitedammo', $unlimitedammo);
     #stateSet('nosupplies', $nosupplies);
-    print "Updating VPAADDON.INI...\n";
-    stateVPA('VPAADDON', 'NU', "Yes");
-    stateVPA('VPAADDON', 'NU-UnlimitedFuel', $unlimitedfuel ? "Yes" : "No");
-    stateVPA('VPAADDON', 'NU-UnlimitedAmmo', $unlimitedammo ? "Yes" : "No");
-    stateVPA('VPAADDON', 'NU-NoSupplies', $nosupplies ? "Yes" : "No");
-    stateVPA('VPAADDON', 'NU-DirectTransferAmmo', $DirectTransferAmmo ? "Yes" : "No");
-    stateVPA('VPAADDON', 'NU-DirectTransferMC', $DirectTransferMC ? "Yes" : "No");
-    stateVPA('VPAADDON', 'NU-NuIonStorms', $NuIonStorms ? "Yes" : "No");
+    # VPA64 4.0a5: the file is called VPA64ADDON.INI; an existing VPAADDON.INI is taken over once
+    if (!-e "VPA64ADDON.ini" && -e "VPAADDON.ini") {
+        if (open(my $in, "<", "VPAADDON.ini") and open(my $out, ">", "VPA64ADDON.ini")) {
+            binmode $in; binmode $out;
+            print $out $_ while <$in>;
+            close $in; close $out;
+        }
+    }
+    print "Updating VPA64ADDON.INI...\n";
+    stateVPA('VPA64ADDON', 'NU', "Yes");
+    stateVPA('VPA64ADDON', 'NU-UnlimitedFuel', $unlimitedfuel ? "Yes" : "No");
+    stateVPA('VPA64ADDON', 'NU-UnlimitedAmmo', $unlimitedammo ? "Yes" : "No");
+    stateVPA('VPA64ADDON', 'NU-NoSupplies', $nosupplies ? "Yes" : "No");
+    stateVPA('VPA64ADDON', 'NU-DirectTransferAmmo', $DirectTransferAmmo ? "Yes" : "No");
+    stateVPA('VPA64ADDON', 'NU-DirectTransferMC', $DirectTransferMC ? "Yes" : "No");
+    stateVPA('VPA64ADDON', 'NU-NuIonStorms', $NuIonStorms ? "Yes" : "No");
+    makeVPA64NuFile($parsedReply);
+}
+
+# 0.4.10: is advantage $adv active for the player?  Same rule as the planets.nu
+# client (Advantages.IsActive).
+sub nuAdvActive {
+    my ($parsedReply, $adv) = @_;
+    my $player = $parsedReply->{rst}{player};
+    my $set = $parsedReply->{rst}{settings};
+    return 0 if !$player || !$player->{raceid};
+    my $raceid = $player->{raceid};
+    if (!$player->{activeadvantages} || (!$set->{campaignmode} && !$set->{presetadvantages})) {
+        return ($raceid == 8 && $set->{starbasefightertransfer}) ? 1 : 0 if $adv == 57;
+        return ($raceid == 4 && $set->{fascistdoublebeams}) ? 1 : 0      if $adv == 36;
+        return ($raceid == 3 && $set->{superspyadvanced}) ? 1 : 0        if $adv == 62;
+        return ($raceid == 3 && $set->{cloakandintercept}) ? 1 : 0       if $adv == 63;
+        return ($raceid == 1 && $set->{quantumtorpedos}) ? 1 : 0         if $adv == 79;
+        return ($raceid == 8 && $set->{galacticpower}) ? 1 : 0           if $adv == 77;
+        return ($raceid == 9 && $set->{hardenedmines}) ? 1 : 0           if $adv == 70;
+        my $race = asearch($parsedReply->{rst}{races}, 'id', $raceid);
+        return 0 if !defined($race) || !defined($race->{baseadvantages});
+        return scalar(grep { $_ eq $adv } split(/,/, $race->{baseadvantages})) ? 1 : 0;
+    }
+    return scalar(grep { $_ eq $adv } split(/,/, $player->{activeadvantages})) ? 1 : 0;
+}
+
+# 0.4.12: "2/21/2023 10:00:00 PM" -> seconds (as if UTC); undef if not a date
+sub nuParseDate {
+    my $d = shift;
+    return undef unless defined($d) && $d =~ m|^\s*(\d+)/(\d+)/(\d+)\s+(\d+):(\d+):(\d+)\s*([AP]M)?\s*$|i;
+    my ($mo, $da, $ye, $h, $mi, $se, $ap) = ($1, $2, $3, $4, $5, $6, $7);
+    if (defined($ap)) {
+        $h = 0 if $h == 12;
+        $h += 12 if uc($ap) eq 'PM';
+    }
+    return undef if $ye < 1971 || $mo < 1 || $mo > 12 || $da < 1 || $da > 31;
+    # days since 1970-01-01 (civil calendar), no modules needed
+    my ($y, $m) = ($ye, $mo);
+    if ($m <= 2) { $y--; $m += 12 }
+    my $days = 365*$y + int($y/4) - int($y/100) + int($y/400) + int((153*($m-3)+2)/5) + $da - 719469;
+    return (($days*24 + $h)*60 + $mi)*60 + $se;
+}
+
+# 0.4.10: VPA64NU.INI - everything VPA64 needs to know about a planets.nu game
+# beyond the VGAP3 files: advantages, all game settings, hull numbers.
+# Rewritten completely on every unpack.
+sub makeVPA64NuFile {
+    my $parsedReply = shift;
+    my $rst = $parsedReply->{rst};
+    my $set = $rst->{settings};
+    my $nl = "\r\n";
+    print "Writing VPA64NU.INI...\n";
+    open(my $out, ">", "VPA64NU.INI") or do { print "WARNING: cannot write VPA64NU.INI: $!\n"; return; };
+    binmode $out;
+    print $out "; planets.nu game data for VPA64 - written by c2nu.pl $VERSION on every unpack, do not edit$nl";
+    print $out "[GAME]$nl";
+    print $out "Id = $rst->{game}{id}$nl";
+    print $out "Turn = $set->{turn}$nl";
+    print $out "Player = $rst->{player}{id}$nl";
+    print $out "Race = $rst->{player}{raceid}$nl";
+    my $race = asearch($rst->{races}, 'id', $rst->{player}{raceid});
+    print $out "RaceHulls = ", (defined($race) && defined($race->{hulls}) ? $race->{hulls} : ""), $nl;
+    print $out "Artifacts = ", (ref($rst->{artifacts}) eq 'ARRAY' ? scalar(@{$rst->{artifacts}}) : 0), $nl;
+    print $out "Wormholes = ", (ref($rst->{wormholes}) eq 'ARRAY' ? scalar(@{$rst->{wormholes}}) : 0), $nl;
+    # 0.4.12: next host run.  planets.nu sends 'nexthost' and 'lastloadeddate'
+    # (= the server's clock at the moment of this download) in server time.
+    # Their difference is the time left; added to this computer's clock it
+    # gives the next host run independent of time zones (NextHostUnix, seconds
+    # since 1970 UTC; 0 = no fixed time, e.g. "turns when you are ready").
+    {
+        my $g = $rst->{game};
+        my $clean = sub { my $x = shift; $x = "" unless defined $x; $x =~ s/[\r\n]/ /g; $x };
+        my $nhu = 0;
+        my $t1 = nuParseDate($g->{nexthost});
+        my $t0 = nuParseDate($g->{lastloadeddate});
+        if (defined($t1) && defined($t0) && $t1 > 946684800 && $t1 < 7226582400) {
+            $nhu = time() + ($t1 - $t0);
+        }
+        print $out "HostDays = ", $clean->($g->{hostdays}), $nl;
+        print $out "HostTime = ", $clean->($g->{hosttime}), $nl;
+        print $out "NextHost = ", $clean->($g->{nexthost}), $nl;
+        print $out "LastHost = ", $clean->($g->{lasthostdate}), $nl;
+        print $out "TimeToHost = ", $clean->($g->{timetohost}), $nl;
+        print $out "TimeToHostShort = ", $clean->($g->{timetohostshort}), $nl;
+        print $out "NextHostUnix = $nhu$nl";
+    }
+
+    print $out "${nl}; number = Yes (active for you) / No ; name$nl";
+    print $out "[ADVANTAGES]$nl";
+    if (ref($rst->{advantages}) eq 'ARRAY') {
+        foreach my $a (sort { $a->{id} <=> $b->{id} } @{$rst->{advantages}}) {
+            my $name = defined($a->{name}) ? $a->{name} : "";
+            $name =~ s/[\r\n;]/ /g;
+            print $out "$a->{id} = ", (nuAdvActive($parsedReply, $a->{id}) ? "Yes" : "No"), " ; $name$nl";
+        }
+    }
+
+    print $out "${nl}; all game settings as planets.nu sends them (1 = yes, 0 = no)$nl";
+    print $out "[SETTINGS]$nl";
+    foreach my $k (sort keys %$set) {
+        my $v = $set->{$k};
+        next if ref($v);
+        next if $k =~ /password/i;
+        $v = "" if !defined($v);
+        $v =~ s/[\r\n]/ /g;
+        print $out "$k = $v$nl";
+    }
+
+    print $out "${nl}; hull number in VPA64 (place in HULLSPEC.DAT) = hull number at planets.nu$nl";
+    print $out "[HULLS]$nl";
+    if (ref($rst->{hulls}) eq 'ARRAY') {
+        my %line;
+        foreach my $h (@{$rst->{hulls}}) {
+            my $slot = $h->{id} <= 105 ? $h->{id} : stateGet($h->{id});
+            next if !defined($slot) || $slot eq '';
+            $line{$slot} = $h->{id};
+        }
+        print $out "$_ = $line{$_}$nl" foreach sort { $a <=> $b } keys %line;
+
+        # 0.4.13: hull abilities that change combat (taken from the 'special' text)
+        #   G gravitonic   E elusive   S squadron   P planet immunity
+        print $out "${nl}; hull number in VPA64 = abilities: G gravitonic, E elusive, S squadron, P planet immunity$nl";
+        print $out "[HULLFLAGS]$nl";
+        my %flag;
+        foreach my $h (@{$rst->{hulls}}) {
+            my $slot = $h->{id} <= 105 ? $h->{id} : stateGet($h->{id});
+            next if !defined($slot) || $slot eq '';
+            my $sp = defined($h->{special}) ? $h->{special} : '';
+            my $f = '';
+            $f .= 'G' if $sp =~ /\bGravitonic\b/i;
+            $f .= 'E' if $sp =~ /\bElusive\b/i;
+            $f .= 'S' if $sp =~ /\bSquadron\b/i;
+            $f .= 'P' if $sp =~ /\bPlanet Immunity\b/i;
+            $flag{$slot} = $f if $f ne '';
+        }
+        print $out "$_ = $flag{$_}$nl" foreach sort { $a <=> $b } keys %flag;
+    }
+
+    # 0.4.15: stellar cartography for the map of VPA64 4.1.1
+    my $clean = sub { my $t = defined($_[0]) ? $_[0] : ''; $t =~ s/[\r\n,;=]/ /g; $t =~ s/[^\x20-\x7e]/?/g; return substr($t, 0, 20); };
+    my $num = sub { my $v = $_[0]; return (defined($v) && $v =~ /^-?\d+(\.\d+)?$/) ? int($v) : 0; };
+    print $out "${nl}; star clusters: id = x,y,radius of the core,mass,temperature,name   (radiation reaches to sqrt(mass))$nl";
+    print $out "[STARS]$nl";
+    if (ref($rst->{stars}) eq 'ARRAY') {
+        print $out "$_->{id} = ", join(",", map { $num->($_) } @$_{qw(x y radius mass temp)}), ",", $clean->($_->{name}), $nl
+            foreach sort { $a->{id} <=> $b->{id} } @{$rst->{stars}};
+    }
+    print $out "${nl}; nebula circles: id = x,y,radius,intensity,gas,name$nl";
+    print $out "[NEBULAS]$nl";
+    if (ref($rst->{nebulas}) eq 'ARRAY') {
+        print $out "$_->{id} = ", join(",", map { $num->($_) } @$_{qw(x y radius intensity gas)}), ",", $clean->($_->{name}), $nl
+            foreach sort { $a->{id} <=> $b->{id} } @{$rst->{nebulas}};
+    }
+    print $out "${nl}; black holes: id = x,y,radius of the core,width of one of the 9 bands,name$nl";
+    print $out "[BLACKHOLES]$nl";
+    if (ref($rst->{blackholes}) eq 'ARRAY') {
+        print $out "$_->{id} = ", join(",", map { $num->($_) } @$_{qw(x y coreradius bandradius)}), ",", $clean->($_->{name}), $nl
+            foreach sort { $a->{id} <=> $b->{id} } @{$rst->{blackholes}};
+    }
+    print $out "${nl}; planetoids in debris disks: planet = value of 'debrisdisk' (above 1: radius of the disk around this planetoid)$nl";
+    print $out "[DEBRIS]$nl";
+    if (ref($rst->{planets}) eq 'ARRAY') {
+        print $out "$_->{id} = ", $num->($_->{debrisdisk}), $nl
+            foreach sort { $a->{id} <=> $b->{id} } grep { $_->{debrisdisk} && $_->{debrisdisk} > 0 } @{$rst->{planets}};
+    }
+
+    # 0.4.17: wormholes and the kind of each starbase for VPA64 4.1.14
+    print $out "${nl}; wormholes: id = x,y,target x,target y,stability,turn of the last scan,name   (target 0,0 = other end not known)$nl";
+    print $out "[WORMHOLES]$nl";
+    if (ref($rst->{wormholes}) eq 'ARRAY') {
+        print $out "$_->{id} = ", join(",", map { $num->($_) } @$_{qw(x y targetx targety stability turn)}), ",", $clean->($_->{name}), $nl
+            foreach sort { $a->{id} <=> $b->{id} } grep { ref($_) eq 'HASH' && defined($_->{id}) } @{$rst->{wormholes}};
+    }
+    # 0.4.19: what planets.nu gives with every recorded fight, for the replay in VPA64 4.1.15
+    print $out "${nl}; recorded fights, in the order of VCRx.DAT: number = left, then right:$nl";
+    print $out ";   beam kill bonus, beam charge rate, torpedo charge rate, torpedo miss percent, crew defense percent$nl";
+    print $out "[VCRS]$nl";
+    if (ref($rst->{vcrs}) eq 'ARRAY') {
+        my $n = 0;
+        foreach my $vcr (@{$rst->{vcrs}}) {
+            $n++;
+            next unless ref($vcr) eq 'HASH';
+            my @v;
+            foreach my $side (qw(left right)) {
+                my $o = ref($vcr->{$side}) eq 'HASH' ? $vcr->{$side} : {};
+                push @v, defined($o->{beamkillbonus}) ? $num->($o->{beamkillbonus}) : (($o->{raceid} || 0) == 5 ? 3 : 1);
+                push @v, $num->($o->{beamchargerate}) || 1;
+                push @v, $num->($o->{torpchargerate}) || 1;
+                push @v, defined($o->{torpmisspercent}) && $o->{torpmisspercent} ne '' ? $num->($o->{torpmisspercent}) : 35;
+                push @v, $num->($o->{crewdefensepercent});
+            }
+            print $out "$n = ", join(",", @v), $nl;
+        }
+    }
+
+    print $out "${nl}; starbases: planet = kind (0 normal, 1 radiation shielded, 2 mining station, 3 command center)$nl";
+    print $out "[BASETYPES]$nl";
+    if (ref($rst->{starbases}) eq 'ARRAY') {
+        print $out "$_->{planetid} = ", $num->($_->{starbasetype}), $nl
+            foreach sort { $a->{planetid} <=> $b->{planetid} } grep { ref($_) eq 'HASH' && $_->{planetid} } @{$rst->{starbases}};
+    }
+
+    # 0.4.13: combat range of the torpedo types (300 unless planets.nu says otherwise)
+    if (ref($rst->{torpedos}) eq 'ARRAY') {
+        print $out "${nl}; torpedo type = combat range$nl";
+        print $out "[TORPS]$nl";
+        foreach my $t (sort { $a->{id} <=> $b->{id} } @{$rst->{torpedos}}) {
+            next if $t->{id} < 1 || $t->{id} > 11;
+            my $r = $t->{combatrange};
+            $r = 300 if !defined($r) || $r !~ /^\d+$/ || $r == 0;
+            print $out "$t->{id} = $r$nl";
+        }
+    }
+    close $out;
 }
 
 ### Open VPA-Inifile
@@ -1763,7 +2146,7 @@ sub stateVPA {
     }
 
     # Print missing keys
-    if (!$host && ($file eq "VPAADDON")) {
+    if (!$host && ($file eq "VPA64ADDON")) {
         print OUT "[HOST]\n";
     }
     if (!$found) {
@@ -1852,6 +2235,7 @@ sub doServe {
 
     # Load
     my %rsts;
+    my $account = {};
     foreach (@rsts) {
         my $data = readFile($_);
         print "Parsing $_...\n";
@@ -1862,16 +2246,23 @@ sub doServe {
                || $data =~ s/\Avar\s+\S+\s*=\s*//sg)
         { }
 
+        # Some of my test RSTs have "success":"true" instead of "success":true which confuses c2ng
+        $data =~ s/"true"/true/g;
+
         my $rst = jsonParse($data);
         my $id = $rst->{rst}{game}{id};
-        if (!$id) {
-            die "$_: not a result file\n";
+        my $turn = $rst->{rst}{game}{turn};
+        if ($id && $turn) {
+            if (exists $rsts{$id}{$turn}) {
+                die "$_: duplicate result file; cannot serve these files in one go\n";
+            }
+            $rsts{$id}{$turn} = $rst;
+            print "\tGame $id: $rst->{rst}{game}{name}, turn $rst->{rst}{game}{turn}\n";
+        } elsif ($rst->{account}) {
+            $account = $rst;
+        } else {
+            die "$_: not a result or account file\n";
         }
-        if (exists $rsts{$id}) {
-            die "$_: duplicate game identifier; cannot serve these files in one go\n";
-        }
-        $rsts{$id} = $rst;
-        print "\tGame $id: $rst->{rst}{game}{name}, turn $rst->{rst}{game}{turn}\n";
     }
 
     # Serve
@@ -1924,7 +2315,7 @@ sub doServe {
             }
 
             # Handle request
-            my $response = srvHandleRequest(\%rsts, $url, \%params);
+            my $response = srvHandleRequest(\%rsts, $account, $url, \%params);
             if (defined($response)) {
                 print $client $response;
             } else {
@@ -1944,20 +2335,32 @@ sub doServe {
 
 sub srvHandleRequest {
     # Handle a single request. Returns the whole request message (or undef).
-    my ($rsts, $url, $param) = @_;
+    my ($rsts, $account, $url, $param) = @_;
     if ($url eq '/') {
         return srvWrapText("\"c2nu server\"");
     } elsif ($url eq '/account/login') {
         return srvWrapText('{"success":true,"apikey":"1234"}');
+    } elsif ($url eq '/account/load') {
+        return srvWrapText(jsonFormat($account));
     } elsif ($url eq '/account/mygames') {
         my @list;
         foreach (sort keys %$rsts) {
-            push @list, {game => $rsts->{$_}{rst}{game},
-                         player => $rsts->{$_}{rst}{player}};
+            my $k = getNewest($rsts->{$_});
+            push @list, {game => $k->{rst}{game},
+                         player => $k->{rst}{player}};
         }
         return srvWrapText(jsonFormat({games=>\@list}));
     } elsif ($url eq '/game/loadturn' && exists $rsts->{$param->{gameid}}) {
-        return srvWrapText(jsonFormat($rsts->{$param->{gameid}}));
+        my $k = $rsts->{$param->{gameid}};
+        if (exists $param->{turn}) {
+            if (exists $k->{$param->{turn}}) {
+                return srvWrapText(jsonFormat($k->{$param->{turn}}));
+            } else {
+                return undef;
+            }
+        } else {
+            return srvWrapText(jsonFormat(getNewest($k)));
+        }
     } else {
         return undef;
     }
@@ -2108,7 +2511,8 @@ sub rstPackShips {
                 $p .= pack("v", $ship->{mission});
             }
             $p .= pack("v", rstMapOwnerToRace($parsedReply, $ship->{enemy}));
-            $p .= pack("v", $ship->{mission} == 6 ? $ship->{mission1target} : $addtarget);
+            $p .= pack("v", $ship->{mission} == 6 ? $ship->{mission1target} :
+                            ($ship->{mission} >= 15 && !$addmission) ? $ship->{mission2target} : $addtarget);
 #           Set Ship names to Hullname -> make a switch for it?
 #            my $newname = gethullname($parsedReply, $ship->{hullid});
 #            $p .= rstPackFields($ship, "v3", qw(damage crew clans));
@@ -2152,7 +2556,8 @@ sub rstPackShips {
             }
 
             $p .= pack("v", $ship->{mission} ==   7 ? $ship->{mission1target} : 
-                            $ship->{mission} == 907 ? $ship->{mission1target} : 0);
+                            $ship->{mission} == 907 ? $ship->{mission1target} :
+                            $ship->{mission} >= 15  ? $ship->{mission1target} : 0);
 
             if ($ship->{megacredits} >= 65536) {
               print "WARNING VPA handles max 65K cash: Ship: $ship->{id} has $ship->{megacredits} megacredits. Do not alter.\n";
@@ -2430,7 +2835,7 @@ sub MsgMakeScore {
 
     for (my $i = 1; $i < 12; ++$i) {
       $Racename = rstMapOwnerToRaceName($parsedReply, $i);
-      if ($scores[$i] > 0) {
+      if (($scores[$i] || 0) > 0) {
         if ($change[$i] >= 0) { 
           $plus = "+"; 
         } else { 
@@ -2439,7 +2844,7 @@ sub MsgMakeScore {
         }
         $text .= "$Racename ($player[$i]): $scores[$i] ($plus $change[$i])\n";
       } else {
-        $text .= "$Racename ($player[$i]): -\n";
+        $text .= "$Racename (" . (defined($player[$i]) ? $player[$i] : "-") . "): -\n";
       }
     }
 
@@ -2497,7 +2902,7 @@ sub rstSynthesizeMessages {
                                  [fightorfail        => "FOF Minimum Planets:  %s"],
                                  [fofincrement       => "FOF increment:        %s"],
                                  [fofaccelrate       => "FOF accelerte:        %s"],
-                                 [fofbyteam          => "Fight by Team:        ". ($parsedReply->{rst}{settings}{fofbyteam} == 1 ? "Yes" : "No")],
+                                 [fofbyteam          => "Fight by Team:        %y"],
                                  [fofaccelstartturn  => "FOF Accel Start Turn: %s"],
                                  [fofaccelstartdate  => "FOF Accel Start Date: %s"],
 
@@ -2519,7 +2924,7 @@ sub rstSynthesizeMessages {
                                  "\n",
                                  [mapwidth           => "Map width                     %s"],
                                  [mapheight          => "Map height                    %s"],
-                                 [sphere             => "Wrap                          ". ($parsedReply->{rst}{settings}{sphere} == 1 ? "Yes" : "No")],
+                                 [sphere             => "Wrap                          %y"],
                                  "\n",
                                  [maxallies          => "Maximum allies                %s"],
                                  [numplanets         => "Number of planets             %s"],
@@ -2529,23 +2934,23 @@ sub rstSynthesizeMessages {
 
     $text = rstSynthesizeMessage("(-g0000)<<< Host Configuration (2)>>>",
                                  $parsedReply->{rst}{settings},
-                                 [campaignmode            => "Campaign Mode                 ". ($parsedReply->{rst}{settings}{campaignmode} == 1 ? "Yes" : "No")],
-                                 [fascistdoublebeams      => "Fascist Double Beams          ". ($parsedReply->{rst}{settings}{fascistdoublebeams} == 1 ? "Yes" : "No")],
-                                 [starbasefightertransfer => "Starbase Fighter Transfer     ". ($parsedReply->{rst}{settings}{starbasefightertransfer} == 1 ? "Yes" : "No")],
-                                 [superspyadvanced        => "Superspy Advanced             ". ($parsedReply->{rst}{settings}{superspyadvanced} == 1 ? "Yes" : "No")],
-                                 [cloakandintercept       => "Cloak and intercept           ". ($parsedReply->{rst}{settings}{cloakandintercept} == 1 ? "Yes" : "No")],
-                                 [quantumtorpedos         => "Quantumtorpedos               ". ($parsedReply->{rst}{settings}{quantumtorpedos} == 1 ? "Yes" : "No")],
-                                 [galacticpower           => "Galacticpower                 ". ($parsedReply->{rst}{settings}{galacticpower} == 1 ? "Yes" : "No")],
+                                 [campaignmode            => "Campaign Mode                 %y"],
+                                 [fascistdoublebeams      => "Fascist Double Beams          %y"],
+                                 [starbasefightertransfer => "Starbase Fighter Transfer     %y"],
+                                 [superspyadvanced        => "Superspy Advanced             %y"],
+                                 [cloakandintercept       => "Cloak and intercept           %y"],
+                                 [quantumtorpedos         => "Quantumtorpedos               %y"],
+                                 [galacticpower           => "Galacticpower                 %y"],
                                  "\n",
-                                 [cloningenabled          => "Cloning enabled               ". ($parsedReply->{rst}{settings}{cloningenabled} == 1 ? "Yes" : "No")],
-                                 [unlimitedfuel           => "unlimited Fuel                ". ($parsedReply->{rst}{settings}{unlimitedfuel} == 1 ? "Yes" : "No")],
-                                 [unlimitedammo           => "unlimited Ammo                ". ($parsedReply->{rst}{settings}{unlimitedammo} == 1 ? "Yes" : "No")],
+                                 [cloningenabled          => "Cloning enabled               %y"],
+                                 [unlimitedfuel           => "unlimited Fuel                %y"],
+                                 [unlimitedammo           => "unlimited Ammo                %y"],
                                  "\n",
-                                 [nosupplies              => "no Supplies                   ". ($parsedReply->{rst}{settings}{nosupplies} == 1 ? "Yes" : "No")],
-                                 [nowarpwells             => "no Warpwells                  ". ($parsedReply->{rst}{settings}{nowarpwells} == 1 ? "Yes" : "No")],
-                                 [directtransfermc        => "direct transfer MC            ". ($parsedReply->{rst}{settings}{directtransfermc} == 1 ? "Yes" : "No")],
-                                 [directtransferammo      => "direct transfer Ammo          ". ($parsedReply->{rst}{settings}{directtransferammo} == 1 ? "Yes" : "No")],
-                                 [nuionstorms             => "NU-Ionstorms (Cloud)          ". ($parsedReply->{rst}{settings}{nuionstorms} == 1 ? "Yes" : "No")]);
+                                 [nosupplies              => "no Supplies                   %y"],
+                                 [nowarpwells             => "no Warpwells                  %y"],
+                                 [directtransfermc        => "direct transfer MC            %y"],
+                                 [directtransferammo      => "direct transfer Ammo          %y"],
+                                 [nuionstorms             => "NU-Ionstorms (Cloud)          %y"]);
 
 
     push @result, rstEncryptMessage($text) if defined($text);
@@ -2597,7 +3002,13 @@ sub rstSynthesizeMessage {
     foreach (@_) {
         if (ref) {
             if (exists $pHash->{$_->[0]}) {
-                $text .= sprintf($_->[1], $pHash->{$_->[0]}) . "\n";
+                my $txt = $_->[1];
+                if ($pHash->{$_->[0]}) {
+                    $txt =~ s/%y/Yes/;
+                } else {
+                    $txt =~ s/%y/No/;
+                }
+                $text .= sprintf($txt, $pHash->{$_->[0]}) . "\n";
                 $did = 1;
                 $gap = 0;
             }
@@ -2875,6 +3286,7 @@ sub doMakeTurn {
     my $pShips = mktLoadShips($race);
     my $pPlanets = mktLoadPlanets($race);
     my $pBases = mktLoadBases($race);
+    mktLoadBase11($race, $pBases, $parsedReply);    # 0.4.14
 
     # Complete data
     mktCompletePlanets($parsedReply, $pPlanets);
@@ -3005,13 +3417,13 @@ sub mktPackStocks {
         }
 
         # Torpedo Launchers
-        foreach my $slot (1 .. 10) {
+        foreach my $slot (1 .. 11) {     # 0.4.14: 11 = Quantum
             mktUpdateStock($origBase->{id}, 4, $slot, \@stocks, \$lastStockId, $bb->{"tube$slot"});
         }
 
         # Torpedoes. Since these can be moved, the "built" values have been precomputed
         # in the "flows" step. So we just update the stocks.
-        foreach my $slot (1 .. 10) {
+        foreach my $slot (1 .. 11) {     # 0.4.14
             my $stock = mktFindStock($origBase->{id}, 5, $slot, \@stocks);
             if (defined($stock)) {
                 $stock->{amount} = $bb->{"torp$slot"};
@@ -3189,6 +3601,8 @@ sub mktPackShip {
     # Mission 6=tow No Cash Transfer in VPA uses Original!
     my $tmc = 0;    
     my $m = $s->{mission} - 1;
+    my $hack900 = ($m >= 900);
+    my $towidOrig = $s->{towid};
     if ($m >= 900) {
       $m -= 900;      
       if ($m == 6) {
@@ -3203,6 +3617,17 @@ sub mktPackShip {
     
     my $t1 = $m==7 ? $s->{intid} : $m==6 ? $s->{towid} : 0;
     my $t2 = 0;
+    # VPA64 4.0a8: missions from 15 up carry both targets (I -> Mission1Target, T -> Mission2Target).
+    # With the megacredit transfer (+900) the T slot holds the amount; then the
+    # second target of an unchanged mission is taken from the Nu data.
+    if ($m >= 15) {
+        $t1 = $s->{intid};
+        if (!$hack900) {
+            $t2 = $towidOrig;
+        } elsif ($m == $origShip->{mission}) {
+            $t2 = $origShip->{mission2target};
+        }
+    }
 
     # Transfer
     my @x;
@@ -3327,7 +3752,7 @@ sub mktCompleteFlows {
             $b->{fightersBuilt} = $b->{fighters} - $origBase->{fighters} + $origBase->{builtfighters};
 
             # Torps
-            foreach (1 .. 10) {
+            foreach (1 .. 11) {          # 0.4.14
                 my $stock = unpFindStock($origBase->{id}, $parsedReply, 5, $_);
                 $b->{"torp$_"."Built"} = $b->{"torp$_"} - $stock->{amount} + $stock->{builtamount};
             }
@@ -3591,7 +4016,6 @@ sub stateQuote {
     $x =~ s/\t/\\t/g;
     $x =~ s/\t/\\t/g;
     $x =~ s/"/\\"/g;
-    $x =~ s/'/\\'/g;
     $x;
 }
 
@@ -3626,6 +4050,15 @@ sub stateCheckReply {
         die "ERROR: no result file received\n";
     }
     if (!$parsedReply->{rst}{player}{raceid}) {
+        # 0.4.9: say why. A game that is still waiting for players has a map but no player data.
+        my $game = $parsedReply->{rst}{game};
+        if (ref($game) eq 'HASH' && defined($game->{statusname}) && $game->{statusname} eq 'Joining') {
+            my @pl = ref($parsedReply->{rst}{players}) eq 'ARRAY' ? @{$parsedReply->{rst}{players}} : ();
+            my $open = grep { ($_->{username} || '') eq 'open' } @pl;
+            die "ERROR: game '$game->{name}' has not started yet (status: Joining, "
+              . ($open ? "$open of " . scalar(@pl) . " slots still open" : "waiting for the host")
+              . ").\n       There is no turn for you to unpack before the first host run.\n";
+        }
         die "ERROR: result does not contain player name\n";
     }
     # Since 2012/02/10. the player objects no longer contain savekeys.
@@ -3658,7 +4091,7 @@ sub doStatus {
 
 sub httpCall {
     # Prepare
-    my ($head, $body) = @_;
+    my ($head, $body, $silent) = @_;
     my $host = stateGet('api');
     my $port = 80;
     if ($host =~ s/:(\d+)//) {
@@ -3675,7 +4108,8 @@ sub httpCall {
     $head .= "\r\n";
 
     # Socket cruft
-    print "Calling server...\n";
+    print "Calling server...\n"
+        unless $silent;
     my $ip = inet_aton($host) or die "ERROR: unable to resolve host '$host': $!\n";
     my $paddr = sockaddr_in($port, $ip);
     socket(HTTP, PF_INET, SOCK_STREAM, getprotobyname('tcp')) or die "ERROR: unable to create socket: $!\n";
@@ -3725,20 +4159,35 @@ sub httpCall {
 
     # Body might be compressed; decompress it
     if (exists $reply{'content-encoding'} && lc($reply{'content-encoding'}) eq 'gzip') {
-        print "Decompressing result...\n";
-        open TMP, "> c2nu.gz" or die "Cannot open temporary file: $!\n";
-        binmode TMP;
-        print TMP $replybody;
-        close TMP;
-        $replybody = "";
-        open TMP, "gzip -dc c2nu.gz |" or die "Cannot open gzip: $!\n";
-        binmode TMP;
-        while (1) {
-            my $tmp;
-            if (!read(TMP, $tmp, 4096)) { last }
-            $replybody .= $tmp;
+        print "Decompressing result...\n"
+            unless $silent;
+        # VPA64: decompress with Perl's own IO::Uncompress::Gunzip (part of Perl
+        # since 5.10); the external 'gzip' program is only needed if that fails.
+        my $unpacked;
+        my $ok = eval {
+            no warnings 'once';
+            require IO::Uncompress::Gunzip;
+            IO::Uncompress::Gunzip::gunzip(\$replybody => \$unpacked, MultiStream => 1)
+                or die "$IO::Uncompress::Gunzip::GunzipError\n";
+            1;
+        };
+        if ($ok && defined($unpacked)) {
+            $replybody = $unpacked;
+        } else {
+            open TMP, "> c2nu.gz" or die "Cannot open temporary file: $!\n";
+            binmode TMP;
+            print TMP $replybody;
+            close TMP;
+            $replybody = "";
+            open TMP, "gzip -dc c2nu.gz |" or die "Cannot open gzip: $!\n";
+            binmode TMP;
+            while (1) {
+                my $tmp;
+                if (!read(TMP, $tmp, 4096)) { last }
+                $replybody .= $tmp;
+            }
+            close TMP;
         }
-        close TMP;
     }
 
     $reply{BODY} = $replybody;
@@ -3917,6 +4366,12 @@ sub jsonFormat {
 #  Utilities
 #
 ######################################################################
+
+sub getNewest {
+    my $k = shift;
+    my @keys = sort {$b <=> $a} keys %$k;
+    $k->{$keys[0]};
+}
 
 sub replicate {
     my $n = shift;

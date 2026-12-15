@@ -1,0 +1,3 @@
+Hier liegen die Spielverzeichnisse (ein Ordner je Spiel).
+Der Ordner ist in .gitignore eingetragen: Spieldaten und die Zugangsschluessel
+(c2nu.ini, c2connect.ini) gehoeren nicht ins Repository.

@@ -1,4 +1,4 @@
-{
+{$V-}{$I-}{$PACKRECORDS 1}{$CODEALIGN VARMIN=1}{$CODEALIGN VARMAX=1}{$CODEALIGN CONSTMIN=1}{$CODEALIGN CONSTMAX=1}{
 *******************************************************************
 * VPA3.PAS - Main Part Actions
 *
@@ -12,7 +12,7 @@ Unit    VPA3;           (* VPA Main Part - Actions *)
 
 Interface
 
-uses    AuxF,VPAData;
+uses TPCompat,    AuxF,VPAData;
 
 const
         DWdrawn : boolean = No;
@@ -79,7 +79,8 @@ function GetExpShip (var sh:sptr; sup:int) : int;
 
 Implementation
 
-uses    Mouse,Keyboard,Screen,Graph,StrF,VPA2,VPA4,Ini
+uses    NuGame, {4.0a12}
+        Mouse,Keyboard,Screen,ptcgraph,StrF,VPA2,VPA4,Ini
 
 {$IFDEF VPACC}
      ,Hullfunc
@@ -88,7 +89,7 @@ uses    Mouse,Keyboard,Screen,Graph,StrF,VPA2,VPA4,Ini
 procedure CalcTaxes;
   var   p       : pptr;
         ip      : pointer;
-        is      : word;
+        is      : long;
         s,s1    : string[7];
         ls      : byte absolute s;
         tax,gv  : int;
@@ -150,7 +151,7 @@ function SelectShip (x,y:int; myonly,forclone:boolean) : int;
   begin
     NewMenu; UnLockReservedMemory(MenuSize(MX0,378,631,10,Yes));
     sh:=0; k:=0; k0:=0; n:=0;
-    for i:=1 to 999 do
+    for i:=1 to NUM_SHIPS do
       if ShipIsHere(i,x,y) then
       begin
         h:=TTurn^.data^.ship[i];
@@ -231,10 +232,10 @@ procedure FindShip;
       if s[1] in ['0'..'9'] then
       begin
         Val(s,i,a);
-        if (i>=1) and (i<=999) then h:=TTurn^.data^.ship[i];
+        if (i>=1) and (i<=NUM_SHIPS) then h:=TTurn^.data^.ship[i];
       end
       else
-        for i:=1 to 999 do
+        for i:=1 to NUM_SHIPS do
         begin
           h:=TTurn^.data^.ship[i];
           if (h<>nil) and (h^.when=turn) and StrCmp(h^.name,s,ls) then Break
@@ -556,7 +557,7 @@ begin
       if (sub_units > 0 ) then OutTextXY(MX0+7*8,_Y0 + 3*8,'   Lay')
                           else OutTextXY(MX0+7*8,_Y0 + 3*8,' Scoop');
 
-      for yy := 1 to 10 do begin
+      for yy := 1 to IIF(ADDON.NU,11,10) do begin {4.0.29}
         nt := sub_units / ( (UnitsPerTorpRate[ow]/100.0)*longint(yy)*longint(yy));
         nt := Abs(nt);
         Str(nt:7:0,s);
@@ -609,7 +610,7 @@ begin
     OutTextXY(MX0,72,'Laying minefield');
     OutTextXY(MX0,80,'of '+NStr0(r)+' LY radius');
 
-    for y:=1 to 10 do
+    for y:=1 to IIF(ADDON.NU,11,10) do {4.0.29}
     begin
       nt := r * r / ( (UnitsPerTorpRate[ow]/100.0)*longint(y)*longint(y));
       Str(nt:7:0,s);
@@ -682,23 +683,23 @@ procedure DrawMineCircle;
     SetColor(White);
     OutTextXY(MX0,112,'Enter torpedo');
     OutTextXY(MX0,120,'type and quantity:');
-    NewMenu; UnLockReservedMemory(MenuSize(MX0+8,136,MX0+15*8,12,Yes));
-    for y:=1 to 10 do AddMenuItem(Torps[y].name+'  '+NStr(IIF(y=t,n,0)),LightGray,No);
+    NewMenu; UnLockReservedMemory(MenuSize(MX0+8,136,MX0+15*8,IIF(ADDON.NU,11,10)+2,Yes));
+    for y:=1 to IIF(ADDON.NU,11,10) do AddMenuItem(Torps[y].name+'  '+NStr(IIF(y=t,n,0)),LightGray,No); {4.0.29}
     AddMenuItem('------',LightGray,No);
     AddMenuItem('Units   '+NStr(0),LightGray,No);
     GetStrKey:=0;
-    ChooseMenu(MX0+8,136,MX0+8,MX0+15*8,12,LightGray,Yellow,t,Yes,Yes,-1);
+    ChooseMenu(MX0+8,136,MX0+8,MX0+15*8,IIF(ADDON.NU,11,10)+2,LightGray,Yellow,t,Yes,Yes,-1);
     NewMenu; LockReservedMemory;
     ClearInfo;
     MouseOff;
     n:=IIF(MenuData>0,MenuData,IIF(MenuValue=t,n,0));
-    if (GetStrKey=13) and (n>0) then
+    if (GetStrKey=13) and (n>0) and (MenuValue<>IIF(ADDON.NU,11,10)+1) then {4.0.29: not the separator line}
     begin
-      if MenuValue=12 then nnn:=trunc(n)         {Units Quapla}
+      if MenuValue=IIF(ADDON.NU,11,10)+2 then nnn:=trunc(n)         {Units Quapla}
       else nnn:=Trunc( (UnitsPerTorpRate[ow]/100.0)*long(MenuValue)*long(MenuValue)*n);
       r:=Round(Sqrt(nnn));
     {  SetColor(White);}
-      if MenuValue=12 then OutTextXY(MX0,72,NStr0(n)+' units')
+      if MenuValue=IIF(ADDON.NU,11,10)+2 then OutTextXY(MX0,72,NStr0(n)+' units')
       else OutTextXY(MX0,72,NStr0(n)+' '+Torps[MenuValue].name+' torps');
       OutTextXY(MX0,80,'form a minefield');
       OutTextXY(MX0,88,'of '+NStr0(r)+' LY radius');
@@ -840,7 +841,7 @@ procedure SetFCode (p_s:xtype; rnd:boolean);
     if (ls<>0) and (s<>s0) then
     begin
       while ls<3 do s:=s+' ';
-      for k:=1 to 999 do
+      for k:=1 to NUM_SHIPS do
       if (p_s=Sh) or (k<=NUM_PLANETS) then
       begin
         if p_s=Pl then p:=TTurn^.data^.planet[k]
@@ -994,6 +995,51 @@ procedure SetName;
     MouseDisabled:=False;
   end;
 
+{ 4.0a12: would the planets.nu client offer special mission m (VPA64 number =
+  planets.nu number + 1) for this ship?  Conditions as in the client. }
+function NuMissionOK (m:int; sh:sptr; race:int; atplanet,othership:boolean) : boolean;
+  var   h       : long;
+        cloak,ok: boolean;
+  begin
+    NuMissionOK:=Yes;
+    if (not ADDON.NU) or DullMissions or (m<16) or (m>35) then Exit;
+    if not NuInfo then
+    begin                               { no VPA64NU.INI: only the race is known }
+      case m of
+        17,19,20 : NuMissionOK:=(race=8);
+        27       : NuMissionOK:=(race=9);
+        29       : NuMissionOK:=(race=5);
+        30       : NuMissionOK:=(race=12);
+      end;
+      Exit;
+    end;
+    h:=NuHullOf(sh^.hull);
+    cloak:=IsShipFunc(sh^,hfCloak) or IsShipFunc(sh^,hfAdvCloak);
+    ok:=Yes;
+    case m of
+      16    : ok:=(h=1090) or ((h=90) and NuSetOn('sageclassfrigatecanrepair'));
+      17    : ok:=(h=70) and NuAdv[44];
+      18    : ok:=(h=111);
+      19,20 : ok:=((h=70) or ((h=72) and NuSetOn('hrossfightertransfer'))) and NuAdv[57];
+      21    : ok:=cloak and NuAdv[63] and
+                  ((not NuSetOn('racehullsonlycloakandintercept')) or NuIsRaceHull(h));
+      22,23 : ok:=(h=113);
+      24    : ok:=(NuSetInt('maxwormholes')>0);
+      25    : ok:=atplanet and (NuSetOn('emorkslegacy') or (NuArtifacts>0));
+      26    : ok:=NuSetOn('emorkslegacy') or (NuArtifacts>0);
+      27    : ok:=NuAdv[71];
+      28    : ok:=(Hulls[sh^.hull].mass<60) and NuAdv[73];
+      29    : ok:=(race=5) and (sh^.launchers>0) and NuAdv[85];
+      30    : ok:=(race=12) and (h=115) and NuAdv[86];
+      31    : ok:=NuAdv[87] and othership and
+                  ((h=92) or (h=95) or (h=98) or ((h>=100) and (h<=103)));
+      32,33 : ok:=(h>=171) and (h<=173);
+      34    : ok:=(h=123);
+      35    : ok:=(h=30) and NuSetOn('fighterfactoryshipset') and atplanet;
+    end;
+    NuMissionOK:=ok;
+  end;
+
 function ChooseMission (var misn:int; var md1,md2:boolean; sh:sptr; race:int; no_tow1,no_plan1:boolean;
                          x,y,x2:int; value1, value2 :long) : boolean;
   { enough memory must be freed already }
@@ -1005,7 +1051,14 @@ function ChooseMission (var misn:int; var md1,md2:boolean; sh:sptr; race:int; no
         i       : int;
         inter   : str40;
         hull    : int;
+        nuitem  : int;      {4.0a8}
+        hasext  : boolean;
   label again, again2;
+  function MitOK (p:MITptr) : boolean;  {4.0a12: entry is for this race and, with planets.nu, available}
+    begin
+      MitOK:=(p^.param and (1 shl race)<>0) and
+             ((p^.mission=misn) or NuMissionOK(p^.mission,sh,race,not no_plan1,not no_tow1));
+    end;
   begin
     ChooseMission:=No;
     mis:=IIF(misn<=15,misn,0);
@@ -1038,16 +1091,25 @@ function ChooseMission (var misn:int; var md1,md2:boolean; sh:sptr; race:int; no
     mp:=MIT;
     while mp<>nil do
     begin
-      if mp^.param and (1 shl race)<>0 then
+      if MitOK(mp) then
       begin
         if (mn=15)and(AllowExtendedMissions) then
         begin
-          AddMenuItem('Ext. Misn.',cSInfo,No);
+          if ADDON.NU then AddMenuItem('NU-Ext.Misn.',cSInfo,No) {4.0a12}
+                      else AddMenuItem('Ext. Misn.',cSInfo,No);
           inc(mn);
         end;
         if misn=mp^.mission then mis:=16;
       end;
       mp:=mp^.next;
+    end;
+    hasext:=(mn=16);
+    nuitem:=0;
+    if ADDON.NU and DullMissions then   {4.0a8: mission by number; 4.0a12: only with DullMissions}
+    begin
+      AddMenuItem('Mission nr.',cSInfo,No);
+      inc(mn); nuitem:=mn;
+      if (mis=0) and (misn>15) and (misn<900) then mis:=nuitem;
     end;
     ChooseMenu(x,y,x2,x+17*8-1,mn,cSInfo,Yellow,mis,No,No,-1);
     NewMenu;
@@ -1055,14 +1117,43 @@ function ChooseMission (var misn:int; var md1,md2:boolean; sh:sptr; race:int; no
       if MenuKey=27 then Break;
       mis:=MenuValue;
       md1:=No; md2:=No;
-      if (mis=16)and(AllowExtendedMissions) then
+      if (nuitem<>0) and (mis=nuitem) then
+      begin
+        Clear(x,y,x+17*8-1,y+17*8-1);
+        SetColor(Yellow);
+        OutTextXY(x,y,'Mission by number');
+        SetColor(cSInfo);
+        OutTextXY(x,y+16,'Number =');
+        if (misn>15) and (misn<900) then inter:=NStr0(misn) else inter:='';
+        s:=GetStrMore(x+9*8,y+16,5,inter);
+        if ls=0 then Break;
+        Val(s,mis,mn);
+        if (mn<>0) or (mis<1) or (mis>899) then Break;
+        if mis>15 then
+        begin
+          OutTextXY(x,y+24,'I =');
+          if misn=mis then inter:=NStr0(value2) else inter:='0';
+          s:=GetStrMore(x+4*8,y+24,5,inter);
+          if ls=0 then Break;
+          Val(s,MenuData,mn);
+          if (mn<>0) or (MenuData<0) or (MenuData>10000) then Break;
+          OutTextXY(x,y+32,'T =');
+          if misn=mis then inter:=NStr0(value1) else inter:='0';
+          s:=GetStrMore(x+4*8,y+32,5,inter);
+          if ls=0 then Break;
+          Val(s,MenuData2,mn);
+          if (mn<>0) or (MenuData2<0) or (MenuData2>10000) then Break;
+          md1:=Yes; md2:=Yes;
+        end;
+      end else
+      if hasext and (mis=16) then
       begin
         Clear(x,y,x+17*8-1,y+16*8-1);
         mn:=0; mis:=1;
         mp:=MIT;
         while mp<>nil do
         begin
-          if mp^.param and (1 shl race)<>0 then
+          if MitOK(mp) then
           begin
             AddMenuItem(mp^.name,cSInfo,No);
             inc(mn);
@@ -1078,7 +1169,7 @@ function ChooseMission (var misn:int; var md1,md2:boolean; sh:sptr; race:int; no
         mp:=MIT;
         while mp<>nil do
         begin
-          if mp^.param and (1 shl race)<>0 then
+          if MitOK(mp) then
           begin
             inc(mn);
             if mn=mis then Break;
@@ -1179,7 +1270,7 @@ procedure SetMission;
        (lship^.owner<>player) or (lship^.when<>today) then Exit;
     number:=lock and LockLo;
     MouseDisabled:=True;
-    UnLockReservedMemory(MenuSize(MX0,192,MX0+17*8-1,16,No));
+    UnLockReservedMemory(MenuSize(MX0,192,MX0+17*8-1,17,No)); {4.0a8: one more line}
     mis:=lship^.mission;
     md1:=No; md2:=No;
     orace := Race[RealShipOwner(number)];
@@ -1217,7 +1308,7 @@ procedure SetMission;
         if gmt then
         begin
           nd:=1000000000;
-          for i:=1 to 999 do
+          for i:=1 to NUM_SHIPS do
           begin
             h:=TTurn^.data^.ship[i];
             if (h<>nil) and (h^.when=turn) and
@@ -1276,8 +1367,8 @@ function ChooseEnemy (var en:int; x,y,x2:int) : boolean;
   begin
     NewMenu;
     AddMenuItem('None',cSInfo,No);
-    for i:=1 to 11 do AddMenuItem(RaceName[i],cSInfo,No);
-    ChooseMenu(x,y,x2,x+17*8-1,12,cSInfo,Yellow,en+1,No,Yes,-1);
+    for i:=1 to NUM_RACES do AddMenuItem(RaceName[i],cSInfo,No); {4.0: was 1..11}
+    ChooseMenu(x,y,x2,x+17*8-1,NUM_RACES+1,cSInfo,Yellow,en+1,No,Yes,-1);
     NewMenu;
     ChooseEnemy:=(MenuKey<>27);
     en:=MenuValue-1;
@@ -1291,7 +1382,7 @@ procedure SetEnemy;
     MouseDisabled:=True;
     en:=lship^.enemy;
     yy:=200+IIF(lship^.mission>15,8,0);
-    UnLockReservedMemory(MenuSize(MX0,yy,631,12,Yes));
+    UnLockReservedMemory(MenuSize(MX0,yy,631,NUM_RACES+1,Yes));
     if ChooseEnemy(en,MX0,yy,MX0+7*8-8) and (en<>lship^.enemy) then
     with lship^ do
     begin
@@ -1346,7 +1437,7 @@ procedure UnloadAllShips;
       y:=xyplan[PlanN,2];
     end;
     was:=No;
-    for i:=1 to 999 do
+    for i:=1 to NUM_SHIPS do
       if ShipIsHere(i,x,y) then was:=UnloadShip(i) or was; { U or was! not the reverse!! }
     if was then PlanetInfo;
   end;
@@ -1484,7 +1575,7 @@ function SoldSupp (id:int) : long;
     i:=PDSearch(id);    { MUST be i<>0 }
     with PDis^[i] do dsupp:=supplies+mines+factories+defense;
     with TTurn^.data^.planet[id]^ do dec(dsupp,supplies+mines+factories+defense);
-    for i:=1 to 999 do
+    for i:=1 to NUM_SHIPS do
       if splan[i]=id then
         with TTurn^.data^.ship[i]^ do
           if owner=player then dec(dsupp,Sup+CS+TS); 
@@ -1690,6 +1781,7 @@ procedure BuildBase;
          (TTurn^.data^.eplan[lock and LockLo].activity and 128<>0) or (build=1) or
          not PlanetCanBuildBase(lplan) then Exit;
       GetBaseCost(owner, sbc);
+      PlanetoidBaseCost(lplan, sbc); {4.1.1}
       dec(T,sbc.Tri);
       dec(D,sbc.Dur);
       dec(M,sbc.Mol);
@@ -1712,6 +1804,7 @@ procedure CancelBase;
     begin
       if (when<>today) or (owner<>player) or (build=0) then Exit;
       GetBaseCost(owner, sbc);
+      PlanetoidBaseCost(lplan, sbc); {4.1.1}
       inc(T,sbc.Tri);
       inc(D,sbc.Dur);
       inc(M,sbc.Mol);
@@ -1744,7 +1837,7 @@ procedure IncreaseBaseDefense;                                  { M.O.T.}
     end;
   procedure BuildBDef (amt:long);
     begin
-      amt:=Min(Max(amt+bd^,bd0),GetMaxDefenseOnBase(lplan^.owner))-bd^;
+      amt:=Min(Max(amt+bd^,bd0),NuMaxBaseDef(PlanetIdOf(lplan),lplan^.owner))-bd^;
       if amt=0 then Exit;
       with lplan^ do
       begin
@@ -1802,7 +1895,7 @@ procedure IncreaseBaseDefense;                                  { M.O.T.}
         $4B00   : if KbdFlags and KbdShft=0 then BuildBDef(-1)
                                             else BuildBDef(bd0-bd^);
         $4D00   : if KbdFlags and KbdShft=0 then BuildBDef(1)
-                                            else BuildBDef(GetMaxDefenseOnBase(lplan^.owner)-bd^);
+                                            else BuildBDef(NuMaxBaseDef(PlanetIdOf(lplan),lplan^.owner)-bd^);
         $7300   : BuildBDef(-10);
         $7400   : BuildBDef(10);
         $9B00   : BuildBDef(-100);
@@ -1812,7 +1905,7 @@ procedure IncreaseBaseDefense;                                  { M.O.T.}
                     s:=GetStr(x,y,3);
                     if GetStrKey=13 then
                     begin
-                      k:=Min(Max(Value(s),bd0),GetMaxDefenseOnBase(lplan^.owner));
+                      k:=Min(Max(Value(s),bd0),NuMaxBaseDef(PlanetIdOf(lplan),lplan^.owner));
                       BuildBDef(k-bd^);
                     end;
                   end;
@@ -1829,24 +1922,106 @@ procedure IncreaseBaseDefense;                                  { M.O.T.}
     {MouseOn;}
   end;
 
+{ 4.0a12: own trade station (planets.nu hull 171..173) at warp 0, undamaged,
+  within 100 ly of planet pid - as the planets.nu client checks it }
+function NuTradeStationNear (pid:int) : boolean;
+  var   k       : int;
+        h       : sptr;
+        nh      : long;
+        px,py   : int;
+  begin
+    NuTradeStationNear:=No;
+    if (pid<1) or (pid>NUM_PLANETS) then Exit;
+    px:=TTurn^.data^.xyplan[pid,1]; py:=TTurn^.data^.xyplan[pid,2];
+    for k:=1 to NUM_SHIPS do
+    begin
+      h:=TTurn^.data^.ship[k];
+      if (h<>nil) and (h^.when=turn) and (h^.owner=player) and (h^.warp=0) and (h^.damage=0) then
+      begin
+        nh:=NuHullOf(h^.hull);
+        if (nh>=171) and (nh<=173) and (Distance2(px,py,h^.x,h^.y)<=long(100)*100) then
+        begin
+          { The client's "not at a planet" test never fires (it reads ship.X/ship.Y,
+            which do not exist), so the orders are offered with a station in orbit too. }
+          NuTradeStationNear:=Yes; Exit;
+        end;
+      end;
+    end;
+  end;
+
+{ 4.0a12: would the planets.nu client offer primary order o (7..23) for the base at planet pid? }
+function NuOrderOK (o,pid:int) : boolean;
+  var   ts : boolean;
+  begin
+    NuOrderOK:=Yes;
+    if DullMissions or (not NuInfo) then Exit;
+    ts:=NuTradeStationNear(pid);
+    case o of
+      7,8    : NuOrderOK:=NuAdv[38] or ts;
+      9      : NuOrderOK:=NuAdv[39];
+      10     : NuOrderOK:=NuAdv[39] and (Race[player]=7);
+      11     : NuOrderOK:=NuAdv[40] or NuAdv[41];
+      12,13  : NuOrderOK:=NuAdv[57] and (Race[player]=8);
+      16..21 : NuOrderOK:=ts;
+      22,23  : NuOrderOK:=ts and (not ADDON.NUNS);
+    end;
+  end;
+
 procedure SetBaseOrder;
   var   i       : byte;
+        nn,sel,neworder,vv,ee : int;   {4.0a8}
+        nrItem  : int;                 {4.0a11}
+        ords    : array [1..30] of int;
+        st      : str40;
   begin
     if (turn<>today) or (lbase=nil) or (lbase^.owner<>player) then Exit;
     {MouseOff;}
     MouseDisabled:=True;
-    NewMenu; UnLockReservedMemory(MenuSize(MX0,136,631,6,Yes));
-    for i:=1 to 6 do AddMenuItem(BaseOrd[i],cBInfo,No);
-    ChooseMenu(MX0,136,MX0,631,6,cBInfo,Yellow,lbase^.order,No,Yes,-1);
+    NewMenu; UnLockReservedMemory(MenuSize(MX0,136,631,24,Yes));
+    for i:=1 to 6 do begin AddMenuItem(BaseOrd[i],cBInfo,No); ords[i]:=i end;
+    nn:=6; nrItem:=0;
+    if ADDON.NU then
+    begin                               {4.0a11: planets.nu orders by name; 14 and 15 only by number}
+      for i:=7 to 23 do
+        if (i=lbase^.order) or
+           ((not (i in [14,15])) and NuOrderOK(i,lock and LockLo)) then   {4.0a12}
+        begin
+          AddMenuItem(BaseOrdName(i),cBInfo,No);
+          inc(nn); ords[nn]:=i;
+        end;
+      if DullMissions then              {4.0a12: by number only with DullMissions}
+      begin
+        AddMenuItem('Order nr.',cBInfo,No);
+        inc(nn); nrItem:=nn; ords[nn]:=-1;
+      end;
+    end;
+    sel:=0;
+    for i:=1 to nn do if ords[i]=lbase^.order then sel:=i;
+    if (sel=0) and (lbase^.order<>0) and (nrItem<>0) then sel:=nrItem;
+    ChooseMenu(MX0,136,MX0,631,nn,cBInfo,Yellow,sel,No,Yes,-1);
     NewMenu; LockReservedMemory;
+    neworder:=lbase^.order;
+    if (MenuKey<>27) and (MenuValue>=1) and (MenuValue<=nn) and (MenuValue<>nrItem) then neworder:=ords[MenuValue];
+    if (MenuKey<>27) and (MenuValue=0) then neworder:=0;
+    if (MenuKey<>27) and (nrItem<>0) and (MenuValue=nrItem) then
+    begin                               {4.0a8: planets.nu order by number}
+      neworder:=lbase^.order;
+      SetColor(Yellow);
+      OutTextXY(MX0,136,'Order nr =');
+      if lbase^.order>6 then st:=NStr0(lbase^.order) else st:='';
+      st:=GetStrMore(MX0+11*8,136,3,st);
+      Val(st,vv,ee);
+      if (byte(st[0])<>0) and (ee=0) and (vv>=0) and (vv<=255) then neworder:=vv;
+      Clear(MX0,136,639,136+7);
+    end;
     with lbase^ do
-    if (MenuKey<>27) and (MenuValue<>order) then
+    if (MenuKey<>27) and (neworder<>order) then
     begin
-      order:=MenuValue;
+      order:=neworder;
       ChangeData(Ba,lock and LockLo);
       Clear(MX0+8,128,639,128+7);
       SetColor(cBInfo);
-      OutTextXY(MX0+8,128,BaseOrd[order]);
+      OutTextXY(MX0+8,128,BaseOrdName(order));
     end;
     MouseDisabled:=False;
     {MouseOn;}
@@ -1861,7 +2036,7 @@ function TFBuilt (id:int; tlv:byte) : int;
     begin
       dtf:=IIF(tlv=0,fighters,TT[tlv])-BDis^[k].TF[tlv];
     end;
-    for k:=1 to 999 do
+    for k:=1 to NUM_SHIPS do
       if splan[k]=id then
         with TTurn^.data^.ship[k]^ do
         if (owner=player) and (Tl=tlv) then inc(dtf,TFnum);
@@ -2051,17 +2226,17 @@ procedure BuyBaseTF;
     Clear(MX0,192,639,BL2+15);
     SetColor(cBInfo);
     OutTextXY(MX0,192,'Buy items:');
-    NewMenu; UnLockReservedMemory(MenuSize(MX0+8,208,631,11,Yes));
+    NewMenu; UnLockReservedMemory(MenuSize(MX0+8,208,631,IIF(NuQuantumShown(lbase),12,11),Yes)); {4.1.0, 4.1.11}
     AddMenuItem('Fighters',cBInfo,No);
     i:=1;
-    while (i<=10) and (Torps[i].tech<=lbase^.Tl) do
+    while (i<=IIF(NuQuantumShown(lbase),11,10)) and (Torps[i].tech<=lbase^.Tl) do
       begin AddMenuItem(Torps[i].name+' torpedoes',cBInfo,No); inc(i) end;
-    ChooseMenu(MX0+8,208,MX0+8,631,11,cBInfo,Yellow,1,No,Yes,-1);
+    ChooseMenu(MX0+8,208,MX0+8,631,IIF(NuQuantumShown(lbase),12,11),cBInfo,Yellow,1,No,Yes,-1);
     NewMenu; LockReservedMemory;
     if (MenuKey<>27) and (MenuValue<>0) then
     begin
       dec(MenuValue);
-      if MenuValue=0 then BuyTF(192,cBInfo,0,GetMaxFightersOnBase(lbase^.owner),lbase^.fighters,Ba,PlanN)
+      if MenuValue=0 then BuyTF(192,cBInfo,0,NuMaxBaseFig(BaseIdOf(lbase),lbase^.owner),lbase^.fighters,Ba,PlanN)
                      else BuyTF(192,cBInfo,MenuValue,30000,lbase^.TT[MenuValue],Ba,PlanN);
     end;
     MouseDisabled:=False;
@@ -2407,7 +2582,11 @@ Direct:
           p:=nil; {transfer to unowned alloed in NU}
 		  a[2,11] := 10000; {max. 10000 MC}
           OutTextXY(MX0,CY0+88,'Unload to '+NStr0(pn));
-		  if (p^.Nrace>0) and (p^.natives>0) then OutTextXY(MX0,CY0+94,NStr(p^.natives)+' of '+NatRace[p^.Nrace]);
+		  if (lplan<>nil) and (lplan^.Nrace>0) and (lplan^.natives>0) then {4.0a6: was p^ after p:=nil}
+            begin {4.0.26: own, cleared line; was CY0+94}
+              Clear(MX0,CY0+96,639,CY0+96+7);
+              OutTextXY(MX0,CY0+96,NStr(lplan^.natives)+' of '+NatRace[lplan^.Nrace]);
+            end;
           showpop:=Yes;
         end else begin
           OutTextXY(MX0,CY0+88,'to/from planet '+NStr0(pn));
@@ -2438,7 +2617,7 @@ Direct:
           begin
             EnableTF(lship,1);
             if bays=0 then a[2,8]:=b^.TT[Tl] else a[2,8]:=b^.fighters;
-            if (bays<>0) {and (not NoLimits)} then a[3,12]:=GetMaxFightersOnBase(b^.owner);
+            if (bays<>0) {and (not NoLimits)} then a[3,12]:=NuMaxBaseFig(pn,b^.owner);
           end;
         end;
       end;
@@ -2585,9 +2764,9 @@ procedure UpgradeBaseTech;                                      { M.O.T.}
       if lbase^.EE[x]-b.EE[x]>0 then lvl0[_El]:=Max(lvl0[_El],Engines[x].tech);
     for x:=1 to 10 do
       if lbase^.WW[x]-b.WW[x]>0 then lvl0[_Wl]:=Max(lvl0[_Wl],Beams[x].tech);
-    for x:=1 to 10 do
+    for x:=1 to 11 do {4.1.0}
       if lbase^.LL[x]-b.LL[x]>0 then lvl0[_Tl]:=Max(lvl0[_Tl],Torps[x].tech);
-    for x:=1 to 10 do
+    for x:=1 to IIF(ADDON.NU,11,10) do {4.0.29}
       if TFBuilt(lock and LockLo,x)>0 then lvl0[_Tl]:=Max(lvl0[_Tl],Torps[x].tech);
     suppsold:=SoldSupp(lock and LockLo);
     {MouseOff;}
@@ -2725,7 +2904,7 @@ procedure NextShip (dn:int);
     n0:=n;
     repeat
       inc(n,dn);
-      if n>999 then n:=1 else if n<1 then n:=999;
+      if n>NUM_SHIPS then n:=1 else if n<1 then n:=NUM_SHIPS;
       p:=TTurn^.data^.ship[n];
     until (n=n0) or ((p<>nil) and (p^.when=turn) and SameOwner((lship^.owner and LockLo),p^.owner));
     if n=n0 then Exit;
@@ -2783,7 +2962,7 @@ procedure NextActiveShip (dn:int);
     n0:=n;
     repeat
       inc(n,dn);
-      if n>999 then n:=1 else if n<1 then n:=999;
+      if n>NUM_SHIPS then n:=1 else if n<1 then n:=NUM_SHIPS;
       p:=TTurn^.data^.ship[n];
     until (n=n0) or ((p<>nil) and (p^.when=turn) and SameOwner(lship^.owner,p^.owner)
            and ((actlist[n] and LockS) <> LockS) );
@@ -2951,7 +3130,7 @@ begin
         with s^ do begin
           pn:=PSearchXY(x,y);
           tow:=UnderTow(i);
-          if ((s^.owner=player) and (pn<>0) and (warp>1) and
+          if ((s^.owner=player) and (pn<>0) and (not NuPlanetoid(pn)) and (warp>1) and
               ((wx<>0) or (wy<>0)) and (tow=0) and
               (abs(wx)<=GravityRange) and (abs(wy)<=GravityRange)) then begin
             wx:=0;

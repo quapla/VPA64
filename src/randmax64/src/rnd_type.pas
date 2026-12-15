@@ -91,8 +91,8 @@ const
   ********************************************************}
 
 const
-  RM_NUM_PLANETS=500;
-  RM_NUM_SHIPS=999;
+  RM_NUM_PLANETS=2047; {RANDMAX64: was 500}
+  RM_NUM_SHIPS=2047; {RANDMAX64: was 999}
   RM_FC_LIMIT =  1000;
   RM_TAX_UNSPECIFIED = 0;
   RM_TAX_GROWTH = 1;
@@ -305,14 +305,14 @@ VAR   planets          : planet_data;
       planet_scannedby : array[1..RM_NUM_PLANETS,1..11] of boolean;
       bases            : base_data;
       ships            : ship_data;
-      names            : array[1..500] of str15;
+      names            : array[1..RM_NUM_PLANETS] of str15;
       newpath,oldpath  : str80;
       hulls            : array[1..hullnr] of hull;
       torps            : array[1..torpnr] of torp;
       beams            : array[1..beamnr] of beam;
       engs             : array[1..engnr] of engine;
       truehull         : array[1..11,1..20] of smallint;
-      xyplan           : packed array[1..500, 1..3] of smallint;
+      xyplan           : packed array[1..RM_NUM_PLANETS, 1..3] of smallint;
 
       PlayerFizzData : tfizzrst;
       PlayerControlData: tcontrol;
