@@ -109,7 +109,9 @@ use IO::Handle;
 use IO::Socket;
 use bytes;              # without this, perl 5.6.1 doesn't correctly read Unicode stuff
 
-my $VERSION = "0.4.20";
+my $VERSION = "0.4.26";
+our $g_uploadFailed = 0;            # 0.4.24: the orders were not accepted by the server
+our %g_hullPic;                     # 0.4.21: planets.nu hull id => picture number in RESOURCE.PLN
 our %g_base11;                      # 0.4.14: planet id => [launchers, torpedoes, old launchers, old torpedoes] of type 11
 my $opt_rootDir = "/usr/share/planets";
 my $opt_rst = "c2rst.txt";
@@ -178,6 +180,10 @@ if ($cmd eq 'help') {
 } elsif ($cmd =~ /^maketurn([12]?)$/) {
     doMakeTurn()       unless $1 eq '2';
     doUploadTurn()     unless $1 eq '1';
+    exit 1 if $g_uploadFailed;          # 0.4.24: tell the caller (VPA64 Suite)
+    if ($1 ne '1' && -s "VPA64CHAT.OUT") {     # 0.4.25: messages written in VPA64
+        mktSendMessages(jsonParse(readFile($opt_rst)));
+    }
 #endif
 #if CMD_DUMP
 } elsif ($cmd =~ /^dump([12]?)$/) {
@@ -190,12 +196,15 @@ if ($cmd eq 'help') {
     doWriteVcr()       unless $1 eq '1';
 #endif
 #if CMD_RUNHOST
+} elsif ($cmd eq 'activity') {
+    doActivity();                       # 0.4.25
 } elsif ($cmd eq 'nuini') {
     # 0.4.16: write VPA64NU.INI again from the saved result (c2rst.txt) without
     # unpacking - the game files and the orders in them stay untouched.
     my $parsedReply = jsonParse(readFile($opt_rst));
     stateCheckReply($parsedReply);
     makeVPA64NuFile($parsedReply);
+    makeVPA64ChatFile($parsedReply);     # 0.4.25
 } elsif ($cmd eq 'runhost') {
     doRunHost();
 #endif
@@ -246,6 +255,7 @@ sub doHelp {
 #if CMD_RUNHOST
     print "  runhost           run host for solo game\n";
     print "  nuini             write VPA64NU.INI again from the saved result\n";
+    print "  activity          count the players' messages (for the VPA64 Suite)\n";
 #endif
 #if CMD_SERVE
     print "  serve RST...      serve results locally\n";
@@ -647,16 +657,12 @@ sub makeSpecFile {
             }
             close FILE;
             if ($numEntries > 105)  {
-                print "WARNING: 'hullspec.dat' hulls 106 to $numEntries created from scratch; it will not contain image references.\n";
                 foreach (106 .. $numEntries) {
                     if (exists $fieldToSlot{name}) { $entryTemplate[$fieldToSlot{name}] = "#$_"; }
                     push @file, [@entryTemplate];
                 }
             }
         } else {
-            print "WARNING: 'hullspec.dat' created from scratch; it will not contain image references.\n";
-            print "    Copy a pre-existing 'hullspec.dat' into this directory and process the RST again\n";
-            print "    to have images.\n";
             foreach (1 .. $numEntries) {
                 if (exists $fieldToSlot{name}) { $entryTemplate[$fieldToSlot{name}] = "#$_"; }
                 push @file, [@entryTemplate];
@@ -724,6 +730,20 @@ sub makeSpecFile {
                 }
             }
         }
+        # 0.4.21: picture numbers (RESOURCE.PLN). A number that is already in
+        # the file is kept; only missing ones (0) are filled in.
+        my $pi = $fieldToSlot{zzimage};
+        my $pics = hullPictures($replyPart);
+        foreach my $e (@$replyPart) {
+            my $slot = $e->{id} <= 105 ? $e->{id} : $slotOf{$e->{id}};
+            next unless defined $slot && $slot > 0 && $slot <= @file;
+            $file[$slot - 1][$pi] = $pics->{$e->{id}} unless $file[$slot - 1][$pi] > 0;
+            $g_hullPic{$e->{id}} = $file[$slot - 1][$pi];
+        }
+        foreach (1 .. 105) {
+            next if $_ > @file;
+            $file[$_ - 1][$pi] = $pics->{$_} unless $file[$_ - 1][$pi] > 0;
+        }
     } else {
         # Populate other files
         my $ii = 1;
@@ -749,6 +769,52 @@ sub makeSpecFile {
         print FILE pack($packPattern, @$_);
     }
     close FILE;
+}
+
+# 0.4.21: picture number (RESOURCE.PLN) for every hull of the game.
+# Hulls 1..105 have the numbers of the standard ship list. A planets.nu hull
+# above 105 takes the picture of the hull it is derived from (parentid); a
+# hull without a parent takes the picture of the standard hull of the same
+# kind (carrier, torpedo ship, beam ship, freighter) with the nearest mass.
+sub hullPictures {
+    my $hulls = shift;
+    my @std = (9, 10, 13, 14, 16, 18, 6, 29, 7, 20, 11, 15, 17, 12, 31, 32, 19, 33, 11, 5,
+               45, 46, 47, 49, 50, 55, 54, 58, 60, 59, 57, 56, 61, 66, 68, 62, 63, 65, 64, 67,
+               69, 72, 73, 74, 74, 76, 77, 78, 47, 79, 86, 84, 84, 85, 87, 88, 89, 90, 97, 98,
+               99, 100, 101, 102, 104, 104, 103, 105, 106, 107, 108, 109, 110, 112, 113, 114, 86, 117, 118, 122,
+               120, 119, 121, 123, 124, 128, 129, 131, 132, 133, 134, 135, 136, 137, 140, 141, 142, 143, 144, 146,
+               148, 147, 149, 33, 33);
+    my %pic;
+    $pic{$_} = $std[$_ - 1] foreach (1 .. 105);
+    return \%pic unless ref($hulls) eq 'ARRAY';
+    my %byId;
+    foreach (@$hulls) { $byId{$_->{id}} = $_ if ref($_) eq 'HASH' && defined $_->{id}; }
+    my $kind = sub {
+        my $h = shift;
+        return 3 if ($h->{fighterbays} || 0) > 0;
+        return 2 if ($h->{launchers} || 0) > 0;
+        return 1 if ($h->{beams} || 0) > 0;
+        return 0;
+    };
+    foreach my $h (@$hulls) {
+        next unless ref($h) eq 'HASH' && $h->{id} > 105;
+        # derived hull: follow the parents down to a standard hull
+        my ($id, $n) = ($h->{id}, 0);
+        while ($id > 105 && $n++ < 10 && exists $byId{$id} && ($byId{$id}{parentid} || 0) > 0) {
+            $id = $byId{$id}{parentid};
+        }
+        if ($id >= 1 && $id <= 105) { $pic{$h->{id}} = $pic{$id}; next; }
+        # no parent: nearest standard hull of the same kind
+        my ($best, $bestDiff);
+        foreach my $b (@$hulls) {
+            next unless ref($b) eq 'HASH' && $b->{id} >= 1 && $b->{id} <= 105;
+            next unless $kind->($b) == $kind->($h);
+            my $d = abs(($b->{mass} || 0) - ($h->{mass} || 0));
+            if (!defined $bestDiff || $d < $bestDiff) { $best = $b->{id}; $bestDiff = $d; }
+        }
+        $pic{$h->{id}} = defined $best ? $pic{$best} : 111;
+    }
+    return \%pic;
 }
 
 sub makeHullfuncFile {
@@ -1904,6 +1970,7 @@ sub makeVPAfiles{
     stateVPA('VPA64ADDON', 'NU-DirectTransferMC', $DirectTransferMC ? "Yes" : "No");
     stateVPA('VPA64ADDON', 'NU-NuIonStorms', $NuIonStorms ? "Yes" : "No");
     makeVPA64NuFile($parsedReply);
+    makeVPA64ChatFile($parsedReply);     # 0.4.25
 }
 
 # 0.4.10: is advantage $adv active for the player?  Same rule as the planets.nu
@@ -1946,6 +2013,154 @@ sub nuParseDate {
     return (($days*24 + $h)*60 + $mi)*60 + $se;
 }
 
+# 0.4.25: VPA64CHAT.TXT - the messages between the players, for the diplomacy
+# screen of VPA64.  One line each, fields separated by a tab:
+#   id, turn, date, direction, race, text
+# direction: I = to us, O = from us, P = public (to the whole sector);
+# race = the other player (for P: the writer), 0 = the host / nobody.
+# Sources: the activity feed (sent with every turn) and "mymessages".
+sub makeVPA64ChatFile {
+    my $parsedReply = shift;
+    my $rst = $parsedReply->{rst};
+    my $nl = "\r\n";
+    my $me = $rst->{player};
+    my (%raceOfAccount, %raceOfUser);
+    foreach my $pl (@{$rst->{players} || []}) {
+        next unless ref($pl) eq 'HASH' && $pl->{id};
+        my $race = rstMapOwnerToRace($parsedReply, $pl->{id});
+        $raceOfAccount{$pl->{accountid}} = $race if $pl->{accountid};
+        $raceOfUser{lc($pl->{username})} = $race if defined $pl->{username} && $pl->{username} ne '';
+    }
+    my $clean = sub {
+        my $x = shift; $x = "" unless defined $x;
+        $x =~ s/<br\s*\/?>/ \/ /gi; $x =~ s/<[^>]*>//g;
+        $x =~ s/&amp;/&/g; $x =~ s/&lt;/</g; $x =~ s/&gt;/>/g; $x =~ s/&quot;/"/g; $x =~ s/&#39;/'/g;
+        $x = utf8ToLatin1($x);
+        $x =~ s/[\xC4-\xFF][\x80-\xBF]+/?/g;            # what Latin-1 cannot show
+        $x =~ s/[\r\n\t]+/ /g; $x =~ s/ +/ /g; $x =~ s/^ //; $x =~ s/ $//;
+        $x;
+    };
+    my @lines;
+    my $add; $add = sub {
+        my $it = shift;
+        return unless ref($it) eq 'HASH';
+        my $t = $it->{activitytype} || 0;
+        if (($it->{sourcetype} || 0) == 1) {                 # written by a player
+            my $from = $raceOfAccount{$it->{sourceid}} || 0;
+            my $mine = ($it->{sourceid} || 0) == ($me->{accountid} || -1);
+            my ($dir, $race);
+            if (($it->{scope} || 0) == 3) {                  # private
+                if ($mine) {
+                    $dir = 'O';
+                    $race = $raceOfUser{lc($it->{targetname} || '')} || 0;
+                } else {
+                    $dir = 'I'; $race = $from;
+                }
+            } else {
+                $dir = 'P'; $race = $from;
+            }
+            my $date = $it->{dateadded} || ''; $date =~ s/T/ /; $date =~ s/:\d\d(\.\d+)?$//;
+            push @lines, join("\t", ($it->{id} || 0) + 0, ($it->{turn} || 0) + 0, $date, $dir, $race, $clean->($it->{message}));
+        }
+        $add->($_) foreach (@{$it->{_replies} || []});
+    };
+    my $act = $parsedReply->{activity};
+    $act = $act->{activity} if ref($act) eq 'HASH';
+    $act = [] unless ref($act) eq 'ARRAY';
+    $add->($_) foreach (@$act);
+    foreach my $m (@{$rst->{mymessages} || []}) {
+        next unless ref($m) eq 'HASH';
+        my $race = rstMapOwnerToRace($parsedReply, $m->{target} || 0) || 0;
+        push @lines, join("\t", 'm' . (($m->{id} || 0) + 0), ($m->{turn} || 0) + 0, '', 'I', $race,
+                          $clean->(($m->{headline} || '') . ': ' . ($m->{body} || '')));
+    }
+    open(my $out, ">", "VPA64CHAT.TXT") or do { print "WARNING: cannot write VPA64CHAT.TXT: $!\n"; return; };
+    binmode $out;
+    my %seen;
+    foreach (sort { (split /\t/, $a)[1] <=> (split /\t/, $b)[1] or $a cmp $b } @lines) {
+        next if $seen{$_}++;
+        print $out $_, $nl;
+    }
+    close $out;
+}
+
+# 0.4.25: messages written in VPA64 (VPA64CHAT.OUT: turn, race, text - tab
+# separated) go to the server after the orders.  Sent lines move to
+# VPA64CHAT.SNT, refused ones stay.
+sub mktSendMessages {
+    my $parsedReply = shift;
+    open(my $in, "<", "VPA64CHAT.OUT") or return;
+    my @todo = <$in>;
+    close $in;
+    my @keep;
+    foreach my $line (@todo) {
+        (my $l = $line) =~ s/[\r\n]+$//;
+        my ($turn, $race, $text) = split /\t/, $l, 3;
+        next unless defined $text && $text ne '';
+        my $to;
+        foreach my $pl (@{$parsedReply->{rst}{players} || []}) {
+            next unless ref($pl) eq 'HASH' && $pl->{id};
+            $to = $pl->{id} if rstMapOwnerToRace($parsedReply, $pl->{id}) == $race;
+        }
+        if (!defined $to) { print "Message to race $race: no such player, not sent.\n"; push @keep, $line; next; }
+        my $reply = httpCall("POST /game/sendmessage HTTP/1.0\n",
+                             httpBuildQuery(gameid => stateGet('gameid'),
+                                            playerid => stateGet('playerid'),
+                                            apikey => stateGet('apikey'),
+                                            to => "$to,",
+                                            body => latin1ToUtf8($text)));
+        my $r = jsonParse($reply->{BODY});
+        if (ref($r) eq 'HASH' && $r->{success}) {
+            print "++ Message to player $to sent ++\n";
+            if (open(my $snt, ">>", "VPA64CHAT.SNT")) { print $snt $line; close $snt; }
+        } else {
+            print "++ Message to player $to failed ++ ", (ref($r) eq 'HASH' && defined $r->{error} ? $r->{error} : ''), "\n";
+            push @keep, $line;
+        }
+    }
+    if (@keep) {
+        if (open(my $out, ">", "VPA64CHAT.OUT")) { print $out @keep; close $out; }
+    } else {
+        unlink "VPA64CHAT.OUT";
+    }
+}
+
+# 0.4.25: "activity --brief" for the VPA64 Suite: is there a new message?
+sub doActivity {
+    my $reply = httpCall("POST /account/ingameactivity HTTP/1.0\n",
+                         httpBuildQuery(gameid => stateGet('gameid'),
+                                        playerid => stateGet('playerid'),
+                                        apikey => stateGet('apikey')), 1);
+    my $r = jsonParse($reply->{BODY});
+    my $list = ref($r) eq 'HASH' ? ($r->{activity}) : undef;
+    $list = $list->{activity} if ref($list) eq 'HASH';
+    if (ref($list) ne 'ARRAY') { print "++ Did not get a valid result ++\n"; return; }
+    my ($max, $n, $priv) = (0, 0, 0);
+    my $count; $count = sub {
+        my $it = shift;
+        return unless ref($it) eq 'HASH';
+        if (($it->{sourcetype} || 0) == 1) {
+            $n++;
+            $priv++ if ($it->{scope} || 0) == 3;
+            $max = $it->{id} if ($it->{id} || 0) > $max;
+        }
+        $count->($_) foreach (@{$it->{_replies} || []});
+    };
+    $count->($_) foreach (@$list);
+    # refresh VPA64CHAT.TXT from the saved result plus the fresh messages; the
+    # game files and the orders in them stay untouched
+    if (-s $opt_rst) {
+        my $saved = eval { jsonParse(readFile($opt_rst)) };
+        if (ref($saved) eq 'HASH' && ref($saved->{rst}) eq 'HASH') {
+            $saved->{activity} = $list;
+            makeVPA64ChatFile($saved);
+        }
+    }
+    print "activity.count=$n\n";
+    print "activity.private=$priv\n";
+    print "activity.maxid=$max\n";
+}
+
 # 0.4.10: VPA64NU.INI - everything VPA64 needs to know about a planets.nu game
 # beyond the VGAP3 files: advantages, all game settings, hull numbers.
 # Rewritten completely on every unpack.
@@ -1967,6 +2182,10 @@ sub makeVPA64NuFile {
     print $out "RaceHulls = ", (defined($race) && defined($race->{hulls}) ? $race->{hulls} : ""), $nl;
     print $out "Artifacts = ", (ref($rst->{artifacts}) eq 'ARRAY' ? scalar(@{$rst->{artifacts}}) : 0), $nl;
     print $out "Wormholes = ", (ref($rst->{wormholes}) eq 'ARRAY' ? scalar(@{$rst->{wormholes}}) : 0), $nl;
+    # 0.4.22: 1 diplomatic planets, 2 total planets, 3 military score, 4 fixed turn,
+    # 5 all planets, 6 no winner, 7 last players standing, 8 victory score
+    print $out "WinCondition = ", ($rst->{game}{wincondition} || 0) + 0, $nl;
+    print $out "MyPP = ", ($rst->{player}{prioritypoints} || 0) + 0, $nl;      # 0.4.25: own priority points
     # 0.4.12: next host run.  planets.nu sends 'nexthost' and 'lastloadeddate'
     # (= the server's clock at the moment of this download) in server time.
     # Their difference is the time left; added to this computer's clock it
@@ -1988,6 +2207,84 @@ sub makeVPA64NuFile {
         print $out "TimeToHost = ", $clean->($g->{timetohost}), $nl;
         print $out "TimeToHostShort = ", $clean->($g->{timetohostshort}), $nl;
         print $out "NextHostUnix = $nhu$nl";
+    }
+
+    # 0.4.25: the score board of this turn
+    print $out "${nl}; race = planets, starbases, war ships, freighters, military score, its change, priority points, their change,$nl";
+    print $out ";        score (inventory), its change, technological accumulator, widest reach, greatest warrior, happy beings, victory score$nl";
+    print $out "[SCORES]$nl";
+    if (ref($rst->{scores}) eq 'ARRAY') {
+        foreach my $sc (sort { $a->{ownerid} <=> $b->{ownerid} } @{$rst->{scores}}) {
+            next unless $sc->{ownerid};
+            print $out rstMapOwnerToRace($parsedReply, $sc->{ownerid}), " = ",
+                join(",", map { ($sc->{$_} || 0) + 0 } qw(planets starbases capitalships freighters militaryscore militarychange prioritypoints prioritypointchange
+                                                           inventoryscore inventorychange technologicalaccumulator widestreach greatestwarrior happybeings victoryscore)), $nl;
+        }
+    }
+
+    # 0.4.26: who holds which victory bonus: 1 technological accumulator,
+    # 2 biggest stockpile (priority points), 3 widest reach, 4 greatest warrior,
+    # 5 happy beings; 0 = victory points for each bonus
+    print $out "${nl}; bonus = race that holds it ; 0 = victory points for each bonus$nl";
+    print $out "[BONUSES]$nl";
+    print $out "0 = ", int($set->{victoryscorepointsperbonus} || 0), $nl;
+    if (ref($rst->{scores}) eq 'ARRAY') {
+        foreach my $sc (@{$rst->{scores}}) {
+            next unless $sc->{ownerid} && defined $sc->{victorybonuses};
+            foreach my $b (split /,/, $sc->{victorybonuses}) {
+                print $out int($b), " = ", rstMapOwnerToRace($parsedReply, $sc->{ownerid}), $nl if $b =~ /^\d+$/ && $b >= 1 && $b <= 5;
+            }
+        }
+    }
+
+    # 0.4.26: the advantages each race can have, and what they are
+    print $out "${nl}; race = numbers of the advantages this race can have$nl";
+    print $out "[RACEADV]$nl";
+    foreach my $ra (@{$rst->{races} || []}) {
+        next unless ref($ra) eq 'HASH' && $ra->{id} && defined $ra->{advantages} && $ra->{advantages} ne '';
+        print $out "$ra->{id} = $ra->{advantages}$nl";
+    }
+    print $out "${nl}; number = points|B (part of the race) or -|description$nl";
+    print $out "[ADVINFO]$nl";
+    foreach my $ad (sort { $a->{id} <=> $b->{id} } @{$rst->{advantages} || []}) {
+        next unless ref($ad) eq 'HASH' && $ad->{id};
+        my $d = defined($ad->{description}) ? $ad->{description} : "";
+        $d = utf8ToLatin1($d); $d =~ s/<[^>]*>//g; $d =~ s/[\r\n\t;|]+/ /g; $d =~ s/ +/ /g; $d =~ s/ $//;
+        print $out "$ad->{id} = ", int($ad->{value} || 0), "|", ($ad->{isbase} ? "B" : "-"), "|$d$nl";
+    }
+
+    # 0.4.26: the goal ("badge") the player can reach next: the first one not
+    # yet earned whose turn has not passed
+    print $out "${nl}[GOAL]$nl";
+    my $goal;
+    foreach my $b (@{$rst->{activebadges} || []}) {
+        next unless ref($b) eq 'HASH';
+        next if $b->{completed} || ($b->{badgetype} || 0) != 1 || ($b->{endturn} || 0) < $set->{turn};
+        $goal = $b if !defined($goal) || $b->{endturn} < $goal->{endturn}
+                      || ($b->{endturn} == $goal->{endturn} && $b->{badgelevel} < $goal->{badgelevel});
+    }
+    if (defined $goal) {
+        (my $gn = utf8ToLatin1($goal->{name} || "")) =~ s/[\r\n;]/ /g;
+        print $out "Name = $gn$nl";
+        print $out ucfirst($_ eq 'badgelevel' ? 'level' : $_), " = ", int($goal->{$_} || 0), $nl
+            foreach (qw(badgelevel endturn achievement planets ships starbases military battleswon));
+    }
+
+    # 0.4.22: diplomacy, as planets.nu sends it.  Levels: -1 block communications,
+    # 0 none, 1 ambassador, 2 safe passage, 3 share intel, 4 full alliance.
+    print $out "${nl}; race = player id, level we offer, level they offer, conflict level, relation id ; user name$nl";
+    print $out "; levels: -1 block communications, 0 none, 1 ambassador, 2 safe passage, 3 share intel, 4 full alliance$nl";
+    print $out "[RELATIONS]$nl";
+    if (ref($rst->{relations}) eq 'ARRAY') {
+        foreach my $r (sort { $a->{playertoid} <=> $b->{playertoid} } @{$rst->{relations}}) {
+            next if $r->{playertoid} == $rst->{player}{id};
+            my $pl = asearch($rst->{players}, 'id', $r->{playertoid});
+            next unless defined $pl;
+            my $name = defined($pl->{username}) ? $pl->{username} : "";
+            $name =~ s/[\r\n;]/ /g;
+            print $out rstMapOwnerToRace($parsedReply, $r->{playertoid}), " = $r->{playertoid},",
+                ($r->{relationto} || 0) + 0, ",", ($r->{relationfrom} || 0) + 0, ",", ($r->{conflictlevel} || 0) + 0, ",", ($r->{id} || 0) + 0, " ; $name$nl";
+        }
     }
 
     print $out "${nl}; number = Yes (active for you) / No ; name$nl";
@@ -3079,6 +3376,9 @@ sub rstPackVcrs {
     my $parsedReply = shift;
     my $player = shift;
     my @vcrs;
+    # 0.4.21: the picture of each side (was always picture 1, a planet)
+    my $pics = hullPictures($parsedReply->{rst}{hulls});
+    my @planetPics = (1, 2, 3, 4, 24, 25, 26, 27, 28, 39, 40, 41, 42, 43);
     foreach my $vcr (@{$parsedReply->{rst}{vcrs}}) {
         my $v = pack("v*",
                      $vcr->{seed},
@@ -3089,13 +3389,21 @@ sub rstPackVcrs {
                      $vcr->{right}{mass});
         foreach (qw(left right)) {
             my $o = $vcr->{$_};
+            my $pic;
+            if ($_ eq 'right' && $vcr->{battletype} == 1) {
+                my $t = $vcr->{right}{temperature} || 0;
+                $t = 0 if $t < 0; $t = 100 if $t > 100;
+                $pic = $planetPics[int($t * @planetPics / 101)];
+            } else {
+                $pic = $g_hullPic{$o->{hullid}} || $pics->{$o->{hullid}} || 111;
+            }
             $v .= pack("A20v11",
                        $o->{name},
                        $o->{damage},
                        $o->{crew},
                        $o->{objectid},
                        $o->{raceid},
-                       256*$o->{hullid} + 1,  # image, hull
+                       $pic,         # picture (no hull byte: VPA64 reads the whole word as picture)
                        $o->{beamid},
                        $o->{beamcount},
                        $o->{baycount},
@@ -3320,6 +3628,12 @@ sub doMakeTurn {
 
     my $pTurn = [ { type=>"commands",
                     data=>\@turn } ];
+    # 0.4.24: diplomacy goes to the server apart from the orders, one request
+    # for each relation - the way the planets.nu client saves it.  If the
+    # server refuses it, the orders are in all the same.
+    foreach (mktPackRelations($parsedReply)) {
+        push @$pTurn, { type=>"commands", what=>"diplomacy", data=>[$_] };
+    }
 
     # Save turn
     print "Making $opt_trn...\n";
@@ -3339,6 +3653,7 @@ sub doUploadTurn {
     # Process it
     foreach my $cmd (@$pTurn) {
         if ($cmd->{type} eq 'commands') {
+            last if $g_uploadFailed;            # 0.4.24: no diplomacy when the orders failed
             mktUploadOneCommand($cmd);
         } else {
             die "ERROR: turn file contains invalid section '$cmd->{type}'\n";
@@ -3362,19 +3677,65 @@ sub mktUploadOneCommand {
                      @$pCommands,
                      httpBuildQuery(keycount => 8+scalar(@$pCommands)));
 
+    my $dip = (defined($cmd->{what}) && $cmd->{what} eq 'diplomacy');
+    my $what = $dip ? "Diplomacy (" . ($pCommands->[0] =~ /^(\w+)=/ ? $1 : "?") . ")" : "Upload";
     my $reply = httpCall("POST /game/save HTTP/1.0\n", $query);
     my $parsedReply = jsonParse($reply->{BODY});
     if (exists($parsedReply->{success}) && $parsedReply->{success}) {
-        print "++ Upload succeeded ++\n";
+        print "++ $what succeeded ++\n";
     } else {
-        print "++ Upload failed ++\n";
+        print "++ $what failed ++\n";
         print "Server answer:\n";
         foreach (sort keys %$parsedReply) {
             printf "%-20s %s\n", $_, $parsedReply->{$_};
         }
+        if ($dip) {
+            print "The orders are uploaded; only this diplomacy change was refused.\n";
+            print "Set it in the planets.nu web client instead.\n";
+        } else {
+            $g_uploadFailed = 1;
+        }
     }
 }
 
+
+# 0.4.23: diplomacy.  VPA64 (Alt-D) writes the levels the player chose into
+# VPA64DIP.INI: "Turn = n" and "race = level" (-1 block communications, 0 none,
+# 1 ambassador, 2 safe passage, 3 share intel, 4 full alliance).  Like the
+# planets.nu client, only relations that differ from the host's are sent.
+sub mktPackRelations {
+    my $parsedReply = shift;
+    my $rst = $parsedReply->{rst};
+    my @result;
+    return @result unless ref($rst->{relations}) eq 'ARRAY';
+    open(my $in, "<", "VPA64DIP.INI") or return @result;
+    my $turn = -1;
+    my %want;
+    while (my $line = <$in>) {
+        $line =~ s/[\r\n]+$//;
+        next if $line =~ /^\s*[;\[]/;
+        if ($line =~ /^\s*turn\s*=\s*(\d+)/i) { $turn = $1; }
+        elsif ($line =~ /^\s*(\d+)\s*=\s*(-?\d+)/) { $want{$1} = $2; }
+    }
+    close $in;
+    if ($turn != $rst->{settings}{turn}) {
+        print "VPA64DIP.INI is from turn $turn, not sent.\n" if %want;
+        return @result;
+    }
+    foreach my $r (@{$rst->{relations}}) {
+        next if $r->{playertoid} == $rst->{player}{id};
+        my $race = rstMapOwnerToRace($parsedReply, $r->{playertoid});
+        next unless exists $want{$race};
+        my $lvl = $want{$race};
+        next if $lvl < -1 || $lvl > 4 || $lvl == ($r->{relationto} || 0);
+        print "Diplomacy: player $r->{playertoid} (race $race): level ", ($r->{relationto} || 0), " -> $lvl\n";
+        push @result, mktPack("Relation".$r->{id},
+                              Id => $r->{id},
+                              RelationTo => $lvl,
+                              Color => (defined($r->{color}) ? $r->{color} : ""));
+    }
+    return @result;
+}
 
 sub mktPackStocks {
     my $parsedReply = shift;

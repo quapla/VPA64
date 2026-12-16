@@ -316,6 +316,17 @@ procedure FillShip (lr:LRType; hull:word);
   end;
 
 const NuSimRad : boolean = No;      {4.1.14: the base of the planet is radiation shielded}
+      NuSimSSG : array [LRType] of byte = (0,0);   {4.1.19: Shield Generators (Saber) with this ship, 0..2}
+
+{ 4.1.19: highest shield of the ship: 100 less the damage; an undamaged ship
+  with Shield Generator support 25 more for each generator }
+function NuShieldMax (lr:LRType) : int;
+  var m : int;
+  begin
+    m:=100-IIF(v[lr].owner=2,Max(v[lr].dam-50,0),v[lr].dam);
+    if Addon.NU and (NuSimSSG[lr]>0) and (v[lr].hull<>0) and (v[lr].dam<=0) then m:=100+25*NuSimSSG[lr];
+    NuShieldMax:=Max(0,m);
+  end;
 
 procedure DrawPln;
   var	s	: string[6];
@@ -370,6 +381,12 @@ procedure DrawShip (lr:LRType);
       begin
 	Str(shld:3,s);
 	OutTextXY(SX[lr],84 ,'Shield      : '+s+'%');
+	if Addon.NU and (NuSimSSG[lr]>0) then       {4.1.19}
+	begin
+	  SetColor(Yellow);
+	  OutTextXY(SX[lr]+19*8,84,'+'+chr(48+NuSimSSG[lr])+'G');
+	  SetColor(White);
+	end;
       end;
       Str(dam:3,s);
       OutTextXY(SX[lr],96 ,'Damage      : '+s+'%');
@@ -489,14 +506,26 @@ procedure ModShip (lr:LRType; n:byte);
 	      begin FillShip(lr,k); halpha[lr]:=MenuValue end;
 	    DrawShip(lr);
 	  end;
-      3	: if (v[lr].weaps or v[lr].bays or v[lr].launs)<>0 then	{ shield }
+      3	: if Addon.NU and ((ch=ord('+')) or (ch=ord('-'))) then   {4.1.19: +/- = Shield Generators with the ship}
+	  begin
+	    if (v[lr].weaps or v[lr].bays or v[lr].launs)<>0 then
+	    begin
+	      if ch=ord('+') then NuSimSSG[lr]:=(NuSimSSG[lr]+1) mod 3
+	                     else NuSimSSG[lr]:=(NuSimSSG[lr]+2) mod 3;
+	      v[lr].shld:=NuShieldMax(lr);
+	      Clear(SX[lr]+14*8,84,SX[lr]+22*8-1,91);
+	      DrawShip(lr);
+	    end;
+	  end
+	  else
+	  if (v[lr].weaps or v[lr].bays or v[lr].launs)<>0 then	{ shield }
 	  begin
 	    x1:=SX[lr]+14*8; x2:=x1+3*8-1; y:=84;
 	    Clear(x1,y,x2,y+7);
 	    s:=GetStr(x1,y,3);
 	    Val(s,k,a);
 	    if (k>0) or ((k=0) and (s[1]='0')) then v[lr].shld:=k;
-	    v[lr].shld:=Max(0,Min(v[lr].shld,100-IIF(v[lr].owner=2,Max(v[lr].dam-50,0),v[lr].dam)));
+	    v[lr].shld:=Max(0,Min(v[lr].shld,NuShieldMax(lr)));   {4.1.19}
 	    Clear(x1,y,x2,y+7);
 	    Str(v[lr].shld:3,s);
 	    SetColor(White);
@@ -508,7 +537,7 @@ procedure ModShip (lr:LRType; n:byte);
 	    s:=GetStr(x1,y,3);
 	    Val(s,k,a);
 	    if (k>0) or ((k=0) and (s[1]='0')) then v[lr].dam:=Min(k,IIF(v[lr].owner=2,150,99));
-	    v[lr].shld:=Max(0,Min(v[lr].shld,100-IIF(v[lr].owner=2,Max(v[lr].dam-50,0),v[lr].dam)));
+	    v[lr].shld:=Max(0,Min(v[lr].shld,NuShieldMax(lr)));   {4.1.19}
 	    DrawShip(lr);
 	  end;
       5	: begin					{ crew }
@@ -826,6 +855,8 @@ procedure AcceptPln;
       says so) only with the given rate, Quantum torpedoes a gravitonic ship
     - torpedo types have their own combat range
     - part of the fighter shots at an elusive ship or a Fed frigate miss }
+const SsgMass : array [1..9] of int = (1,1,2,2,13,27,85,100,150);   {4.1.19: half the price of one engine}
+
 procedure NuRules (pln:boolean);
   var	lr,nlr	: LRType;
 	m,k,fd	: int;
@@ -904,7 +935,13 @@ procedure NuRules (pln:boolean);
         if (k=1065) or (k=1071) or (k=2065) or (k=2071) then
         begin
           NuCrewDef[lr]:=100;
-          Note(side[lr]+' crew safe');
+          NuSquad[lr]:=Yes;             {4.1.19}
+          Note(side[lr]+' squadron');
+        end;
+        if (NuSimSSG[lr]>0) and (v[lr].El in [1..9]) then       {4.1.19}
+        begin
+          NuShMax[lr]:=100+25*NuSimSSG[lr];
+          Note(side[lr]+' shield gen +'+NStr0(SsgMass[v[lr].El]*NuSimSSG[lr])+' kt');
         end;
       end;
     end;
@@ -980,6 +1017,8 @@ procedure StartCombat (RND:byte; Show:boolean);
     begin
       d.shld[lr]:=v[lr].shld;
       if (lr=Right) and pln then Break;
+      if Addon.NU and NuInfo and (NuSimSSG[lr]>0) and (v[lr].El in [1..9]) then   {4.1.19: combat mass of the Shield Generator}
+        inc(d.shpw[lr],SsgMass[v[lr].El]*NuSimSSG[lr]);
       if (d.dd[lr].race=1) and (VCSet and 1=0) then	{ VCSet and 1=0 -> Fed ON }
       begin
 	inc(d.shpw[lr],50);
@@ -1020,6 +1059,12 @@ procedure StartCombat (RND:byte; Show:boolean);
       for lr:=Left to Right do
         if ((lr=Left) or not pln) and (d.dd[lr].race=1) and (d.dd[lr].crew>0) and (d.dd[lr].dam<100) then
           d.shld[lr]:=Min(d.shld[lr]+25,100-d.dd[lr].dam);
+    if Addon.NU and NuInfo then                 {4.1.19: Shield Generator: +25% for each after the fight}
+      for lr:=Left to Right do
+        if ((lr=Left) or not pln) and (NuSimSSG[lr]>0) and (d.dd[lr].crew>0) and (d.dd[lr].dam<100) and
+           not (d.dd[lr].pic in [ExplPic,SurrPic]) then
+          d.shld[lr]:=Min(d.shld[lr]+25*NuSimSSG[lr],
+                          IIF(d.dd[lr].dam<=0,100+25*NuSimSSG[lr],Max(0,100-d.dd[lr].dam)));
     if not Show then Clear(StartX-3*8,StartY,StartX+11*8-1,StartY+7);
     WriteAtt;
     WriteResult;
@@ -1163,7 +1208,7 @@ procedure CombatSimulator;
 		  else if (pp in [0,1,2,3,5,6,8,12]) and (v[pn].hull=0) then
 		    begin ModPln(pp); ClearResult; ClearStats end;
 	ord('+'),ord('-')	:
-		  if (pp in [0,6,7,8,9,10,12]) and (v[pn].hull<>0) then
+		  if ((pp in [0,6,7,8,9,10,12]) or (Addon.NU and (pp=3))) and (v[pn].hull<>0) then   {4.1.19: +/- on Shield}
 		    begin ModShip(pn,pp); ClearResult; ClearStats end
 		  else if (pp in [0,4,7,12]) and (v[pn].hull=0) then
 		    begin ModPln(pp); ClearResult; ClearStats end;

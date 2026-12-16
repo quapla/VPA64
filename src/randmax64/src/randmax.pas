@@ -999,6 +999,45 @@ begin
 {$i+}
 end;
 
+{ RANDMAX64 3.6: does the planets.nu game run without supplies? c2nu writes
+  "NU-NoSupplies = Yes" into VPA64ADDON.ini (VPAADDON.ini with the old VPA).
+  In such a game factories yield megacredits and every structure is paid in
+  megacredits only, so the planets never hold supplies. }
+function rm_NuNoSupplies(pDir: String): Boolean;
+const lNames: array[1..2] of String = ('VPA64ADDON.ini', 'VPAADDON.ini');
+var
+  lFile: Text;
+  lLine, lKey: String;
+  lPos, i, j: Integer;
+begin
+  rm_NuNoSupplies := False;
+{$i-}
+  for i := 1 to 2 do begin
+    Assign(lFile, pDir + '\' + lNames[i]);
+    Reset(lFile);
+    if (ioresult <> 0) then continue;
+    while not(eof(lFile)) do begin
+      Readln(lFile, lLine);
+      if (ioresult <> 0) then break;
+      lPos := Pos('=', lLine);
+      if (lPos > 0) then begin
+        lKey := Copy(lLine, 1, lPos - 1);
+        for j := 1 to Length(lKey) do lKey[j] := UpCase(lKey[j]);
+        if (Pos('NU-NOSUPPLIES', lKey) > 0) then begin
+          lLine := Copy(lLine, lPos + 1, 255);
+          for j := 1 to Length(lLine) do lLine[j] := UpCase(lLine[j]);
+          rm_NuNoSupplies := (Pos('YES', lLine) > 0);
+          break;
+        end;
+      end;
+    end;
+    Close(lFile);
+    if (ioresult <> 0) then ;
+    exit;
+  end;
+{$i+}
+end;
+
 const rm_NuRaceTold : Boolean = False;
 
 procedure rm_ProcessPlanets;
@@ -1118,7 +1157,7 @@ end;
 function rm_Main(pCommandline: String): Boolean;
 begin
 {$ifdef RANDMAX_DOS}
-  writeln('RANDMAX64 3.5 (Win64, bis 2047 Planeten/Schiffe) - Randmax V3.0 (c) Steffen Pietsch, Thomas Voigt;');
+  writeln('RANDMAX64 3.6 (Win64, bis 2047 Planeten/Schiffe) - Randmax V3.0 (c) Steffen Pietsch, Thomas Voigt;');
   writeln('V3.4 bugfixed & optimized for Planets.NU by Quapla; 64-bit rewrite 2026 by Steffen Frey and Claude.ai');
   writeln('RANDMAX64 was invoked with parameters ' + pCommandLine);
 {$endif}
@@ -1147,6 +1186,8 @@ begin
   rm_ParseCommandLine(pCommandLine, true);
   
   if rm_NuHost then rm_RandmaxConfig.DefaultUseNU := True;   { RANDMAX64: detected game counts like -x }
+  if rm_NuHost and rm_NuNoSupplies(rm_PlayerDirectory)       { RANDMAX64 3.6: detected, counts like -y / nus }
+  then rm_RandmaxConfig.DefaultNUNoSupplies := True;
   if rm_RandmaxConfig.DefaultUSENU then        writeln('RANDMAX calculating with NU Structures (limits cut off, not rounded)')
                                    else        writeln('RANDMAX calculating with THost/PHost structures (limits rounded)');
   if rm_RandmaxConfig.DefaultNUNoSupplies then writeln('RANDMAX calculating with NU No Supplies');

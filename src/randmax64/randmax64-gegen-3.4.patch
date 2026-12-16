@@ -137,7 +137,7 @@ diff -u -r v34/rand_io.pas cmpsrc/rand_io.pas
      lPlayerList[i] := IsFileAvailable(pSubdir, planname(i),true, true);
 diff -u -r v34/randmax.pas cmpsrc/randmax.pas
 --- v34/randmax.pas	2026-12-13 16:35:32.588042162 +0000
-+++ cmpsrc/randmax.pas	2026-12-15 11:49:45.920349898 +0000
++++ cmpsrc/randmax.pas	2026-12-15 17:47:13.166518834 +0000
 @@ -290,7 +290,7 @@
  
        lStrID := strtok(lLine, ' '+ #9);
@@ -147,7 +147,7 @@ diff -u -r v34/randmax.pas cmpsrc/randmax.pas
        then rm_LogMessage('Error: Illegal planet ID "' + lStrID + '" in file ' + rm_RandmaxIniName, RM_LOG)
        else begin
          if (rm_PlanetOrders[lID] = nil)
-@@ -962,6 +962,45 @@
+@@ -962,6 +962,84 @@
  { **********************************************
    execute commands for all planets
    **********************************************}
@@ -188,12 +188,51 @@ diff -u -r v34/randmax.pas cmpsrc/randmax.pas
 +{$i+}
 +end;
 +
++{ RANDMAX64 3.6: does the planets.nu game run without supplies? c2nu writes
++  "NU-NoSupplies = Yes" into VPA64ADDON.ini (VPAADDON.ini with the old VPA).
++  In such a game factories yield megacredits and every structure is paid in
++  megacredits only, so the planets never hold supplies. }
++function rm_NuNoSupplies(pDir: String): Boolean;
++const lNames: array[1..2] of String = ('VPA64ADDON.ini', 'VPAADDON.ini');
++var
++  lFile: Text;
++  lLine, lKey: String;
++  lPos, i, j: Integer;
++begin
++  rm_NuNoSupplies := False;
++{$i-}
++  for i := 1 to 2 do begin
++    Assign(lFile, pDir + '\' + lNames[i]);
++    Reset(lFile);
++    if (ioresult <> 0) then continue;
++    while not(eof(lFile)) do begin
++      Readln(lFile, lLine);
++      if (ioresult <> 0) then break;
++      lPos := Pos('=', lLine);
++      if (lPos > 0) then begin
++        lKey := Copy(lLine, 1, lPos - 1);
++        for j := 1 to Length(lKey) do lKey[j] := UpCase(lKey[j]);
++        if (Pos('NU-NOSUPPLIES', lKey) > 0) then begin
++          lLine := Copy(lLine, lPos + 1, 255);
++          for j := 1 to Length(lLine) do lLine[j] := UpCase(lLine[j]);
++          rm_NuNoSupplies := (Pos('YES', lLine) > 0);
++          break;
++        end;
++      end;
++    end;
++    Close(lFile);
++    if (ioresult <> 0) then ;
++    exit;
++  end;
++{$i+}
++end;
++
 +const rm_NuRaceTold : Boolean = False;
 +
  procedure rm_ProcessPlanets;
  var
    lPlanetID: Integer;
-@@ -970,10 +1009,17 @@
+@@ -970,10 +1048,17 @@
    lFC: rm_FriendlyCodeType;
    lintNatTax, lintColTax: Integer;
  begin
@@ -211,7 +250,7 @@ diff -u -r v34/randmax.pas cmpsrc/randmax.pas
        { are we restricted to a certain player? }
        if ((rm_Player = 0) or ((rm_player in [1..11]) and (rm_player = lPlanet.owner)))
           and (lPlanet.Owner > 0) then begin
-@@ -1022,15 +1068,59 @@
+@@ -1022,15 +1107,59 @@
    end;
  end;
  
@@ -268,13 +307,13 @@ diff -u -r v34/randmax.pas cmpsrc/randmax.pas
 -  writeln('RANDMAX V3.0 by Steffen Pietsch and Thomas Voigt');
 -  writeln('RANDMAX V3.4 bugfixed & optimized for Planets.NU by Quapla');
 -  writeln('RANDMAX was invoked with parameters: RANDMAX.EXE' + pCommandLine);
-+  writeln('RANDMAX64 3.5 (Win64, bis 2047 Planeten/Schiffe) - Randmax V3.0 (c) Steffen Pietsch, Thomas Voigt;');
++  writeln('RANDMAX64 3.6 (Win64, bis 2047 Planeten/Schiffe) - Randmax V3.0 (c) Steffen Pietsch, Thomas Voigt;');
 +  writeln('V3.4 bugfixed & optimized for Planets.NU by Quapla; 64-bit rewrite 2026 by Steffen Frey and Claude.ai');
 +  writeln('RANDMAX64 was invoked with parameters ' + pCommandLine);
  {$endif}
    { init core randmax data }
    rm_InitRandmax;
-@@ -1039,6 +1129,13 @@
+@@ -1039,6 +1168,13 @@
    { find out in which directory we are working }
    rm_ParseCommandLine(pCommandLine, false);
  
@@ -288,12 +327,14 @@ diff -u -r v34/randmax.pas cmpsrc/randmax.pas
  
    { parse randmax.ini }
    if not(rm_ParseRandmaxIni(rm_PlayerDirectory + '\' + rm_RandmaxIniName)) then begin
-@@ -1049,7 +1146,9 @@
+@@ -1049,7 +1185,11 @@
    { again - command line overrides randmax.ini third section }
    rm_ParseCommandLine(pCommandLine, true);
    
 -  if rm_RandmaxConfig.DefaultUSENU then        writeln('RANDMAX calculating with NU Structures');
 +  if rm_NuHost then rm_RandmaxConfig.DefaultUseNU := True;   { RANDMAX64: detected game counts like -x }
++  if rm_NuHost and rm_NuNoSupplies(rm_PlayerDirectory)       { RANDMAX64 3.6: detected, counts like -y / nus }
++  then rm_RandmaxConfig.DefaultNUNoSupplies := True;
 +  if rm_RandmaxConfig.DefaultUSENU then        writeln('RANDMAX calculating with NU Structures (limits cut off, not rounded)')
 +                                   else        writeln('RANDMAX calculating with THost/PHost structures (limits rounded)');
    if rm_RandmaxConfig.DefaultNUNoSupplies then writeln('RANDMAX calculating with NU No Supplies');

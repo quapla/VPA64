@@ -1,4 +1,4 @@
-# VPA64 Suite 0.18 (Entwurf)
+# VPA64 Suite 0.19 (Entwurf)
 
 Zentrale Verwaltung von VGA-Planets-Spielen rund um **VPA64**, mit **Randmax64**
 als Zusatz. Sie ersetzt das Menü der `VGAPSUIT.BAT` für drei Arten von Spielen:
@@ -14,11 +14,11 @@ als Zusatz. Sie ersetzt das Menü der `VGAPSUIT.BAT` für drei Arten von Spielen
 ```
 vpa64suite.exe            die Verwaltung (Konsolenprogramm)
 VPA64SUITE.INI.beispiel   Beispiel für die Einstellungen
-vpa64/                    VPA64 4.1.18 mit Hilfe- und Nachrichtendateien
+vpa64/                    VPA64 4.1.25 mit Hilfe- und Nachrichtendateien
 perl/                     verkleinertes Strawberry Perl 5.40.2.2 für die beiden Skripte
-randmax64/                Randmax64 3.4 (mit planets.nu-Erkennung)
-randgen64/                Randgen64 2.0 (pflegt die Planetenzeilen der randmax.ini, läuft vor Randmax64)
-c2nu/                     c2nu.pl 0.4.20 (für VPA64 erweitert), c2connect.pl 0.3.7 (entpackt ohne gzip)
+randmax64/                Randmax64 3.6 (mit planets.nu-Erkennung)
+randgen64/                Randgen64 2.3 (pflegt die Planetenzeilen der randmax.ini, läuft vor Randmax64)
+c2nu/                     c2nu.pl 0.4.26 (für VPA64 erweitert), c2connect.pl 0.3.7 (entpackt ohne gzip)
 games/                    hier liegen die Spielverzeichnisse (nicht im Repository)
 src/suite/                Quellcode der Verwaltung
 src/vpa64/                Quellcode und Bauumgebung von VPA64
@@ -27,8 +27,11 @@ src/randgen64/            Quellcode von Randgen64, mit dem C++-Original
 docs/ENTWURF.md           Aufbau, Abläufe, offene Punkte
 ```
 
-**RESOURCE.PLN** (Schiffsbilder) liegt im Hauptordner der Suite, neben
-`vpa64suite.exe`. Ohne sie startet VPA64 nicht.
+**RESOURCE.PLN** (Schiffs- und Planetenbilder von VGA Planets 3, von Tim
+Wisseman) liegt im Hauptordner der Suite, neben `vpa64suite.exe` - so, wie sie
+auch mit VPA verteilt wurde. Ohne sie startet VPA64 nicht. Eine eigene
+RESOURCE.PLN (etwa aus einer alten VPA- oder VGA-Planets-Installation) kann sie
+ersetzen.
 
 ## Wo VPA64 Dateien sucht
 
@@ -57,6 +60,11 @@ schreibt `c2nu.pl` die Dateien bei jedem Holen selbst ins Spielverzeichnis.
 
 `randmax64/randmax.ini.beispiel` ist ein Vorschlag für die randmax.ini eines neuen
 planets.nu-Spiels (vor dem ersten Randgen64-Lauf ins Spielverzeichnis kopieren).
+
+**Neu in 0.19**
+
+- Die Zugprüfung fragt auch nach Nachrichten der Mitspieler. Die Übersicht zeigt „NEUE NACHRICHT“ oder „NEU: Zug n +Msg“, mit Ton und Blinken wie bei einem neuen Zug. Gelesen werden sie in VPA64 mit Alt-D, dann Enter auf dem Spieler; dafür muss der Zug nicht neu geholt werden. Als gelesen gilt eine Nachricht, sobald VPA64 für das Spiel gestartet wurde (Datei `VPA64CHAT.SEEN` im Spielverzeichnis). Gegen den echten Server noch nicht geprüft.
+- Schlägt das Hochladen fehl, meldet die Suite das jetzt (c2nu 0.4.24).
 
 **Neu in 0.18**
 

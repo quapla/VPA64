@@ -10,11 +10,38 @@ interface
 
 const NuMaxHull = 232;
 
+{ 4.1.21: diplomacy (c2nu 0.4.22 writes [RELATIONS]). Levels as planets.nu
+  sends them: -1 block communications, 0 none, 1 ambassador, 2 safe passage,
+  3 share intel, 4 full alliance. }
+type  TNuRel = record
+        known    : boolean;
+        pid      : longint;         { player id at planets.nu }
+        lto      : longint;         { level we offer, as the host knows it }
+        lfrom    : longint;         { level the other player offers us }
+        conflict : longint;
+        relid    : longint;
+        lnew     : longint;         { level chosen in VPA64, sent with the turn }
+        name     : string[24];
+      end;
+var   NuRel       : array [1..12] of TNuRel;
+
 var   NuInfo      : boolean;                         { VPA64NU.INI was read }
       NuAdv       : array [0..255] of boolean;       { advantage active for the player }
       NuHullId    : array [1..NuMaxHull] of longint; { hull place in VPA64 -> planets.nu hull number }
       NuArtifacts : longint;
       NuWormholes : longint;
+      NuHasRel    : boolean;                         { 4.1.21: section [RELATIONS] was read }
+      NuWinCond   : longint;
+      NuMyPP      : longint;                         { 4.1.22: own priority points (c2nu 0.4.25) }
+      NuHasScore  : boolean;                         { 4.1.22: section [SCORES] was read }
+      { 4.1.22: score board: planets, starbases, war ships, freighters, military score,
+        its change, priority points, their change }
+      NuScore     : array [1..12,1..15] of longint;   { 4.1.23: 9 score, 10 its change, 11 technological accumulator,
+                                                       12 widest reach, 13 greatest warrior, 14 happy beings, 15 victory score }
+      NuBonus     : array [0..5] of longint;         { 4.1.23: race that holds bonus 1..5; [0] = victory points for each }
+      NuGoalName  : string[40];                      { 4.1.23: the goal the player can reach next, '' = none }
+      NuGoal      : array [1..8] of longint;         { level, end turn, achievement, planets, ships, starbases, military, battles won }
+      NuIniName   : string;                          { 4.1.23: the file NuLoad read }                         { 4.1.20: win condition of the game (c2nu 0.4.22), 0 = not known }
       { 4.0.29: combat range of the 11 torpedo types and hull abilities that
         matter in combat (c2nu 0.4.13 writes [TORPS] and [HULLFLAGS]) }
       NuTorpRange : array [1..11] of longint;
@@ -75,6 +102,14 @@ procedure NuLoad (const fn:string);
 function  NuSet (const key:string) : string;         { game setting as text, '' if unknown }
 function  NuSetOn (const key:string) : boolean;
 function  NuSetInt (const key:string) : longint;
+{ 4.1.20: Fight or Fail and the win condition as one line each }
+function  NuFofInfo (turn,planets:longint; var txt:shortstring) : longint;
+function  NuWinInfo (planets:longint) : string;
+{ 4.1.21: diplomacy changes made in VPA64 wait in VPA64DIP.INI for c2nu }
+procedure NuRelLoad (const fn:string; turn:longint);
+procedure NuRelSave (const fn:string; turn:longint);
+function  NuRelUsed (level,exceptRace:longint) : longint;
+function  NuRelName (level:longint) : shortstring;
 function  NuIsRaceHull (nuhull:longint) : boolean;   { hull belongs to the player's race }
 function  NuHullOf (place:longint) : longint;
 function  NuHullGravitonic (place:longint) : boolean;   { 4.0.29 }
@@ -100,7 +135,10 @@ procedure Reset0;
     NuInfo:=False;
     FillChar(NuAdv,SizeOf(NuAdv),0);
     for i:=1 to NuMaxHull do if i<=105 then NuHullId[i]:=i else NuHullId[i]:=0;
-    NuArtifacts:=0; NuWormholes:=0;
+    NuArtifacts:=0; NuWormholes:=0; NuWinCond:=0; NuMyPP:=0;
+    NuHasScore:=False; FillChar(NuScore,SizeOf(NuScore),0);
+    FillChar(NuBonus,SizeOf(NuBonus),0); NuGoalName:=''; FillChar(NuGoal,SizeOf(NuGoal),0);
+    NuHasRel:=False; FillChar(NuRel,SizeOf(NuRel),0);
     for i:=1 to 11 do NuTorpRange[i]:=300;
     NuTorpRange[11]:=340;                 { Quantum Torpedo }
     FillChar(NuHullFlags,SizeOf(NuHullFlags),0);
@@ -318,6 +356,18 @@ function NuCoreOnCourse (x1,y1,x2,y2:longint) : longint;
           begin NuCoreOnCourse:=i; Exit end;
   end;
 
+{ 4.1.21: takes the first number off a comma separated list }
+function RelNum (var v:string) : longint;
+  var p,n,code : longint;
+  begin
+    p:=Pos(',',v);
+    if p=0 then p:=Length(v)+1;
+    Val(Trim(Copy(v,1,p-1)),n,code);
+    if code<>0 then n:=0;
+    Delete(v,1,p);
+    RelNum:=n;
+  end;
+
 procedure NuLoad (const fn:string);
   var t        : text;
       line,sec : string;
@@ -326,6 +376,7 @@ procedure NuLoad (const fn:string);
       fm       : byte;
   begin
     Reset0;
+    NuIniName:=fn;
     if IOResult<>0 then ;
     fm:=FileMode; FileMode:=0;
     Assign(t,fn); {$I-} Reset(t); {$I+}
@@ -344,6 +395,8 @@ procedure NuLoad (const fn:string);
         if p>0 then sec:=UpperCase(Copy(line,2,p-2));
         if sec='STARS' then NuHasStellar:=True;
         if sec='WORMHOLES' then NuHasWorm:=True;
+        if sec='RELATIONS' then NuHasRel:=True;
+        if sec='SCORES' then NuHasScore:=True;
         Continue;
       end;
       p:=Pos('=',line);
@@ -356,6 +409,47 @@ procedure NuLoad (const fn:string);
         if n>0 then v:=Copy(v,1,n-1);     { comment behind the value }
       end;
       v:=Trim(v);
+      if sec='BONUSES' then                 { 4.1.23 }
+      begin
+        Val(k,n,code);
+        if (code=0) and (n>=0) and (n<=5) then begin Val(v,p,code); if code=0 then NuBonus[n]:=p end;
+      end
+      else
+      if sec='GOAL' then                    { 4.1.23 }
+      begin
+        k:=UpperCase(k);
+        if k='NAME' then NuGoalName:=Copy(v,1,40)
+        else begin
+          Val(v,p,code);
+          if code<>0 then p:=0;
+          if k='LEVEL' then NuGoal[1]:=p else if k='ENDTURN' then NuGoal[2]:=p
+          else if k='ACHIEVEMENT' then NuGoal[3]:=p else if k='PLANETS' then NuGoal[4]:=p
+          else if k='SHIPS' then NuGoal[5]:=p else if k='STARBASES' then NuGoal[6]:=p
+          else if k='MILITARY' then NuGoal[7]:=p else if k='BATTLESWON' then NuGoal[8]:=p;
+        end;
+      end
+      else
+      if sec='SCORES' then                  { 4.1.22: race = eight numbers }
+      begin
+        Val(k,n,code);
+        if (code=0) and (n>=1) and (n<=12) then
+          for p:=1 to 15 do NuScore[n,p]:=RelNum(v);
+      end
+      else
+      if sec='RELATIONS' then               { 4.1.21: race = player id, to, from, conflict, relation id ; user name }
+      begin
+        Val(k,n,code);
+        if (code=0) and (n>=1) and (n<=12) then
+          with NuRel[n] do
+          begin
+            known:=True;
+            pid:=RelNum(v); lto:=RelNum(v); lfrom:=RelNum(v); conflict:=RelNum(v); relid:=RelNum(v);
+            lnew:=lto;
+            p:=Pos(';',line);
+            if p>0 then name:=Trim(Copy(line,p+1,24)) else name:='';
+          end;
+      end
+      else
       if sec='ADVANTAGES' then
       begin
         Val(k,n,code);
@@ -438,6 +532,8 @@ procedure NuLoad (const fn:string);
         k:=UpperCase(k);
         if k='ARTIFACTS' then begin Val(v,n,code); if code=0 then NuArtifacts:=n end
         else if k='WORMHOLES' then begin Val(v,n,code); if code=0 then NuWormholes:=n end
+        else if k='WINCONDITION' then begin Val(v,n,code); if code=0 then NuWinCond:=n end
+        else if k='MYPP' then begin Val(v,n,code); if code=0 then NuMyPP:=n end
         else if k='RACEHULLS' then
         begin
           { the list can be longer than 255 characters: read it from the raw line }
@@ -476,6 +572,169 @@ function NuSetInt (const key:string) : longint;
     Val(Trim(NuSet(key)),n,code);
     if code<>0 then n:=0;
     NuSetInt:=n;
+  end;
+
+{ 4.1.20: Fight or Fail. settings.fightorfail is the number of planets a
+  player must own now, fofincrement the number of turns after which it rises
+  by one. Result: 0 = not played with Fight or Fail, 1 = safe, 2 = exactly at
+  the limit or below the limit of the next rise, 3 = below the limit. }
+function NuFofInfo (turn,planets:longint; var txt:shortstring) : longint;
+  var fof,step,nxt : longint;
+      s1,s2 : string;
+  begin
+    NuFofInfo:=0; txt:='';
+    if not NuInfo then Exit;
+    fof:=NuSetInt('fightorfail');
+    step:=NuSetInt('fofincrement');
+    if fof<=0 then
+    begin
+      if step>0 then begin NuFofInfo:=1; txt:='FoF: not active yet' end;
+      Exit;
+    end;
+    Str(fof,s1);
+    txt:='FoF '+s1;
+    nxt:=0;
+    if (NuSetInt('fofaccelstartturn')>0) and (turn>=NuSetInt('fofaccelstartturn')) then
+      txt:=txt+' (accelerating)'
+    else if step>0 then
+    begin
+      nxt:=(turn div step+1)*step;
+      Str(nxt,s2);
+      txt:=txt+' (+1 T'+s2+')';
+    end;
+    Str(planets,s1);
+    txt:=txt+': you '+s1;
+    if planets<fof then begin NuFofInfo:=3; txt:=txt+', FAIL' end
+    else if (planets=fof) or ((nxt>0) and (nxt-turn<=1) and (planets<fof+1)) then
+      begin NuFofInfo:=2; txt:=txt+', at limit' end
+    else begin NuFofInfo:=1; txt:=txt+', safe' end;
+  end;
+
+{ 4.1.20: the win condition. Diplomatic planets: 40 % of the planets alone,
+  10 % more for each full ally; total planets: 50 % alone. }
+function NuWinInfo (planets:longint) : string;
+  var np,solo,ally,ma : longint;
+      s1,s2,s3 : string;
+  begin
+    NuWinInfo:='';
+    if not NuInfo then Exit;
+    np:=NuSetInt('numplanets');
+    case NuWinCond of
+      1,2 : if np>0 then
+            begin
+              if NuWinCond=1 then solo:=(np*4+9) div 10 else solo:=(np+1) div 2;
+              Str(solo,s1); Str(np,s2);
+              s3:='Win: '+s1+'/'+s2+' planets';
+              ma:=NuSetInt('maxallies');
+              if (NuWinCond=1) and (ma>0) then
+              begin
+                if ma>6 then ma:=6;
+                ally:=(np*(4+ma)+9) div 10;
+                Str(ally,s1); Str(ma,s2);
+                if ma=1 then s3:=s3+' ('+s1+' with ally)' else s3:=s3+' ('+s1+' with '+s2+' allies)';
+              end;
+              if planets>=solo then s3:=s3+', reached'
+              else begin Str(solo-planets,s1); s3:=s3+', '+s1+' to go' end;
+              NuWinInfo:=s3;
+            end;
+      3 : NuWinInfo:='Win: military score';
+      4 : NuWinInfo:='Win: fixed number of turns';
+      5 : NuWinInfo:='Win: all planets';
+      6 : NuWinInfo:='Win: no winner';
+      7 : NuWinInfo:='Win: last players standing';
+      8 : NuWinInfo:='Win: victory score';
+    end;
+  end;
+
+{ 4.1.21: number of players we offer at least this level, without one race }
+function NuRelUsed (level,exceptRace:longint) : longint;
+  var i,n : longint;
+  begin
+    n:=0;
+    for i:=1 to 12 do
+      if NuRel[i].known and (i<>exceptRace) and (NuRel[i].lnew>=level) then Inc(n);
+    NuRelUsed:=n;
+  end;
+
+function NuRelName (level:longint) : shortstring;
+  begin
+    case level of
+      -1 : NuRelName:='Blocked';
+       0 : NuRelName:='None';
+       1 : NuRelName:='Ambassador';
+       2 : NuRelName:='Safe Passage';
+       3 : NuRelName:='Share Intel';
+       4 : NuRelName:='Full Alliance';
+      else NuRelName:='?';
+    end;
+  end;
+
+{ 4.1.21: VPA64DIP.INI holds the levels chosen in VPA64 for one turn:
+  "Turn = n" and "race = level". c2nu sends them with the turn. A file of
+  another turn is ignored. }
+procedure NuRelLoad (const fn:string; turn:longint);
+  var t        : text;
+      line,k,v : string;
+      p,n,l,code,ft : longint;
+      fm       : byte;
+  begin
+    for n:=1 to 12 do NuRel[n].lnew:=NuRel[n].lto;
+    if IOResult<>0 then ;
+    fm:=FileMode; FileMode:=0;
+    Assign(t,fn); {$I-} Reset(t); {$I+}
+    FileMode:=fm;
+    if IOResult<>0 then Exit;
+    ft:=-1;
+    while not Eof(t) do
+    begin
+      {$I-} ReadLn(t,line); {$I+}
+      if IOResult<>0 then Break;
+      line:=Trim(line);
+      if (line='') or (line[1]=';') or (line[1]='[') then Continue;
+      p:=Pos('=',line);
+      if p=0 then Continue;
+      k:=UpperCase(Trim(Copy(line,1,p-1)));
+      v:=Trim(Copy(line,p+1,255));
+      if k='TURN' then begin Val(v,ft,code); if code<>0 then ft:=-1 end
+      else if ft=turn then
+      begin
+        Val(k,n,code);
+        if (code=0) and (n>=1) and (n<=12) and NuRel[n].known then
+        begin
+          Val(v,l,code);
+          if (code=0) and (l>=-1) and (l<=4) then NuRel[n].lnew:=l;
+        end;
+      end;
+    end;
+    Close(t);
+  end;
+
+procedure NuRelSave (const fn:string; turn:longint);
+  var t : text;
+      n : longint;
+      any : boolean;
+  begin
+    any:=False;
+    for n:=1 to 12 do
+      if NuRel[n].known and (NuRel[n].lnew<>NuRel[n].lto) then any:=True;
+    if IOResult<>0 then ;
+    Assign(t,fn);
+    if not any then
+    begin
+      {$I-} Erase(t); {$I+}
+      if IOResult<>0 then ;
+      Exit;
+    end;
+    {$I-} Rewrite(t); {$I+}
+    if IOResult<>0 then Exit;
+    WriteLn(t,'; diplomacy levels chosen in VPA64 (Alt-D) - c2nu sends them with the turn');
+    WriteLn(t,'; race = level: -1 block communications, 0 none, 1 ambassador, 2 safe passage, 3 share intel, 4 full alliance');
+    WriteLn(t,'[DIPLOMACY]');
+    WriteLn(t,'Turn = ',turn);
+    for n:=1 to 12 do
+      if NuRel[n].known and (NuRel[n].lnew<>NuRel[n].lto) then
+        WriteLn(t,n,' = ',NuRel[n].lnew);
+    Close(t);
   end;
 
 function NuHullGravitonic (place:longint) : boolean;

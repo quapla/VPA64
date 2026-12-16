@@ -12,5 +12,8 @@ The package is published under the **Mozilla Public License 2.0** (file
 | c2nu.pl, c2connect.pl (`c2nu`) | **MIT License**, (c) Stefan Reuther | `c2nu/LICENSE-c2nu.txt`; the changes for VPA64 are under the same license |
 | Perl, OpenSSL (release package only) | Artistic License / GPL, Apache 2.0 | `perl/licenses` in the package |
 
-`RESOURCE.PLN` of VGA Planets (ship pictures, by Tim Wisseman) is not part of
-the repository or the package.
+`RESOURCE.PLN` (ship and planet pictures of VGA Planets 3, by Tim Wisseman) is
+not covered by the MPL 2.0 of this package. It came with the shareware version
+of VGA Planets 3, and the VPA team distributed it with VPA's support files
+(<https://vpa.sourceforge.net/vpasupp.html>); it is included here in the same
+way, unchanged. A RESOURCE.PLN of your own can replace it.

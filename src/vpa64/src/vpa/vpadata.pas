@@ -25,7 +25,7 @@ const   NUM_SHIPS    = 2047;  {4.0: was 999; 2047 is the most the lock word (Loc
           Version = '3.83*';
        {$ELSE}
           NUM_PLANETS = 2047;      {4.0: was 500}
-          Version = '4.1.18';
+          Version = '4.1.25';
        {$ENDIF}
 
 
@@ -1355,8 +1355,13 @@ function OpenFile (var f:file; name:str79; mode:byte; mustbe:boolean) : boolean;
     Assign(f,FindShared(name)); {4.0a16}
     Reset(f,1);
     if (IOResult<>0) or (FileSize(f)=0) then
-      if mustbe then begin Writeln(#13#10'Can''t read file ',name); Halt end
-                     else Exit;
+      if mustbe then
+      begin
+        Writeln(#13#10'Can''t read file ',name);
+        if (Pos(':',name)=0) and (Pos('\',name)=0) then WriteSharedPlaces;   {4.1.25}
+        Halt;
+      end
+      else Exit;
     OpenFile:=Yes;
   end;
 

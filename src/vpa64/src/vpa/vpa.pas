@@ -79,6 +79,7 @@ Begin
 {f8}    $4200	: TaskProgramming;
 {$ENDIF}
 {f10}	$4400	: WriteScores;
+{~d}	$2000	: NuDiplomacy;         {4.1.21}
 {~x}	$2D00	: Break;
 {~f4}	$6B00	: Break;
       end;

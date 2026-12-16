@@ -93,7 +93,7 @@ zur Erinnerung da, ebenso 4 (Lizenzen); offen ist 6 (Repository-Aufbau).
      sollte ins Repository.
    - c2nu.pl/c2connect.pl: MIT, unproblematisch; unsere Änderungen an c2nu.pl
      könnten als Pull Request zurück an Stefan Reuther.
-   - RESOURCE.PLN und alles aus VGA Planets selbst: nicht beilegen.
+   - RESOURCE.PLN: liegt bei, wie bei VPA (ab 4.1.25); sonst nichts aus VGA Planets selbst.
 5. **Geheimnisse:** `c2nu.ini`/`c2connect.ini` enthalten Zugangsschlüssel. Die
    `.gitignore` schließt `games/` und diese Dateien aus; die ZIP-Sicherung
    lässt sie ebenfalls weg. Das Passwort wird beim Anmelden wie bisher auf der

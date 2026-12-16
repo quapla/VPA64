@@ -3507,3 +3507,1367 @@ procedure SetMarkRadius;
   var   number  : word;""", s)
 s = lit(f, "{~u}    $1600   :", "{k}     ord('k'): if RWMode and (ltype=LockP) and (lplan<>nil) and (lbase=nil) then RmxEdit;   {4.1.18, was Alt+F in 4.1.16}\n{~u}    $1600   :", s)
 save(f, s)
+
+
+# =====================================================================
+# 4.1.19: planets.nu combat - squadrons fight on with one ship (beam) less
+# after each loss, Shield Generator support (Saber) in the simulator
+# =====================================================================
+f = 'vpa/vpadata.pas'; s = load(f)
+s = lit(f, "Version = '4.1.18';", "Version = '4.1.19';", s)
+save(f, s)
+
+f = 'vpa/tcombat.pas'; s = load(f)
+s = lit(f, "        NuCrewDef  : array [LRtype] of int = (0,0);     { % of the crew kill this side does not take }\n",
+"""        NuCrewDef  : array [LRtype] of int = (0,0);     { % of the crew kill this side does not take }
+        NuSquad    : array [LRtype] of boolean = (No,No); {4.1.19: squadron - a lost ship is replaced by the next one}
+        NuShMax    : array [LRtype] of int = (100,100);   {4.1.19: highest shield of an undamaged ship (Shield Generator)}
+""", s)
+s = lit(f, "    NuCrewDef[Left]:=0;    NuCrewDef[Right]:=0;\n",
+"""    NuCrewDef[Left]:=0;    NuCrewDef[Right]:=0;
+    NuSquad[Left]:=No;     NuSquad[Right]:=No;
+    NuShMax[Left]:=100;    NuShMax[Right]:=100;
+""", s)
+s = lit(f, "    if shld[lr]=100 then        { if full shield then lasers & launs are ready }",
+           "    if shld[lr]>=100 then       { if full shield then lasers & launs are ready } {4.1.19: >=}", s)
+s = lit(f, "    i:=Max(100-dam[lr],0);\n    if i<shld[lr] then shld[lr]:=i;",
+           "    i:=Max(100-dam[lr],0);\n    if (NuShMax[lr]>100) and (dam[lr]<=0) then i:=NuShMax[lr];   {4.1.19}\n    if i<shld[lr] then shld[lr]:=i;", s)
+s = lit(f, """        lr              : LRtype;
+        ch              : word;
+  begin
+    if Show then
+    begin
+      SingleStep:=Off;""", """        lr              : LRtype;
+        ch              : word;
+        sq,sq2          : LRtype;                       {4.1.19}
+        s0i,c0i         : array [LRtype] of int;
+        again           : boolean;
+  begin
+    if Show then
+    begin
+      SingleStep:=Off;""", s)
+s = lit(f, """    { finish the battle if one side is destroyed, killed, or time is out }
+    while (dam[Left]<d[Left])""", """    for lr:=Left to Right do begin s0i[lr]:=shld[lr]; c0i[lr]:=crew[lr] end;
+    repeat                              {4.1.19: until no squadron can fight on}
+    { finish the battle if one side is destroyed, killed, or time is out }
+    while (dam[Left]<d[Left])""", s)
+s = lit(f, "    end;  { main while }\n", """    end;  { main while }
+    { 4.1.19: a squadron that lost a ship goes on with the next one: one beam
+      less, no damage, shield and crew as at the start, both sides back at
+      their starting distance, the fighters in space return first }
+    again:=No;
+    if time<2000 then
+    for sq:=Left to Right do
+      if (not again) and NuSquad[sq] and ((sq=Left) or (planet=0)) and (weaps[sq]>1) and
+         ((dam[sq]>=d[sq]) or (crew[sq]<=0)) then
+      begin
+        again:=Yes;
+        for sq2:=Left to Right do
+          for i:=1 to 20 do
+            if aa[sq2,i]<>0 then
+            begin
+              Fighter(i,dd[sq2,i],IIF(sq2=Left,aa[sq2,i],aa[sq2,i] xor 3),Black);
+              aa[sq2,i]:=0;
+              inc(tfn[sq2]);
+            end;
+        if Show then
+        begin
+          Gauge(barX[sq],bshY,_Green,shld[sq],s0i[sq]);
+          Gauge(barX[sq],bdaY,_Red,dam[sq],0);
+          Gauge(barX[sq],bcrY,_Yellow,crew[sq],c0i[sq]);
+        end;
+        dec(weaps[sq]);
+        dam[sq]:=0; shld[sq]:=s0i[sq]; crew[sq]:=c0i[sq];
+        for i:=1 to 20 do
+        begin
+          if i<=weaps[sq] then bb[sq,i]:=100 else bb[sq,i]:=0;
+          if i<=launs[sq] then cc[sq,i]:=30 else cc[sq,i]:=0;
+        end;
+        SX[Left]:=30;
+        SX[Right]:=IIF(planet=0,$262,$23A);
+        Dist:=SX[Right]-SX[Left];
+        if Show then
+        begin
+          SetFillStyle(1,Black);
+          Bar(0,16,639,16*17-1);
+          x[Left]:=SX[Left]-szx[Left] div 2;
+          x[Right]:=SX[Right]-szx[Right] div 2;
+          Str(shld[sq]:3,s); WriteXY(23+byte(sq)*40,19,s);
+          Str(dam[sq]:3,s);  WriteXY(23+byte(sq)*40,20,s);
+          Str(crew[sq]:4,s); WriteXY(23+byte(sq)*40,21,s);
+          SetLineStyle(0,0,2);
+          SetColor(Black);
+          Line(104+320*byte(sq),LY+(weaps[sq]+1)*3,204+320*byte(sq),LY+(weaps[sq]+1)*3);
+          SetLineStyle(0,0,1);
+          Clear((13+byte(sq)*40)*8,25*16,(13+byte(sq)*40)*8+26*8-1,25*16+15);
+          s:=Beams[wl[sq]].name; Trim(s);
+          WriteXY(13+byte(sq)*40,25,Proper(weaps[sq],s)+' ('+NStr0(weaps[sq])+')');
+          for i:=1 to weaps[sq] do Laser(sq,i);
+          for i:=1 to Min(launs[sq],10) do Launcher(sq,i);
+        end;
+      end;
+    until not again;
+""", s)
+s = lit(f, "    vcr.dd[lr].tfn:=tfn[lr];\n", "    vcr.dd[lr].tfn:=tfn[lr];\n    if NuSquad[lr] then vcr.dd[lr].weaps:=weaps[lr];      {4.1.19: ships left in the squadron}\n", s)
+save(f, s)
+
+f = 'vpa/messages.pas'; s = load(f)
+s = lit(f, "        if cd>100 then begin NuFtrDef[lr]:=cd-100; NuCrewDef[lr]:=100 end\n",
+"""        if cd>100 then begin NuFtrDef[lr]:=cd-100; NuCrewDef[lr]:=100; NuSquad[lr]:=Yes end   {4.1.19: squadron}
+""", s)
+s = lit(f, "        NuTorpDist[lr]:=NuTorpRange[vcr.dd[lr].tl];\n      if (turn=today)",
+"""        NuTorpDist[lr]:=NuTorpRange[vcr.dd[lr].tl];
+      if (vcr.shld[lr]>100) and (vcr.shld[lr]<=150) then NuShMax[lr]:=vcr.shld[lr];   {4.1.19: Shield Generator}
+      if (turn=today)""", s)
+save(f, s)
+
+f = 'vpa/vcs.pas'; s = load(f)
+s = lit(f, "const NuSimRad : boolean = No;      {4.1.14: the base of the planet is radiation shielded}\n",
+"""const NuSimRad : boolean = No;      {4.1.14: the base of the planet is radiation shielded}
+      NuSimSSG : array [LRType] of byte = (0,0);   {4.1.19: Shield Generators (Saber) with this ship, 0..2}
+
+{ 4.1.19: highest shield of the ship: 100 less the damage; an undamaged ship
+  with Shield Generator support 25 more for each generator }
+function NuShieldMax (lr:LRType) : int;
+  var m : int;
+  begin
+    m:=100-IIF(v[lr].owner=2,Max(v[lr].dam-50,0),v[lr].dam);
+    if Addon.NU and (NuSimSSG[lr]>0) and (v[lr].hull<>0) and (v[lr].dam<=0) then m:=100+25*NuSimSSG[lr];
+    NuShieldMax:=Max(0,m);
+  end;
+""", s)
+s = lit(f, "	OutTextXY(SX[lr],84 ,'Shield      : '+s+'%');\n      end;\n      Str(dam:3,s);",
+"""	OutTextXY(SX[lr],84 ,'Shield      : '+s+'%');
+	if Addon.NU and (NuSimSSG[lr]>0) then       {4.1.19}
+	begin
+	  SetColor(Yellow);
+	  OutTextXY(SX[lr]+19*8,84,'+'+chr(48+NuSimSSG[lr])+'G');
+	  SetColor(White);
+	end;
+      end;
+      Str(dam:3,s);""", s)
+s = lit(f, "      3	: if (v[lr].weaps or v[lr].bays or v[lr].launs)<>0 then	{ shield }\n	  begin\n",
+"""      3	: if Addon.NU and ((ch=ord('+')) or (ch=ord('-'))) then   {4.1.19: +/- = Shield Generators with the ship}
+	  begin
+	    if (v[lr].weaps or v[lr].bays or v[lr].launs)<>0 then
+	    begin
+	      if ch=ord('+') then NuSimSSG[lr]:=(NuSimSSG[lr]+1) mod 3
+	                     else NuSimSSG[lr]:=(NuSimSSG[lr]+2) mod 3;
+	      v[lr].shld:=NuShieldMax(lr);
+	      Clear(SX[lr]+14*8,84,SX[lr]+22*8-1,91);
+	      DrawShip(lr);
+	    end;
+	  end
+	  else
+	  if (v[lr].weaps or v[lr].bays or v[lr].launs)<>0 then	{ shield }
+	  begin
+""", s)
+s = lit(f, "v[lr].shld:=Max(0,Min(v[lr].shld,100-IIF(v[lr].owner=2,Max(v[lr].dam-50,0),v[lr].dam)));",
+           "v[lr].shld:=Max(0,Min(v[lr].shld,NuShieldMax(lr)));   {4.1.19}", s, 2)
+s = lit(f, "      d.shld[lr]:=v[lr].shld;\n      if (lr=Right) and pln then Break;\n",
+"""      d.shld[lr]:=v[lr].shld;
+      if (lr=Right) and pln then Break;
+      if Addon.NU and NuInfo and (NuSimSSG[lr]>0) and (v[lr].El in [1..9]) then   {4.1.19: combat mass of the Shield Generator}
+        inc(d.shpw[lr],SsgMass[v[lr].El]*NuSimSSG[lr]);
+""", s)
+s = lit(f, "procedure NuRules (pln:boolean);\n",
+"""const SsgMass : array [1..9] of int = (1,1,2,2,13,27,85,100,150);   {4.1.19: half the price of one engine}
+
+procedure NuRules (pln:boolean);
+""", s)
+s = lit(f, """          NuCrewDef[lr]:=100;
+          Note(side[lr]+' crew safe');
+        end;
+""", """          NuCrewDef[lr]:=100;
+          NuSquad[lr]:=Yes;             {4.1.19}
+          Note(side[lr]+' squadron');
+        end;
+        if (NuSimSSG[lr]>0) and (v[lr].El in [1..9]) then       {4.1.19}
+        begin
+          NuShMax[lr]:=100+25*NuSimSSG[lr];
+          Note(side[lr]+' shield gen +'+NStr0(SsgMass[v[lr].El]*NuSimSSG[lr])+' kt');
+        end;
+""", s)
+s = lit(f, """          d.shld[lr]:=Min(d.shld[lr]+25,100-d.dd[lr].dam);
+    if not Show then Clear""", """          d.shld[lr]:=Min(d.shld[lr]+25,100-d.dd[lr].dam);
+    if Addon.NU and NuInfo then                 {4.1.19: Shield Generator: +25% for each after the fight}
+      for lr:=Left to Right do
+        if ((lr=Left) or not pln) and (NuSimSSG[lr]>0) and (d.dd[lr].crew>0) and (d.dd[lr].dam<100) and
+           not (d.dd[lr].pic in [ExplPic,SurrPic]) then
+          d.shld[lr]:=Min(d.shld[lr]+25*NuSimSSG[lr],
+                          IIF(d.dd[lr].dam<=0,100+25*NuSimSSG[lr],Max(0,100-d.dd[lr].dam)));
+    if not Show then Clear""", s)
+save(f, s)
+f = 'vpa/vcs.pas'; s = load(f)
+s = lit(f, "		  if (pp in [0,6,7,8,9,10,12]) and (v[pn].hull<>0) then",
+           "		  if ((pp in [0,6,7,8,9,10,12]) or (Addon.NU and (pp=3))) and (v[pn].hull<>0) then   {4.1.19: +/- on Shield}", s)
+save(f, s)
+
+
+# =====================================================================
+# 4.1.20: planets.nu - Fight or Fail and win condition on the score
+# screen (F10) and in the common mistakes
+# =====================================================================
+f = 'vpa/vpadata.pas'; s = load(f)
+s = lit(f, "Version = '4.1.19';", "Version = '4.1.20';", s)
+save(f, s)
+
+f = 'vpa/scores.pas'; s = load(f)
+s = lit(f, "uses	ptcgraph,StrF,Screen,Mouse,Keyboard;", "uses	ptcgraph,StrF,Screen,Mouse,Keyboard,NuGame;   {4.1.20}", s)
+s = lit(f, """      Line(639,24,639,55);
+      DrawHistory;
+    end;
+""", """      Line(639,24,639,55);
+      if Addon.NU and NuInfo then               {4.1.20: Fight or Fail, win condition}
+      begin
+        n1:=NuFofInfo(TTurn^.turn,TTurn^.score[player,1],s);
+        if n1>0 then
+        begin
+          case n1 of
+            1 : SetColor(LightGreen);
+            2 : SetColor(Yellow);
+            3 : SetColor(LightRed);
+          end;
+          OutTextXY(4,13,s);
+        end;
+        SetColor(LightGray);
+        s:=NuWinInfo(TTurn^.score[player,1]);
+        OutTextXY(636-Length(s)*8,13,s);
+      end;
+      DrawHistory;
+    end;
+""", s)
+s = lit(f, "	s	: string[20];\n	s1,s2,s3,s4,s5,s6	: string[6];\n	t,t0	: tptr;\n	chh	: word;",
+           "	s	: string[80];   {4.1.20: was 20}\n	s1,s2,s3,s4,s5,s6	: string[6];\n	t,t0	: tptr;\n	chh	: word;", s)
+save(f, s)
+
+f = 'vpa/vpa4.pas'; s = load(f)
+s = lit(f, "    wk : int; {4.1.14}\n    gr2,lWayX", "    wk : int; {4.1.14}\n    nufof : string; {4.1.20}\n    gr2,lWayX", s)
+s = lit(f, """   AddMenuItem('--------------',Green,No);
+   ids[mline]:=-1; inc(mline);
+   for lo:=1 to 2 do begin""", """   if Addon.NU and NuInfo then                 {4.1.20: Fight or Fail}
+   begin
+     i:=NuFofInfo(TTurn^.turn,TTurn^.score[player,1],nufof);
+     if i>=2 then
+     begin
+       AddMenuItem(Copy(nufof,1,Pos(':',nufof)-1),IIF(i=3,Red,Yellow),No);
+       ids[mline]:=-2; inc(mline);
+       if i=3 then AddMenuItem('you '+NStr(TTurn^.score[player,1])+': FAIL',Red,No)
+              else AddMenuItem('you '+NStr(TTurn^.score[player,1])+': limit',Yellow,No);
+       ids[mline]:=-2; inc(mline);
+     end;
+   end;
+   AddMenuItem('--------------',Green,No);
+   ids[mline]:=-1; inc(mline);
+   for lo:=1 to 2 do begin""", s)
+save(f, s)
+
+
+# =====================================================================
+# 4.1.21: planets.nu - diplomacy screen (Alt-D)
+# =====================================================================
+f = 'vpa/vpadata.pas'; s = load(f)
+s = lit(f, "Version = '4.1.20';", "Version = '4.1.21';", s)
+save(f, s)
+
+f = 'vpa/scores.pas'; s = load(f)
+s = lit(f, "procedure WriteScores;\n\nImplementation", "procedure WriteScores;\nprocedure NuDiplomacy;         {4.1.21}\n\nImplementation", s)
+s = lit(f, "\nEnd.", r"""
+{ 4.1.21: planets.nu diplomacy. One line for each other player; the level we
+  offer is chosen with the cursor keys and waits in VPA64DIP.INI until c2nu
+  sends the turn. }
+procedure NuDiplomacy;
+  const LX   : array [-1..4] of int = (33,39,44,49,54,60);
+        LN   : array [-1..4] of string[5] = ('Block','None','Amb.','Safe','Intel','Ally');
+        Y0   = 56;
+  var   RName  : array [1..11,1..20] of char;
+        f      : file;
+        row    : array [1..11] of byte;
+        rows,cur,i : int;
+        chh    : word;
+        mx,my  : int;
+        msg    : string[80];
+        canEdit: boolean;
+
+  function Limit (level:int) : int;
+    begin
+      case level of
+        2 : Limit:=NuSetInt('maxsafepassage');
+        3 : Limit:=NuSetInt('maxshareintel');
+        4 : Limit:=NuSetInt('maxallies');
+        else Limit:=99;
+      end;
+    end;
+
+  procedure DrawRow (n:int);
+    var r,l,y : int;
+        s     : string[80];
+    begin
+      r:=row[n];
+      y:=Y0+(n-1)*16;
+      Clear(1,y-4,638,y+11);
+      with NuRel[r] do
+      begin
+        s:=RName[r]; Trim(s);
+        SetColor(RaceColor[r]);
+        OutTextXY(4,y,s);
+        SetColor(LightGray);
+        OutTextXY(18*8,y,Copy(name,1,14));
+        for l:=-1 to 4 do
+        begin
+          if l=lnew then
+          begin
+            if lnew<>lto then SetColor(Yellow) else SetColor(White);
+            OutTextXY(LX[l]*8,y,'[X]');
+          end
+          else if l=lto then
+          begin
+            SetColor(DarkGray);
+            OutTextXY(LX[l]*8,y,'(x)');
+          end
+          else begin
+            SetColor(DarkGray);
+            OutTextXY(LX[l]*8+8,y,'.');
+          end;
+        end;
+        if (lfrom>=4) and (lnew>=4) then SetColor(LightCyan)
+        else if (lfrom>=2) and (lnew>=2) then SetColor(LightGreen)
+        else if lfrom<0 then SetColor(LightRed)
+        else SetColor(LightGray);
+        OutTextXY(66*8,y,NuRelName(lfrom));
+      end;
+      if n=cur then
+      begin
+        SetColor(White);
+        Rectangle(2,y-4,637,y+11);
+      end;
+    end;
+
+  procedure DrawFoot;
+    var y,l : int;
+        s   : string[80];
+    begin
+      y:=Y0+rows*16+8;
+      Clear(0,y,639,y+71);
+      SetColor(LightGray);
+      s:='Limits:';
+      for l:=2 to 4 do
+      begin
+        s:=s+'  '+NuRelName(l)+' '+NStr0(NuRelUsed(l,0));
+        if Limit(l)<rows then s:=s+'/'+NStr(Limit(l));
+      end;
+      OutTextXY(4,y,s);
+      SetColor(DarkGray);
+      OutTextXY(4,y+12,'Share Intel also uses a Safe Passage slot, a Full Alliance one at each level.');
+      SetColor(LightGreen);  OutTextXY(4,y+28,'green');
+      SetColor(LightGray);   OutTextXY(4+6*8,y+28,'= both offer Safe Passage or more (peace)');
+      SetColor(LightCyan);   OutTextXY(4+50*8,y+28,'cyan');
+      SetColor(LightGray);   OutTextXY(4+55*8,y+28,'= allied');
+      SetColor(Yellow);      OutTextXY(4,y+40,'[X]');
+      SetColor(LightGray);   OutTextXY(4+4*8,y+40,'= changed here, sent with the turn');
+      SetColor(DarkGray);    OutTextXY(4+41*8,y+40,'(x)');
+      SetColor(LightGray);   OutTextXY(4+45*8,y+40,'= level the host has now');
+      if msg<>'' then begin SetColor(LightRed); OutTextXY(4,y+56,msg) end;
+    end;
+
+  procedure DrawAll;
+    var n,l : int;
+    begin
+      ClearDevice;
+      SetLineStyle(SolidLn,0,NormWidth);
+      SetColor(White);
+      OutTextXY(0,0,'Turn '+NStr(TTurn^.turn));
+      OutTextXY(640-18*8,0,'D I P L O M A C Y');
+      Line(640-18*8,9,637-8,9);
+      SetColor(LightGray);
+      if canEdit then
+      begin
+        OutTextXY(0,14,'Up/Down - player   Left/Right - level we offer   Esc - leave');
+        SetColor(White);
+        OutTextXY(0,14,'Up/Down            Left/Right                    Esc');
+      end
+      else OutTextXY(0,14,'View only.   Esc - leave');
+      SetColor(LightGray);
+      OutTextXY(4,36,'Race');
+      OutTextXY(18*8,36,'Player');
+      for l:=-1 to 4 do OutTextXY(LX[l]*8,36,LN[l]);
+      OutTextXY(66*8,36,'they offer');
+      Line(0,28,639,28);
+      Line(0,48,639,48);
+      for n:=1 to rows do DrawRow(n);
+      DrawFoot;
+    end;
+
+  procedure SetLevel (r,l:int);
+    var lv : int;
+        k  : word;
+    begin
+      msg:='';
+      if (l<-1) or (l>4) then Exit;
+      with NuRel[r] do
+      begin
+        for lv:=4 downto 2 do              { a higher level needs a free slot at every level below it }
+          if (l>=lv) and (lnew<lv) and (NuRelUsed(lv,r)>=Limit(lv)) then
+          begin
+            if Limit(lv)=0 then msg:='This game allows no '+NuRelName(lv)+' offers.'
+            else msg:=NuRelName(lv)+' limit reached ('+NStr(Limit(lv))+'). Lower another offer first.';
+            Exit;
+          end;
+        if (lto>=4) and (lnew>=4) and (l<4) then
+        begin
+          msg:='Break the alliance? The host announces this to all players.  Y - yes';
+          DrawFoot;
+          k:=ReadKey;
+          msg:='';
+          if (k<>ord('y')) and (k<>ord('Y')) then Exit;
+        end;
+        lnew:=l;
+      end;
+    end;
+
+  begin
+    if not (Addon.NU and NuInfo) then Exit;
+    MouseOff;
+    MouseDisabled:=True;
+    mx:=MouseX; my:=MouseY;
+    OpenData(f,'RACE.NM',Yes);
+    Seek(f,11*30);
+    BlockRead(f,RName,11*20);
+    CloseData(f);
+    rows:=0;
+    for i:=1 to 11 do
+      if NuRel[i].known and (i<>player) then begin inc(rows); row[rows]:=i end;
+    canEdit:=RWMode and NuHasRel;
+    NuRelLoad(addir+'VPA64DIP.INI',TTurn^.turn);
+    cur:=1;
+    msg:='';
+    if not NuHasRel then msg:='No diplomacy data yet: it comes with the next turn fetched by c2nu.pl 0.4.22 or later.';
+    DrawAll;
+    repeat
+      chh:=ReadKey;
+      if (rows>0) then
+      case chh of
+        $4800 : if cur>1 then begin dec(cur); DrawRow(cur+1); DrawRow(cur) end;
+        $5000 : if cur<rows then begin inc(cur); DrawRow(cur-1); DrawRow(cur) end;
+        $4B00 : if canEdit then begin SetLevel(row[cur],NuRel[row[cur]].lnew-1); DrawRow(cur); DrawFoot end;
+        $4D00 : if canEdit then begin SetLevel(row[cur],NuRel[row[cur]].lnew+1); DrawRow(cur); DrawFoot end;
+      end;
+    until chh=27;
+    if canEdit then NuRelSave(addir+'VPA64DIP.INI',TTurn^.turn);
+    DrawRightScreen;
+    MoveMouseTo(mx,my);
+    MouseDisabled:=False;
+    MouseOn;
+    ResetMouse;
+    if lock<>0 then begin force:=lock; ForceKey:=13 end;
+    ch:=2;		{ redraw map }
+  end;
+
+End.""", s)
+save(f, s)
+
+f = 'vpa/vpa.pas'; s = load(f)
+s = lit(f, "{f10}	$4400	: WriteScores;", "{f10}	$4400	: WriteScores;\n{~d}	$2000	: NuDiplomacy;         {4.1.21}", s)
+save(f, s)
+
+f = 'vpa/vpa2.pas'; s = load(f)
+s = lit(f, "{f10}   $4400   : Exit;", "{f10}   $4400   : Exit;\n{~d}    $2000   : if Addon.NU then Exit;   {4.1.21: diplomacy}", s)
+save(f, s)
+
+
+# =====================================================================
+# 4.1.22: planets.nu - score table with ship limit, build points and the
+# military score (N in the score screen); messages and a note for each
+# player in the diplomacy screen (Enter)
+# =====================================================================
+f = 'vpa/vpadata.pas'; s = load(f)
+s = lit(f, "Version = '4.1.21';", "Version = '4.1.22';", s)
+save(f, s)
+
+f = 'vpa/scores.pas'; s = load(f)
+s = lit(f, "procedure NuDiplomacy;         {4.1.21}\n", "procedure NuDiplomacy;         {4.1.21}\nprocedure NuTable;             {4.1.22}\n", s)
+s = lit(f, "	ord('-'),ord('_')\n		: if KbdFlags and KbdShft=0 then", "	ord('n'),ord('N')       {4.1.22}\n		: if Addon.NU and NuInfo then begin NuTable; DrawFirst end;\n	ord('-'),ord('_')\n		: if KbdFlags and KbdShft=0 then", s)
+
+# ---- chat inside the diplomacy screen
+s = lit(f, """  procedure SetLevel (r,l:int);
+    var lv : int;
+        k  : word;""", r"""  { 4.1.22: the messages from and to one player (VPA64CHAT.TXT written by
+    c2nu), messages waiting to be sent (VPA64CHAT.OUT) and a note of one's own
+    (VPA64NOTE.INI) }
+  procedure Chat (r:int);
+    const MaxM = 200;
+          W    = 52;                        { characters in one line of a message }
+    type  TMsg = record
+                   dir  : char;             { I in, O out, P public, Q queued }
+                   turn : int;
+                   date : string[16];
+                   txt  : AnsiString;
+                 end;
+    var   m      : array [1..MaxM] of TMsg;
+          n,top  : int;
+          note   : string[60];
+          k      : word;
+          inp    : AnsiString;
+          rs     : string[20];
+
+    function Field (var l:AnsiString) : AnsiString;
+      var p : int;
+      begin
+        p:=Pos(#9,l);
+        if p=0 then p:=Length(l)+1;
+        Field:=Copy(l,1,p-1);
+        Delete(l,1,p);
+      end;
+
+    procedure Load;
+      var t    : text;
+          l,a  : AnsiString;
+          d    : char;
+          tu,ra,code,pass : int;
+          fm   : byte;
+      begin
+        n:=0;
+        for pass:=1 to 3 do
+        begin
+          if IOResult<>0 then ;
+          fm:=FileMode; FileMode:=0;
+          case pass of
+            1 : Assign(t,addir+'VPA64CHAT.TXT');
+            2 : Assign(t,addir+'VPA64CHAT.SNT');
+            3 : Assign(t,addir+'VPA64CHAT.OUT');
+          end;
+          {$I-} Reset(t); {$I+}
+          FileMode:=fm;
+          if IOResult<>0 then Continue;
+          while not Eof(t) do
+          begin
+            {$I-} ReadLn(t,l); {$I+}
+            if IOResult<>0 then Break;
+            if pass=1 then
+            begin
+              a:=Field(l);                              { id }
+              Val(Field(l),tu,code);
+              a:=Field(l);                              { date }
+              d:=(Field(l)+' ')[1];
+            end
+            else begin
+              Val(Field(l),tu,code);
+              a:='';
+              if pass=2 then d:='O' else d:='Q';
+              if (pass=2) and (tu<>TTurn^.turn) then Continue;  { older ones come back with the turn }
+            end;
+            Val(Field(l),ra,code);
+            if (ra<>r) or (l='') or (n>=MaxM) then Continue;
+            inc(n);
+            m[n].dir:=d; m[n].turn:=tu; m[n].date:=Copy(a,1,16); m[n].txt:=l;
+          end;
+          Close(t);
+        end;
+      end;
+
+    procedure LoadNote;
+      var t : text;
+          l : string;
+          p,ra,code : int;
+          fm : byte;
+      begin
+        note:='';
+        if IOResult<>0 then ;
+        fm:=FileMode; FileMode:=0;
+        Assign(t,addir+'VPA64NOTE.INI'); {$I-} Reset(t); {$I+}
+        FileMode:=fm;
+        if IOResult<>0 then Exit;
+        while not Eof(t) do
+        begin
+          {$I-} ReadLn(t,l); {$I+}
+          if IOResult<>0 then Break;
+          p:=Pos('=',l);
+          if p=0 then Continue;
+          Val(Copy(l,1,p-1),ra,code);
+          if (code=0) and (ra=r) then note:=Copy(l,p+1,60);
+        end;
+        Close(t);
+      end;
+
+    procedure SaveNote;
+      var t,o : text;
+          l   : string;
+          p,ra,code : int;
+          have : boolean;
+      begin
+        if IOResult<>0 then ;
+        Assign(o,addir+'VPA64NOTE.NEW'); {$I-} Rewrite(o); {$I+}
+        if IOResult<>0 then Exit;
+        have:=No;
+        Assign(t,addir+'VPA64NOTE.INI'); {$I-} Reset(t); {$I+}
+        if IOResult=0 then
+        begin
+          while not Eof(t) do
+          begin
+            {$I-} ReadLn(t,l); {$I+}
+            if IOResult<>0 then Break;
+            p:=Pos('=',l);
+            Val(Copy(l,1,p-1),ra,code);
+            if (p>0) and (code=0) and (ra=r) then
+            begin
+              if note<>'' then WriteLn(o,r,'=',note);
+              have:=Yes;
+            end
+            else WriteLn(o,l);
+          end;
+          Close(t);
+          {$I-} Erase(t); {$I+}
+          if IOResult<>0 then ;
+        end;
+        if (not have) and (note<>'') then WriteLn(o,r,'=',note);
+        Close(o);
+        {$I-} Rename(o,addir+'VPA64NOTE.INI'); {$I+}
+        if IOResult<>0 then ;
+      end;
+
+    { line number "want" of the text, broken at blanks; the result of the
+      function is the number of lines of the text }
+    function Wrap (const s:AnsiString; want:int; var res:string) : int;
+      var p,e,cnt,b : int;
+      begin
+        p:=1; cnt:=0; res:='';
+        while p<=Length(s) do
+        begin
+          e:=p+W-1;
+          if e>=Length(s) then e:=Length(s)
+          else begin
+            b:=e;
+            while (b>p) and (s[b+1]<>' ') and (s[b]<>' ') do dec(b);
+            if b>p then e:=b;
+          end;
+          inc(cnt);
+          if cnt=want then res:=Copy(s,p,e-p+1);
+          p:=e+1;
+          while (p<=Length(s)) and (s[p]=' ') do inc(p);
+        end;
+        if cnt=0 then cnt:=1;
+        Wrap:=cnt;
+      end;
+
+    function Lines (const s:AnsiString) : int;      { lines a message needs }
+      var dummy : string;
+      begin
+        Lines:=Wrap(s,0,dummy);
+      end;
+
+    procedure Draw;
+      var i,j,y,h,x,cnt,first : int;
+          s : string[80];
+          wl : string;
+      begin
+        ClearDevice;
+        SetLineStyle(SolidLn,0,NormWidth);
+        SetColor(RaceColor[r]);
+        OutTextXY(0,0,rs);
+        SetColor(LightGray);
+        OutTextXY((Length(rs)+2)*8,0,NuRel[r].name);
+        SetColor(White);
+        OutTextXY(640-16*8,0,'M E S S A G E S');
+        Line(640-16*8,9,637-8,9);
+        SetColor(LightGray);
+        OutTextXY(0,14,'Note: ');
+        SetColor(Yellow);
+        OutTextXY(6*8,14,note);
+        SetColor(DarkGray);
+        Line(0,26,639,26);
+        Line(0,440,639,440);
+        { the newest messages that fit, counted back from "top" }
+        y:=436; first:=top+1;
+        for i:=top downto 1 do
+        begin
+          h:=Lines(m[i].txt)*10+14;
+          if y-h<30 then Break;
+          dec(y,h); first:=i;
+        end;
+        y:=30;
+        for i:=first to top do
+        begin
+          cnt:=Lines(m[i].txt);
+          if m[i].dir in ['O','Q'] then x:=639-(W+2)*8 else x:=0;
+          case m[i].dir of
+            'O' : SetColor(LightGreen);
+            'Q' : SetColor(Yellow);
+            'P' : SetColor(DarkGray);
+            else  SetColor(LightCyan);
+          end;
+          Rectangle(x,y,x+(W+2)*8-1,y+cnt*10+11);
+          s:='T'+NStr0(m[i].turn);
+          if m[i].date<>'' then s:=s+'  '+m[i].date;
+          case m[i].dir of
+            'Q' : s:=s+'  waiting for the upload';
+            'P' : s:=s+'  to all';
+          end;
+          OutTextXY(x+8,y+2,s);
+          if m[i].dir='P' then SetColor(LightGray) else SetColor(White);
+          for j:=0 to cnt-1 do
+          begin
+            Wrap(m[i].txt,j+1,wl);
+            OutTextXY(x+8,y+11+j*10,wl);
+          end;
+          inc(y,cnt*10+14);
+        end;
+        if n=0 then begin SetColor(LightGray); OutTextXY(8,40,'No messages.') end;
+        SetColor(LightGray);
+        OutTextXY(0,468,'Enter - write   N - note   PgUp/PgDn - older/newer   Esc - back');
+        SetColor(White);
+        OutTextXY(0,468,'Enter           N          PgUp/PgDn                 Esc');
+        if first>1 then begin SetColor(DarkGray); OutTextXY(640-11*8,14,'more: PgUp') end;
+      end;
+
+    procedure Write1;
+      var t : text;
+          kk : word;
+      begin
+        inp:='';
+        repeat
+          Clear(0,444,639,479);
+          SetColor(Yellow);
+          OutTextXY(0,444,'> '+Copy(inp,1,76));
+          OutTextXY(0,454,'  '+Copy(inp,77,76));
+          OutTextXY(0,464,'  '+Copy(inp,153,76)+'_');
+          SetColor(LightGray);
+          OutTextXY(640-30*8,474-8,'Enter - queue   Esc - cancel');
+          kk:=ReadKey;
+          if (kk>=32) and (kk<=255) and (Length(inp)<228) then inp:=inp+chr(kk)
+          else if (kk=8) and (inp<>'') then Delete(inp,Length(inp),1);
+        until (kk=13) or (kk=27);
+        if (kk=13) and (inp<>'') then
+        begin
+          if IOResult<>0 then ;
+          Assign(t,addir+'VPA64CHAT.OUT');
+          {$I-} Append(t); {$I+}
+          if IOResult<>0 then begin {$I-} Rewrite(t); {$I+} end;
+          if IOResult=0 then
+          begin
+            WriteLn(t,TTurn^.turn,#9,r,#9,inp);
+            Close(t);
+          end;
+        end;
+      end;
+
+    begin
+      rs:=RName[r]; Trim(rs);
+      Load; LoadNote;
+      top:=n;
+      Draw;
+      repeat
+        k:=ReadKey;
+        case k of
+          $4900 : if top>1 then begin dec(top); Draw end;
+          $5100 : if top<n then begin inc(top); Draw end;
+          13    : if canEdit then begin Write1; Load; top:=n; Draw end;
+          ord('n'),ord('N')
+                : begin
+                    Clear(0,12,639,24);
+                    SetColor(LightGray); OutTextXY(0,14,'Note: ');
+                    note:=GetStrMore(6*8,14,40,Copy(note,1,40));
+                    SaveNote; Draw;
+                  end;
+        end;
+      until k=27;
+    end;
+
+  procedure SetLevel (r,l:int);
+    var lv : int;
+        k  : word;""", s)
+s = lit(f, "        $4D00 : if canEdit then begin SetLevel(row[cur],NuRel[row[cur]].lnew+1); DrawRow(cur); DrawFoot end;\n",
+           "        $4D00 : if canEdit then begin SetLevel(row[cur],NuRel[row[cur]].lnew+1); DrawRow(cur); DrawFoot end;\n        13    : begin Chat(row[cur]); DrawAll end;     {4.1.22}\n", s)
+s = lit(f, "        OutTextXY(0,14,'Up/Down - player   Left/Right - level we offer   Esc - leave');\n        SetColor(White);\n        OutTextXY(0,14,'Up/Down            Left/Right                    Esc');",
+           "        OutTextXY(0,14,'Up/Down - player   Left/Right - level we offer   Enter - messages   Esc - leave');\n        SetColor(White);\n        OutTextXY(0,14,'Up/Down            Left/Right                    Enter              Esc');", s)
+s = lit(f, "      else OutTextXY(0,14,'View only.   Esc - leave');", "      else OutTextXY(0,14,'View only.   Enter - messages   Esc - leave');", s)
+
+# ---- the planets.nu score table
+s = lit(f, "\nEnd.", r"""
+{ 4.1.22: planets.nu score table - ship limit, build queue, priority points and
+  the military score with its change for every player (c2nu 0.4.25, [SCORES]) }
+procedure NuTable;
+  var RName  : array [1..11,1..20] of char;
+      f      : file;
+      row    : array [1..11] of byte;
+      rows,cur,i,j,ships,lim,idle,nb : int;
+      chh    : word;
+      s      : string[80];
+
+  { the worth of a ship in the military score: megacredits + 5 x minerals }
+  function HullWorth (h:int; best:boolean) : long;
+    var v : long;
+        e,w,t : int;
+    begin
+      v:=long(Hulls[h].cost)+5*(long(Hulls[h].T)+Hulls[h].D+Hulls[h].M);
+      if best then begin e:=9; w:=10; t:=10 end else begin e:=1; w:=1; t:=1 end;
+      v:=v+long(Hulls[h].engines)*(long(Engines[e].cost)+5*(long(Engines[e].T)+Engines[e].D+Engines[e].M));
+      if best then
+      begin
+        v:=v+long(Hulls[h].weapons)*(long(Beams[w].cost)+5*(long(Beams[w].T)+Beams[w].D+Beams[w].M));
+        v:=v+long(Hulls[h].launchers)*(long(Torps[t].tcost)+5*(long(Torps[t].T)+Torps[t].D+Torps[t].M));
+      end;
+      HullWorth:=v;
+    end;
+
+  procedure Guess (r:int);
+    var d,lo,hi,big : long;
+        k,h,cnt : int;
+        ss : string[80];
+        hn : string[20];
+    begin
+      Clear(0,300,639,360);
+      d:=NuScore[r,6];
+      SetColor(LightGray);
+      if d<=0 then
+      begin
+        if d<0 then OutTextXY(4,304,'Military score fell by '+NStr0(-d)+': ships or defense lost, or mines swept or decayed.')
+        else OutTextXY(4,304,'Military score unchanged.');
+        Exit;
+      end;
+      OutTextXY(4,304,'Military score rose by '+NStr0(d)+'. One new war ship of this size could be:');
+      ss:=''; cnt:=0; big:=0;
+      for k:=1 to 20 do
+      begin
+        h:=RaceHull[r,k];
+        if (h<1) or (h>NUM_HULLS) then Continue;
+        if (Hulls[h].weapons=0) and (Hulls[h].launchers=0) and (Hulls[h].bays=0) then Continue;
+        lo:=HullWorth(h,No); hi:=HullWorth(h,Yes);
+        if hi>big then big:=hi;
+        if (d>=lo) and (d<=hi) and (cnt<4) then
+        begin
+          hn:=Hulls[h].name; Trim(hn);
+          if ss<>'' then ss:=ss+', ';
+          ss:=ss+hn;
+          inc(cnt);
+        end;
+      end;
+      SetColor(White);
+      if ss<>'' then OutTextXY(4,316,Copy(ss,1,78))
+      else if d>big then OutTextXY(4,316,'more than one ship (or ships plus defense, fighters, torpedoes, mines)')
+      else OutTextXY(4,316,'no hull fits - defense, fighters, torpedoes or mines');
+      SetColor(DarkGray);
+      OutTextXY(4,330,'Estimate: megacredits + 5 x minerals of hull, engines and weapons. Defense,');
+      OutTextXY(4,340,'base fighters and mine fields count half; torpedoes and fighters count too.');
+    end;
+
+  procedure DrawRow (n:int);
+    var r,y,k : int;
+        s1 : string[20];
+    begin
+      r:=row[n];
+      y:=92+(n-1)*16;
+      Clear(1,y-4,638,y+11);
+      s1:=RName[r]; Trim(s1);
+      SetColor(RaceColor[r]);
+      OutTextXY(4,y,s1);
+      SetColor(IIF(r=player,White,LightGray));
+      for k:=1 to 5 do OutTextXY((16+k*8)*8-Length(NStr0(NuScore[r,k]))*8,y,NStr0(NuScore[r,k]));
+      if NuScore[r,6]>0 then begin SetColor(LightRed); s1:='+'+NStr0(NuScore[r,6]) end
+      else if NuScore[r,6]<0 then begin SetColor(LightGreen); s1:=NStr0(NuScore[r,6]) end
+      else begin SetColor(DarkGray); s1:='0' end;
+      OutTextXY(66*8-Length(s1)*8,y,s1);
+      SetColor(IIF(r=player,White,LightGray));
+      OutTextXY(72*8-Length(NStr0(NuScore[r,7]))*8,y,NStr0(NuScore[r,7]));
+      if NuScore[r,8]<>0 then
+      begin
+        s1:=NStr0(NuScore[r,8]); if NuScore[r,8]>0 then s1:='+'+s1;
+        SetColor(DarkGray);
+        OutTextXY(78*8-Length(s1)*8,y,s1);
+      end;
+      if n=cur then begin SetColor(White); Rectangle(2,y-4,637,y+11) end;
+    end;
+
+  begin
+    if not (Addon.NU and NuInfo) then Exit;
+    OpenData(f,'RACE.NM',Yes);
+    Seek(f,11*30);
+    BlockRead(f,RName,11*20);
+    CloseData(f);
+    rows:=0; ships:=0; cur:=1;
+    for i:=1 to 11 do
+      if (NuScore[i,1]<>0) or (NuScore[i,2]<>0) or (NuScore[i,3]<>0) or (NuScore[i,4]<>0) then
+      begin
+        inc(rows); row[rows]:=i;
+        if i=player then cur:=rows;
+        inc(ships,NuScore[i,3]+NuScore[i,4]);
+      end;
+    idle:=0; nb:=0;
+    with TTurn^.data^ do
+      for i:=1 to NUM_PLANETS do
+        if (base[i]<>nil) and (base[i]^.owner=player) then
+        begin
+          inc(nb);
+          if base[i]^.cHl=0 then inc(idle);
+        end;
+    ClearDevice;
+    SetLineStyle(SolidLn,0,NormWidth);
+    SetColor(White);
+    OutTextXY(0,0,'Turn '+NStr(TTurn^.turn));
+    OutTextXY(640-18*8,0,'N U   T A B L E');
+    Line(640-18*8,9,637-8,9);
+    if not NuHasScore then
+    begin
+      SetColor(LightRed);
+      OutTextXY(4,40,'No score data yet: it comes with the next turn fetched by c2nu.pl 0.4.25 or later.');
+    end
+    else begin
+      lim:=NuSetInt('shiplimit');
+      SetColor(LightGray);
+      s:='Ships in the game: '+NStr0(ships);
+      if lim>0 then s:=s+' of '+NStr0(lim);
+      OutTextXY(4,20,s);
+      if lim>0 then
+        if ships>=lim then begin SetColor(Yellow); OutTextXY((Length(s)+3)*8,20,'SHIP LIMIT REACHED') end
+        else begin SetColor(LightGreen); OutTextXY((Length(s)+3)*8,20,NStr0(lim-ships)+' to go') end;
+      SetColor(LightGray);
+      if NuSetOn('planetaryproductionqueue') then s:='Queue: planetary production queue (PPQ)'
+      else if NuSetOn('productionqueue') then s:='Queue: production queue (PQ)'
+      else s:='Queue: classic (priority build points)';
+      OutTextXY(4,32,s+'      Your points: '+NStr0(NuMyPP));
+      s:='Your starbases: '+NStr0(nb)+', without a build order: '+NStr0(idle);
+      if NuSetOn('productionqueue') and (idle>0) and (NuSetInt('productionstarbasereward')>0) then
+        s:=s+'  (+'+NStr0(NuSetInt('productionstarbasereward'))+' points each once the limit is reached)';
+      OutTextXY(4,44,s);
+      if (not NuSetOn('productionqueue')) and (NuMyPP>20) then
+      begin
+        SetColor(Yellow);
+        OutTextXY(4,56,'More than 20 points: give a base a PBx code, or the next base in the queue spends them.');
+      end;
+      SetColor(LightGray);
+      OutTextXY(4,72,'Race                 Planets   Bases   WarSh. Freight Military   change  Points');
+      Line(0,66,639,66); Line(0,84,639,84);
+      for i:=1 to rows do DrawRow(i);
+      if rows>0 then Guess(row[cur]);
+      SetColor(LightGray);
+      OutTextXY(0,468,'Up/Down - player   Esc - back to the scores');
+      SetColor(White);
+      OutTextXY(0,468,'Up/Down            Esc');
+    end;
+    repeat
+      chh:=ReadKey;
+      if rows>0 then
+      case chh of
+        $4800 : if cur>1 then begin dec(cur); DrawRow(cur+1); DrawRow(cur); Guess(row[cur]) end;
+        $5000 : if cur<rows then begin inc(cur); DrawRow(cur-1); DrawRow(cur); Guess(row[cur]) end;
+      end;
+    until (chh=27) or (chh=ord('n')) or (chh=ord('N'));
+  end;
+
+End.""", s)
+save(f, s)
+
+
+# =====================================================================
+# 4.1.23: planets.nu - score ("inventory") column, victory bonuses and the
+# next goal in the NU table; advantages of every race (A)
+# =====================================================================
+f = 'vpa/vpadata.pas'; s = load(f)
+s = lit(f, "Version = '4.1.22';", "Version = '4.1.23';", s)
+save(f, s)
+
+f = 'vpa/scores.pas'; s = load(f)
+s = lit(f, "procedure NuTable;             {4.1.22}\n", "procedure NuTable;             {4.1.22}\nprocedure NuAdvList (r0:int);  {4.1.23}\n", s)
+
+# the advantages list, placed before NuDiplomacy
+s = lit(f, """{ 4.1.21: planets.nu diplomacy. One line for each other player; the level we""", r"""{ 4.1.23: the advantages a race can have (VPA64NU.INI: [RACEADV], [ADVINFO],
+  [ADVANTAGES]). For the own race the active ones are marked; of the other
+  players only the advantages that are part of the race are certain. }
+procedure NuAdvList (r0:int);
+  const MaxA = 300;
+        PerPage = 24;
+  var   RName  : array [1..11,1..20] of char;
+        f      : file;
+        name   : array [1..MaxA] of string[40];
+        val_   : array [1..MaxA] of int;
+        flag   : array [1..MaxA] of byte;       { bit 0 active for us, bit 1 part of the race }
+        desc   : array [1..MaxA] of AnsiString;
+        list   : array [1..MaxA] of int;
+        n,cur,top,r,i : int;
+        k      : word;
+
+  procedure LoadAll;
+    var t   : text;
+        l,sec,a : AnsiString;
+        p,id,code,i : int;
+        fm  : byte;
+    begin
+      for i:=1 to MaxA do begin name[i]:=''; val_[i]:=0; flag[i]:=0; desc[i]:='' end;
+      if IOResult<>0 then ;
+      fm:=FileMode; FileMode:=0;
+      Assign(t,NuIniName); {$I-} Reset(t); {$I+}
+      FileMode:=fm;
+      if IOResult<>0 then Exit;
+      sec:='';
+      while not Eof(t) do
+      begin
+        {$I-} ReadLn(t,l); {$I+}
+        if IOResult<>0 then Break;
+        if (l<>'') and (l[1]='[') then begin sec:=UpCase(Copy(l,2,Pos(']',l)-2)); Continue end;
+        if (l='') or (l[1]=';') then Continue;
+        if (sec<>'ADVANTAGES') and (sec<>'ADVINFO') then Continue;
+        p:=Pos('=',l);
+        if p=0 then Continue;
+        a:=Copy(l,1,p-1);
+        while (a<>'') and (a[Length(a)]=' ') do Delete(a,Length(a),1);
+        Val(a,id,code);
+        if (code<>0) or (id<1) or (id>MaxA) then Continue;
+        Delete(l,1,p);
+        while (l<>'') and (l[1]=' ') do Delete(l,1,1);
+        if sec='ADVANTAGES' then
+        begin                                   { Yes / No ; name }
+          if UpCase(Copy(l,1,1))='Y' then flag[id]:=flag[id] or 1;
+          p:=Pos(';',l);
+          if p>0 then
+          begin
+            Delete(l,1,p);
+            while (l<>'') and (l[1]=' ') do Delete(l,1,1);
+            name[id]:=Copy(l,1,40);
+          end;
+        end
+        else begin                              { points|B or -|description }
+          p:=Pos('|',l);
+          Val(Copy(l,1,p-1),val_[id],code);
+          Delete(l,1,p);
+          if Copy(l,1,1)='B' then flag[id]:=flag[id] or 2;
+          p:=Pos('|',l);
+          Delete(l,1,p);
+          desc[id]:=l;
+        end;
+      end;
+      Close(t);
+    end;
+
+  procedure LoadRace;
+    var t   : text;
+        l,sec : AnsiString;
+        p,id,code,pass,i : int;
+        fm  : byte;
+        tmp : array [1..MaxA] of int;
+        m   : int;
+    begin
+      n:=0; m:=0;
+      if IOResult<>0 then ;
+      fm:=FileMode; FileMode:=0;
+      Assign(t,NuIniName); {$I-} Reset(t); {$I+}
+      FileMode:=fm;
+      if IOResult<>0 then Exit;
+      sec:='';
+      while not Eof(t) do
+      begin
+        {$I-} ReadLn(t,l); {$I+}
+        if IOResult<>0 then Break;
+        if (l<>'') and (l[1]='[') then begin sec:=UpCase(Copy(l,2,Pos(']',l)-2)); Continue end;
+        if (sec<>'RACEADV') or (l='') or (l[1]=';') then Continue;
+        p:=Pos('=',l);
+        Val(Copy(l,1,p-2),id,code);
+        if (code<>0) or (id<>r) then Continue;
+        Delete(l,1,p);
+        l:=l+',';
+        while l<>'' do
+        begin
+          p:=Pos(',',l);
+          while (l<>'') and (l[1]=' ') do begin Delete(l,1,1); dec(p) end;
+          Val(Copy(l,1,p-1),id,code);
+          if (code=0) and (id>=1) and (id<=MaxA) and (m<MaxA) then begin inc(m); tmp[m]:=id end;
+          Delete(l,1,p);
+        end;
+      end;
+      Close(t);
+      { active ones first, then those that belong to the race, then the rest }
+      for pass:=1 to 3 do
+        for i:=1 to m do
+        begin
+          id:=tmp[i];
+          if ((pass=1) and (r=player) and (flag[id] and 1<>0)) or
+             ((pass=2) and not ((r=player) and (flag[id] and 1<>0)) and (flag[id] and 2<>0)) or
+             ((pass=3) and not ((r=player) and (flag[id] and 1<>0)) and (flag[id] and 2=0)) then
+          begin inc(n); list[n]:=id end;
+        end;
+    end;
+
+  procedure Draw;
+    var y,j,id,sum,p,e,b,ln : int;
+        s : string[80];
+        d : AnsiString;
+    begin
+      ClearDevice;
+      SetLineStyle(SolidLn,0,NormWidth);
+      s:=RName[r]; Trim(s);
+      SetColor(RaceColor[r]);
+      OutTextXY(0,0,s);
+      SetColor(White);
+      OutTextXY(640-20*8,0,'A D V A N T A G E S');
+      Line(640-20*8,9,637-8,9);
+      sum:=0;
+      for j:=1 to n do if flag[list[j]] and 1<>0 then inc(sum,val_[list[j]]);
+      SetColor(LightGray);
+      if r=player then OutTextXY(0,14,'Your race. Active advantages: '+NStr0(sum)+' points.   * = active   B = part of the race')
+      else OutTextXY(0,14,'B = part of the race. Which of the others this player has is not in the turn data.');
+      Line(0,26,639,26);
+      if n=0 then OutTextXY(4,40,'No data: it comes with the next turn fetched by c2nu.pl 0.4.26 or later.');
+      for j:=top to Min(n,top+PerPage-1) do
+      begin
+        id:=list[j];
+        y:=32+(j-top)*13;
+        if (r=player) and (flag[id] and 1<>0) then begin SetColor(LightGreen); OutTextXY(4,y,'*') end
+        else if flag[id] and 2<>0 then begin SetColor(LightCyan); OutTextXY(4,y,'B') end;
+        if (flag[id] and 3)<>0 then SetColor(White) else SetColor(LightGray);
+        if (r=player) and (flag[id] and 1=0) then SetColor(DarkGray);
+        OutTextXY(3*8,y,name[id]);
+        OutTextXY(50*8-Length(NStr0(val_[id]))*8,y,NStr0(val_[id]));
+        if j=cur then begin SetColor(White); Rectangle(2,y-3,400,y+9) end;
+      end;
+      SetColor(DarkGray);
+      Line(0,352,639,352);
+      if (cur>=1) and (cur<=n) then
+      begin
+        d:=desc[list[cur]];
+        SetColor(Yellow);
+        OutTextXY(4,358,name[list[cur]]);
+        SetColor(LightGray);
+        p:=1; ln:=0;
+        while (p<=Length(d)) and (ln<8) do
+        begin
+          e:=p+77;
+          if e>=Length(d) then e:=Length(d)
+          else begin
+            b:=e;
+            while (b>p) and (d[b+1]<>' ') and (d[b]<>' ') do dec(b);
+            if b>p then e:=b;
+          end;
+          OutTextXY(4,372+ln*10,Copy(d,p,e-p+1));
+          inc(ln);
+          p:=e+1;
+          while (p<=Length(d)) and (d[p]=' ') do inc(p);
+        end;
+      end;
+      SetColor(LightGray);
+      OutTextXY(0,468,'Up/Down - advantage   Left/Right - other race   Home - your race   Esc - back');
+      SetColor(White);
+      OutTextXY(0,468,'Up/Down               Left/Right                Home               Esc');
+    end;
+
+  procedure SetRace (nr:int);
+    begin
+      if nr<1 then nr:=11;
+      if nr>11 then nr:=1;
+      r:=nr; LoadRace; cur:=1; top:=1; Draw;
+    end;
+
+  begin
+    if not (Addon.NU and NuInfo) then Exit;
+    OpenData(f,'RACE.NM',Yes);
+    Seek(f,11*30);
+    BlockRead(f,RName,11*20);
+    CloseData(f);
+    LoadAll;
+    if (r0<1) or (r0>11) then r0:=player;
+    SetRace(r0);
+    repeat
+      k:=ReadKey;
+      case k of
+        $4800 : if cur>1 then begin dec(cur); if cur<top then top:=cur; Draw end;
+        $5000 : if cur<n then begin inc(cur); if cur>=top+PerPage then top:=cur-PerPage+1; Draw end;
+        $4900 : begin cur:=Max(1,cur-PerPage); top:=Max(1,top-PerPage); Draw end;
+        $5100 : if n>0 then begin cur:=Min(n,cur+PerPage); if cur>=top+PerPage then top:=cur-PerPage+1; Draw end;
+        $4B00 : SetRace(r-1);
+        $4D00 : SetRace(r+1);
+        $4700 : SetRace(player);
+      end;
+    until k=27;
+  end;
+
+{ 4.1.21: planets.nu diplomacy. One line for each other player; the level we""", s)
+
+# diplomacy: key A
+s = lit(f, "        13    : begin Chat(row[cur]); DrawAll end;     {4.1.22}\n",
+           "        13    : begin Chat(row[cur]); DrawAll end;     {4.1.22}\n        ord('a'),ord('A') : begin NuAdvList(row[cur]); DrawAll end;   {4.1.23}\n", s)
+s = lit(f, "        OutTextXY(0,14,'Up/Down - player   Left/Right - level we offer   Enter - messages   Esc - leave');\n        SetColor(White);\n        OutTextXY(0,14,'Up/Down            Left/Right                    Enter              Esc');",
+           "        OutTextXY(0,14,'Up/Down - player  Left/Right - level  Enter - messages  A - advantages  Esc');\n        SetColor(White);\n        OutTextXY(0,14,'Up/Down           Left/Right          Enter             A               Esc');", s)
+s = lit(f, "      else OutTextXY(0,14,'View only.   Enter - messages   Esc - leave');", "      else OutTextXY(0,14,'View only.   Enter - messages   A - advantages   Esc - leave');", s)
+
+# NU table: new columns, bonuses, goal
+s = lit(f, """      SetColor(IIF(r=player,White,LightGray));
+      for k:=1 to 5 do OutTextXY((16+k*8)*8-Length(NStr0(NuScore[r,k]))*8,y,NStr0(NuScore[r,k]));
+      if NuScore[r,6]>0 then begin SetColor(LightRed); s1:='+'+NStr0(NuScore[r,6]) end
+      else if NuScore[r,6]<0 then begin SetColor(LightGreen); s1:=NStr0(NuScore[r,6]) end
+      else begin SetColor(DarkGray); s1:='0' end;
+      OutTextXY(66*8-Length(s1)*8,y,s1);
+      SetColor(IIF(r=player,White,LightGray));
+      OutTextXY(72*8-Length(NStr0(NuScore[r,7]))*8,y,NStr0(NuScore[r,7]));
+      if NuScore[r,8]<>0 then
+      begin
+        s1:=NStr0(NuScore[r,8]); if NuScore[r,8]>0 then s1:='+'+s1;
+        SetColor(DarkGray);
+        OutTextXY(78*8-Length(s1)*8,y,s1);
+      end;""", """      SetColor(IIF(r=player,White,LightGray));
+      for k:=1 to 5 do OutTextXY(RE[k]*8-Length(NStr0(NuScore[r,k]))*8,y,NStr0(NuScore[r,k]));
+      if NuScore[r,6]>0 then begin SetColor(LightRed); s1:='+'+NStr0(NuScore[r,6]) end
+      else if NuScore[r,6]<0 then begin SetColor(LightGreen); s1:=NStr0(NuScore[r,6]) end
+      else begin SetColor(DarkGray); s1:='0' end;
+      OutTextXY(RE[6]*8-Length(s1)*8,y,s1);
+      SetColor(IIF(r=player,White,LightGray));
+      OutTextXY(RE[7]*8-Length(NStr0(NuScore[r,9]))*8,y,NStr0(NuScore[r,9]));      {4.1.23: score}
+      OutTextXY(RE[8]*8-Length(NStr0(NuScore[r,7]))*8,y,NStr0(NuScore[r,7]));
+      if NuScore[r,8]<>0 then
+      begin
+        s1:=NStr0(NuScore[r,8]); if NuScore[r,8]>0 then s1:='+'+s1;
+        SetColor(DarkGray);
+        OutTextXY(RE[9]*8-Length(s1)*8,y,s1);
+      end;""", s)
+s = lit(f, """procedure NuTable;
+  var RName  : array [1..11,1..20] of char;""", """procedure NuTable;
+  const RE : array [1..9] of byte = (24,30,37,45,54,62,68,74,79);   {4.1.23: right edge of the columns}
+  var RName  : array [1..11,1..20] of char;""", s)
+s = lit(f, "      OutTextXY(4,72,'Race                 Planets   Bases   WarSh. Freight Military   change  Points');",
+           "      OutTextXY(4,72,'Race            Planets Bases WarSh. Freight Military  change Score Points');", s)
+# move the estimate block up and add bonuses and goal
+s = lit(f, "      Clear(0,300,639,360);\n      d:=NuScore[r,6];", "      Clear(0,272,639,322);\n      d:=NuScore[r,6];", s)
+for a, b in (("OutTextXY(4,304,'Military score fell by '", "OutTextXY(4,276,'Military score fell by '"),
+             ("else OutTextXY(4,304,'Military score unchanged.');", "else OutTextXY(4,276,'Military score unchanged.');"),
+             ("OutTextXY(4,304,'Military score rose by '", "OutTextXY(4,276,'Military score rose by '"),
+             ("if ss<>'' then OutTextXY(4,316,Copy(ss,1,78))", "if ss<>'' then OutTextXY(4,288,Copy(ss,1,78))"),
+             ("else if d>big then OutTextXY(4,316,", "else if d>big then OutTextXY(4,288,"),
+             ("else OutTextXY(4,316,'no hull fits", "else OutTextXY(4,288,'no hull fits"),
+             ("OutTextXY(4,330,'Estimate:", "OutTextXY(4,302,'Estimate:"),
+             ("OutTextXY(4,340,'base fighters", "OutTextXY(4,312,'base fighters")):
+    s = lit(f, a, b, s)
+s = lit(f, """      if rows>0 then Guess(row[cur]);
+      SetColor(LightGray);
+      OutTextXY(0,468,'Up/Down - player   Esc - back to the scores');
+      SetColor(White);
+      OutTextXY(0,468,'Up/Down            Esc');""", """      if rows>0 then Guess(row[cur]);
+      { 4.1.23: the victory bonuses }
+      SetColor(LightGray);
+      Line(0,326,639,326);
+      OutTextXY(4,332,'Bonus                        Owner                 Owner score    My score');
+      for i:=1 to 5 do
+      begin
+        case i of
+          1 : begin s:='Technological Accumulator'; j:=11 end;
+          2 : begin s:='Biggest Stockpile';         j:=7  end;
+          3 : begin s:='Widest Reach';              j:=12 end;
+          4 : begin s:='Greatest Warrior';          j:=13 end;
+          5 : begin s:='Happy Beings';              j:=14 end;
+        end;
+        SetColor(LightGray);
+        OutTextXY(4,334+i*10,s);
+        if (NuBonus[i]>=1) and (NuBonus[i]<=11) then
+        begin
+          s:=RName[NuBonus[i]]; Trim(s);
+          SetColor(RaceColor[NuBonus[i]]);
+          OutTextXY(30*8-4,334+i*10,s);
+          SetColor(LightGray);
+          OutTextXY(63*8-Length(NStr0(NuScore[NuBonus[i],j]))*8,334+i*10,NStr0(NuScore[NuBonus[i],j]));
+        end
+        else begin SetColor(DarkGray); OutTextXY(30*8-4,334+i*10,'nobody') end;
+        SetColor(White);
+        OutTextXY(75*8-Length(NStr0(NuScore[player,j]))*8,334+i*10,NStr0(NuScore[player,j]));
+      end;
+      SetColor(DarkGray);
+      OutTextXY(4,396,'Each bonus is worth '+NStr0(NuBonus[0])+' victory points.');
+      { 4.1.23: the next goal }
+      if NuGoalName<>'' then
+      begin
+        SetColor(LightGray);
+        Line(0,408,639,408);
+        OutTextXY(4,414,'Goal: '+NuGoalName+' (level '+NStr0(NuGoal[1])+', '+NStr0(NuGoal[3])+' achievement) - by turn '+NStr0(NuGoal[2])+':');
+        j:=4;
+        for i:=4 to 7 do
+          if NuGoal[i]>0 then
+          begin
+            case i of
+              4 : begin s:='planets ';   ships:=NuScore[player,1] end;
+              5 : begin s:='ships ';     ships:=NuScore[player,3]+NuScore[player,4] end;
+              6 : begin s:='starbases '; ships:=NuScore[player,2] end;
+              7 : begin s:='military ';  ships:=NuScore[player,5] end;
+            end;
+            s:=s+NStr0(ships)+'/'+NStr0(NuGoal[i]);
+            if ships>=NuGoal[i] then SetColor(LightGreen) else SetColor(Yellow);
+            OutTextXY(j,428,s);
+            inc(j,(Length(s)+3)*8);
+          end;
+        if NuGoal[8]>0 then begin SetColor(LightGray); OutTextXY(j,428,'battles won '+NStr0(NuGoal[8])) end;
+      end;
+      SetColor(LightGray);
+      OutTextXY(0,468,'Up/Down - player   A - advantages of this race   Esc - back to the scores');
+      SetColor(White);
+      OutTextXY(0,468,'Up/Down            A                             Esc');""", s)
+s = lit(f, """        $5000 : if cur<rows then begin inc(cur); DrawRow(cur-1); DrawRow(cur); Guess(row[cur]) end;
+      end;
+    until (chh=27) or (chh=ord('n')) or (chh=ord('N'));""", """        $5000 : if cur<rows then begin inc(cur); DrawRow(cur-1); DrawRow(cur); Guess(row[cur]) end;
+        ord('a'),ord('A') : begin NuAdvList(row[cur]); chh:=0; again:=Yes end;   {4.1.23}
+      end;
+    until (chh=27) or (chh=ord('n')) or (chh=ord('N')) or again;
+    until not again;""", s)
+s = lit(f, """    idle:=0; nb:=0;
+    with TTurn^.data^ do
+      for i:=1 to NUM_PLANETS do
+        if (base[i]<>nil) and (base[i]^.owner=player) then
+        begin
+          inc(nb);
+          if base[i]^.cHl=0 then inc(idle);
+        end;
+    ClearDevice;""", """    idle:=0; nb:=0;
+    with TTurn^.data^ do
+      for i:=1 to NUM_PLANETS do
+        if (base[i]<>nil) and (base[i]^.owner=player) then
+        begin
+          inc(nb);
+          if base[i]^.cHl=0 then inc(idle);
+        end;
+    repeat                              {4.1.23: drawn again after the advantages list}
+    again:=No;
+    ships:=0;
+    for i:=1 to rows do inc(ships,NuScore[row[i],3]+NuScore[row[i],4]);
+    ClearDevice;""", s)
+s = lit(f, "      rows,cur,i,j,ships,lim,idle,nb : int;\n      chh    : word;\n      s      : string[80];",
+           "      rows,cur,i,j,ships,lim,idle,nb : int;\n      chh    : word;\n      s      : string[80];\n      again  : boolean;", s)
+save(f, s)
+
+
+# =====================================================================
+# 4.1.24: hint "N - planets.nu table" on the score screen; help pages for
+# the NU table (16), diplomacy (17), messages (18) and advantages (19)
+# =====================================================================
+f = 'vpa/vpadata.pas'; s = load(f)
+s = lit(f, "Version = '4.1.23';", "Version = '4.1.24';", s)
+save(f, s)
+
+f = 'vpa/scores.pas'; s = load(f)
+s = lit(f, "      if Addon.NU and NuInfo then               {4.1.20: Fight or Fail, win condition}\n      begin\n",
+           "      if Addon.NU and NuInfo then               {4.1.20: Fight or Fail, win condition}\n      begin\n        SetColor(LightGray); OutTextXY(34*8,0,'N - planets.nu table');   {4.1.24}\n        SetColor(Yellow);    OutTextXY(34*8,0,'N');\n", s)
+# NU table
+s = lit(f, "        ord('a'),ord('A') : begin NuAdvList(row[cur]); chh:=0; again:=Yes end;   {4.1.23}\n",
+           "        ord('a'),ord('A') : begin NuAdvList(row[cur]); chh:=0; again:=Yes end;   {4.1.23}\n        $3B00 : begin helpscr:=16; ClearDevice; Help; helpscr:=7; chh:=0; again:=Yes end;   {4.1.24}\n", s)
+s = lit(f, "      OutTextXY(0,468,'Up/Down - player   A - advantages of this race   Esc - back to the scores');\n      SetColor(White);\n      OutTextXY(0,468,'Up/Down            A                             Esc');",
+           "      OutTextXY(0,468,'Up/Down - player   A - advantages of this race   F1 - help   Esc - back');\n      SetColor(White);\n      OutTextXY(0,468,'Up/Down            A                             F1          Esc');", s)
+# advantages
+s = lit(f, "        $4700 : SetRace(player);\n      end;\n    until k=27;",
+           "        $4700 : SetRace(player);\n        $3B00 : begin i:=helpscr; helpscr:=19; ClearDevice; Help; helpscr:=i; Draw end;   {4.1.24}\n      end;\n    until k=27;", s)
+s = lit(f, "      OutTextXY(0,468,'Up/Down - advantage   Left/Right - other race   Home - your race   Esc - back');\n      SetColor(White);\n      OutTextXY(0,468,'Up/Down               Left/Right                Home               Esc');",
+           "      OutTextXY(0,468,'Up/Down - advantage  Left/Right - other race  Home - your race  F1 - help  Esc');\n      SetColor(White);\n      OutTextXY(0,468,'Up/Down              Left/Right               Home              F1         Esc');", s)
+# messages
+s = lit(f, "          13    : if canEdit then begin Write1; Load; top:=n; Draw end;\n",
+           "          13    : if canEdit then begin Write1; Load; top:=n; Draw end;\n          $3B00 : begin helpscr:=18; ClearDevice; Help; helpscr:=17; Draw end;   {4.1.24}\n", s)
+s = lit(f, "        OutTextXY(0,468,'Enter - write   N - note   PgUp/PgDn - older/newer   Esc - back');\n        SetColor(White);\n        OutTextXY(0,468,'Enter           N          PgUp/PgDn                 Esc');",
+           "        OutTextXY(0,468,'Enter - write   N - note   PgUp/PgDn - older/newer   F1 - help   Esc - back');\n        SetColor(White);\n        OutTextXY(0,468,'Enter           N          PgUp/PgDn                 F1          Esc');", s)
+# diplomacy
+s = lit(f, "        ord('a'),ord('A') : begin NuAdvList(row[cur]); DrawAll end;   {4.1.23}\n",
+           "        ord('a'),ord('A') : begin NuAdvList(row[cur]); DrawAll end;   {4.1.23}\n        $3B00 : begin ClearDevice; Help; DrawAll end;   {4.1.24}\n", s)
+s = lit(f, "    cur:=1;\n    msg:='';\n    if not NuHasRel then msg:=", "    cur:=1;\n    helpscr:=17;                {4.1.24}\n    msg:='';\n    if not NuHasRel then msg:=", s)
+s = lit(f, "    if canEdit then NuRelSave(addir+'VPA64DIP.INI',TTurn^.turn);\n", "    if canEdit then NuRelSave(addir+'VPA64DIP.INI',TTurn^.turn);\n    helpscr:=0;\n", s)
+s = lit(f, "OutTextXY(0,14,'Up/Down - player  Left/Right - level  Enter - messages  A - advantages  Esc');\n        SetColor(White);\n        OutTextXY(0,14,'Up/Down           Left/Right          Enter             A               Esc');",
+           "OutTextXY(0,14,'Up/Down - player  Left/Right - level  Enter - messages  A - advantages  F1  Esc');\n        SetColor(White);\n        OutTextXY(0,14,'Up/Down           Left/Right          Enter             A               F1  Esc');", s)
+save(f, s)
+
+
+# =====================================================================
+# 4.1.25: RESOURCE.PLN (and other shared files) are found in deep folders
+# too; the error message says where VPA64 looked
+# =====================================================================
+f = 'vpa/vpadata.pas'; s = load(f)
+s = lit(f, "Version = '4.1.24';", "Version = '4.1.25';", s)
+s = lit(f, "      if mustbe then begin Writeln(#13#10'Can''t read file ',name); Halt end\n                     else Exit;\n    OpenFile:=Yes;",
+           "      if mustbe then\n      begin\n        Writeln(#13#10'Can''t read file ',name);\n        if (Pos(':',name)=0) and (Pos('\\',name)=0) then WriteSharedPlaces;   {4.1.25}\n        Halt;\n      end\n      else Exit;\n    OpenFile:=Yes;", s)
+save(f, s)

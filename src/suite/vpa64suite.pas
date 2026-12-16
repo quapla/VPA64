@@ -15,7 +15,7 @@ program VPA64Suite;
 uses {$ifdef windows}Windows,{$endif} SysUtils, StrUtils, Classes, IniFiles, DateUtils, zipper, Process;
 
 const
-  SuiteVersion = '0.18';
+  SuiteVersion = '0.19';
   IniName      = 'VPA64SUITE.INI';
 
 type
@@ -46,6 +46,8 @@ var
   AutoCheckMin : integer;              { [Global] AutoCheckMinutes, 0 = never }
   LastCheck    : TDateTime = 0;
   SrvTurn      : array [1..200] of integer;    { turn the server reported, 0 = not known }
+  SrvMsg       : array [1..200] of int64;      { 0.19: newest player message the server reported }
+  SrvMsgNoted  : array [1..200] of int64;
   SrvNoted     : array [1..200] of integer;    { turn the user has been told about }
   SrvText      : array [1..200] of string;     { e.g. "On Ready" }
 
@@ -724,6 +726,8 @@ procedure RefreshNuIni (const g:TGame);
       WriteLn('HINWEIS: Das hat nicht geklappt. Sternkarte und Wurmloecher erscheinen erst nach dem naechsten Abholen.');
   end;
 
+procedure MarkSeen (n:integer; const g:TGame); forward;      { 0.19 }
+
 function Play (n:integer; var g:TGame) : boolean;
   var args : array of string;
       opt  : TStringList;
@@ -731,6 +735,7 @@ function Play (n:integer; var g:TGame) : boolean;
       vdir, gd : string;
   begin
     RefreshNuIni(g);
+    MarkSeen(n,g);                         { 0.19: the messages can be read in VPA64 now }
     vdir:=ExtractFilePath(AbsPath(Vpa64));
     { VPA64 keeps the game directory in a short string: give it relative to its own folder }
     gd:=ExtractRelativePath(vdir,IncludeTrailingPathDelimiter(GamePath(g)));
@@ -875,6 +880,37 @@ function NewTurnThere (n:integer; const g:TGame) : boolean;
   end;
 
 { ask planets.nu for the turn number of one game (c2nu.pl info --brief, 0.4.18) }
+{ 0.19: VPA64CHAT.SEEN in the game directory holds the number of the newest
+  message the player has had the chance to read (written when VPA64 starts) }
+function SeenFile (const g:TGame) : string;
+  begin
+    SeenFile:=IncludeTrailingPathDelimiter(GamePath(g))+'VPA64CHAT.SEEN';
+  end;
+
+function SeenMsg (const g:TGame) : int64;
+  var t : text;
+      s : string;
+  begin
+    SeenMsg:=0;
+    if not FileExists(SeenFile(g)) then Exit;
+    Assign(t,SeenFile(g)); {$I-} Reset(t); {$I+}
+    if IOResult<>0 then Exit;
+    {$I-} ReadLn(t,s); {$I+}
+    if IOResult<>0 then s:='';
+    Close(t);
+    SeenMsg:=StrToInt64Def(Trim(s),0);
+  end;
+
+procedure MarkSeen (n:integer; const g:TGame);
+  var t : text;
+  begin
+    if (n<1) or (n>200) or (SrvMsg[n]<=0) then Exit;
+    Assign(t,SeenFile(g)); {$I-} Rewrite(t); {$I+}
+    if IOResult<>0 then Exit;
+    WriteLn(t,SrvMsg[n]);
+    Close(t);
+  end;
+
 procedure CheckGame (n:integer; const g:TGame);
   var txt, line : string;
       L : TStringList;
@@ -893,9 +929,26 @@ procedure CheckGame (n:integer; const g:TGame);
         if Copy(line,1,10)='info.turn=' then SrvTurn[n]:=StrToIntDef(Copy(line,11,20),0)
         else if Copy(line,1,16)='info.timetohost=' then SrvText[n]:=Copy(line,17,40);
       end;
+      { 0.19: messages of the players.  "activity" also refreshes VPA64CHAT.TXT,
+        so VPA64 (Alt-D, Enter) shows them without fetching the turn again. }
+      if RunCapture(GamePath(g),ExePath(Perl),[AbsPath(C2nu),'activity'],txt) then
+      begin
+        L.Text:=txt;
+        for i:=0 to L.Count-1 do
+        begin
+          line:=Trim(L[i]);
+          if Copy(line,1,15)='activity.maxid=' then SrvMsg[n]:=StrToInt64Def(Copy(line,16,20),0);
+        end;
+        if (SrvMsg[n]>0) and not FileExists(SeenFile(g)) then MarkSeen(n,g);   { first look: nothing is new }
+      end;
     finally
       L.Free;
     end;
+  end;
+
+function NewMsgThere (n:integer; const g:TGame) : boolean;
+  begin
+    NewMsgThere:=(n>=1) and (n<=200) and (SrvMsg[n]>0) and (SrvMsg[n]>SeenMsg(g));
   end;
 
 procedure CheckAllGames (verbose:boolean);
@@ -916,6 +969,11 @@ procedure CheckAllGames (verbose:boolean);
         if NewTurnThere(i,g) and (SrvNoted[i]<>SrvTurn[i]) then
         begin
           SrvNoted[i]:=SrvTurn[i];
+          news:=True;
+        end;
+        if NewMsgThere(i,g) and (SrvMsgNoted[i]<>SrvMsg[i]) then        { 0.19 }
+        begin
+          SrvMsgNoted[i]:=SrvMsg[i];
           news:=True;
         end;
       end;
@@ -956,6 +1014,15 @@ procedure ShowGames;
         any:=True;
 {$ifdef windows}
         if con then SetConsoleTextAttribute(h,FOREGROUND_GREEN or FOREGROUND_INTENSITY);
+{$endif}
+        if NewMsgThere(i,g) then st:=st+' +Msg';       { 0.19 }
+      end
+      else if NewMsgThere(i,g) then                    { 0.19: a player wrote }
+      begin
+        st:='NEUE NACHRICHT';
+        any:=True;
+{$ifdef windows}
+        if con then SetConsoleTextAttribute(h,FOREGROUND_GREEN or FOREGROUND_RED or FOREGROUND_INTENSITY);
 {$endif}
       end;
       WriteLn(Format('%-3d %-14s %-5s %-12s %-3d %-4s %-14s %s',
@@ -1353,6 +1420,7 @@ procedure DeleteGame;
     end
     else begin WriteLn('Abgebrochen.'); Exit end;
     FillChar(SrvTurn,SizeOf(SrvTurn),0); FillChar(SrvNoted,SizeOf(SrvNoted),0);
+    FillChar(SrvMsg,SizeOf(SrvMsg),0); FillChar(SrvMsgNoted,SizeOf(SrvMsgNoted),0);
     LastCheck:=0;                       { the numbers have moved: ask again }
   end;
 
@@ -1376,6 +1444,7 @@ procedure GameMenu (n:integer);
       else if NextHost(g)<>'' then WriteLn('Naechster Hostlauf: ',NextHost(g));
       WriteLn('Verzeichnis: ',GamePath(g));
       if NewTurnThere(n,g) then WriteLn('Auf planets.nu liegt Zug ',SrvTurn[n],' bereit - mit [G] holen und spielen.');   { 0.15 }
+      if NewMsgThere(n,g) then WriteLn('Ein Mitspieler hat geschrieben - in VPA64 mit Alt-D, dann Enter auf dem Spieler lesen ([P]).');   { 0.19 }
       WriteLn;
       WriteLn('[G] Holen',IfThen(g.Randmax,IfThen(g.Randgen,', Randgen64, Randmax64',', Randmax64'),''),', spielen, hochladen (alles nacheinander)');
       WriteLn('[T] Host laufen lassen (planets.nu: Zug fertig melden, Host starten)');

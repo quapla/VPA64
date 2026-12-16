@@ -1271,6 +1271,7 @@ procedure NuVcrRules (n:word; var vcr:VCRData);
       nlr:=LRType(byte(lr) xor 1);
       if (vcr.dd[lr].launs>0) and (vcr.dd[lr].tl>=1) and (vcr.dd[lr].tl<=11) then
         NuTorpDist[lr]:=NuTorpRange[vcr.dd[lr].tl];
+      if (vcr.shld[lr]>100) and (vcr.shld[lr]<=150) then NuShMax[lr]:=vcr.shld[lr];   {4.1.19: Shield Generator}
       if (turn=today) and (n>=1) and (n<=NuVcrN) then
       begin
         b:=byte(lr)*5;
@@ -1279,7 +1280,7 @@ procedure NuVcrRules (n:word; var vcr:VCRData);
         NuTorpRate[lr]:=Max(1,NuVcr[n,b+2]);
         NuTorpMiss[nlr]:=NuVcr[n,b+3];          { torpedoes fired at this side }
         cd:=NuVcr[n,b+4];
-        if cd>100 then begin NuFtrDef[lr]:=cd-100; NuCrewDef[lr]:=100 end
+        if cd>100 then begin NuFtrDef[lr]:=cd-100; NuCrewDef[lr]:=100; NuSquad[lr]:=Yes end   {4.1.19: squadron}
         else if cd<0 then NuFtrDef[lr]:=-cd
         else NuCrewDef[lr]:=cd;
       end;

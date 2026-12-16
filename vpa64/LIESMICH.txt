@@ -1,4 +1,4 @@
-VPA64 4.1.18 - VPA fuer Windows (64 Bit), Zwischenstand zu Version 4.0   
+VPA64 4.1.25 - VPA fuer Windows (64 Bit), Zwischenstand zu Version 4.0   
 =======================================================================
 Stand: 15.12.2026. Grundlage: Quellcode SRC_VPA.zip (Version 3.83a),
 uebersetzt mit Free Pascal 3.2.2 fuer Windows 64 Bit.
@@ -8,7 +8,7 @@ Start
        vpa64.exe 1 HS541612
 aus der Eingabeaufforderung. VPA64.MSG, VPA64.HLP, DISTTABL.DAT, VPA64.INI
 und RESOURCE.PLN muessen erreichbar sein.
-Die erste Zeile im Fenster nennt immer die Version: "-= VPA64 4.1.18 - ...".
+Die erste Zeile im Fenster nennt immer die Version: "-= VPA64 4.1.25 - ...".
 Steht dort etwas anderes (z. B. "VGA Planets Assistant 3.83a"), laeuft noch
 eine aeltere vpa.exe/winvpa.exe.
 
@@ -16,6 +16,142 @@ BITTE WEITER MIT EINER KOPIE DES SPIELVERZEICHNISSES TESTEN.
 - Die erzeugte TRN-Datei ist noch nicht gegen einen Host geprueft,
   insbesondere nicht das WinPlan-Format (mit REG.KEY).
 - Getestet ist unter Wine, nicht auf einem echten Windows.
+
+Neu in 4.1.25
+-------------
+- Fehler: Lag die Suite in einem tiefen Ordner (Pfad laenger als 79 Zeichen,
+  etwa unter Dokumente oder OneDrive), fand VPA64 die RESOURCE.PLN im
+  Hauptordner der Suite nicht und brach mit "Can't read file RESOURCE.PLN" ab,
+  obwohl die Pruefung [C] der Suite sie gefunden hatte. Dasselbe galt fuer die
+  anderen gemeinsamen Dateien (PLANET.NM, HULLSPEC.DAT ...). Die Grenze ist
+  weg. (GitHub-Issue #1)
+- Fehlt eine Datei wirklich, nennt VPA64 jetzt die Ordner, in denen es gesucht
+  hat.
+- RESOURCE.PLN liegt dem Paket bei (Hauptordner der Suite), wie frueher den
+  VPA-Unterstuetzungsdateien.
+
+Neu in 4.1.24
+-------------
+Nur planets.nu:
+- Im Punkteschirm (F10) steht oben "N - planets.nu table", damit die Taste
+  zu finden ist.
+- Eigene Hilfeseiten (F1) fuer die NU-Tabelle, den Diplomatieschirm, die
+  Nachrichten und die Vorteilsliste. Die Fusszeilen dieser Schirme nennen F1.
+
+Neu in 4.1.23
+-------------
+Nur planets.nu.
+NU-Tabelle (F10, dann N):
+- neue Spalte "Score" (die Punktzahl der Web-Tafel),
+- die fuenf Sieg-Boni (Technological Accumulator, Biggest Stockpile, Widest
+  Reach, Greatest Warrior, Happy Beings) mit Besitzer, dessen Wert und dem
+  eigenen Wert,
+- das naechste Ziel ("Current Goal") mit Stichzug und dem eigenen Stand je
+  Bedingung: gruen = erreicht, gelb = fehlt noch.
+Vorteile: Taste A in der NU-Tabelle oder im Diplomatieschirm (Alt-D) zeigt
+die Vorteile der gewaehlten Rasse mit Punkten und Beschreibung. Links/rechts
+wechselt die Rasse, Pos1 springt zur eigenen. Bei der eigenen Rasse stehen
+die aktiven oben (*), mit Punktsumme. Bei den anderen ist nur sicher, was zur
+Rasse gehoert (B); welche Zusatzvorteile ein Mitspieler gewaehlt hat, steht
+nicht in den Zugdaten.
+Die Daten liefert c2nu.pl 0.4.26, also ab dem naechsten geholten Zug.
+Nicht geprueft: ein Spiel mit vergebenen Boni (nur mit von Hand gesetztem
+Besitzer getestet). Die aktiven Ruempfe ("Active Hulls") zeigt VPA64 noch
+nicht als Liste.
+
+Neu in 4.1.22
+-------------
+Nur planets.nu.
+Punktetabelle: im Punkteschirm (F10) die Taste N.
+- Oben: Schiffe im Spiel gegen das Schifflimit, Art der Bauschlange (klassisch
+  mit Baupunkten, PQ oder PPQ), die eigenen Punkte, eigene Basen ohne
+  Bauauftrag (bei PQ/PPQ mit dem Hinweis auf die Punkte je leerer Basis).
+  Klassisch mit mehr als 20 Punkten: Hinweis auf den PBx-Code.
+- Tabelle je Rasse: Planeten, Basen, Kriegsschiffe, Frachter, Militaerpunkte
+  und deren Aenderung, Baupunkte und deren Aenderung.
+- Unter der Tabelle zur gewaehlten Rasse (Pfeil hoch/runter): Welcher Rumpf
+  dieser Rasse zum Zuwachs der Militaerpunkte passt. Das ist eine Schaetzung:
+  Megacredits + 5 x Mineralien von Rumpf, Triebwerken und Waffen, zwischen
+  billigster und bester Ausstattung. Mehrere Schiffe, Verteidigung, Jaeger,
+  Torpedos und Minen kann sie nicht trennen.
+Nachrichten: im Diplomatieschirm (Alt-D) Enter auf einem Spieler.
+- Alle Nachrichten von und an diesen Spieler, die eigenen rechts (gruen), die
+  des anderen links (cyan), Nachrichten an alle grau. Dazu die Meldungen des
+  "Diplomatic Council". Bild auf/ab blaettert.
+- Enter schreibt eine Nachricht (bis 228 Zeichen). Sie wartet gelb in
+  VPA64CHAT.OUT und geht beim naechsten Hochladen zum Server.
+- N schreibt eine eigene Notiz zu diesem Spieler (40 Zeichen, VPA64NOTE.INI,
+  bleibt ueber alle Zuege).
+Die Daten liefert c2nu.pl 0.4.25, also ab dem naechsten geholten Zug.
+NICHT GEPRUEFT: private Nachrichten aus einem echten Spiel (in den
+Testspielen gab es nur oeffentliche), das Senden zum Server, die Zuordnung
+"von mir / an mich" bei privaten Nachrichten.
+Hilfe: N im Punkteschirm, Alt-D "Diplomacy and messages".
+
+Neu in 4.1.21
+-------------
+Nur planets.nu: Diplomatieschirm, Taste Alt-D.
+- Eine Zeile je Mitspieler: Rasse, Spielername, die sechs Stufen (Block, None,
+  Amb., Safe, Intel, Ally) und rechts, was der andere uns anbietet.
+- Pfeil hoch/runter waehlt den Spieler, links/rechts die Stufe, die wir
+  anbieten. Esc verlaesst den Schirm und merkt die Aenderungen.
+- [X] gelb = hier geaendert, (x) grau = Stand beim Host. Rechts gruen = beide
+  bieten mindestens Safe Passage (Frieden), cyan = verbuendet, rot = der
+  andere sperrt uns.
+- Die Grenzen des Spiels (Safe Passage, Share Intel, Full Alliance) stehen
+  unten; eine Stufe ohne freien Platz laesst sich nicht waehlen. Eine hoehere
+  Stufe belegt auch die Plaetze der niedrigeren.
+- Vor dem Loesen einer bestehenden Allianz fragt VPA64 nach.
+- Die Aenderungen stehen in VPA64DIP.INI im Spielverzeichnis und gehen mit dem
+  naechsten Hochladen zum Server (c2nu.pl 0.4.23, Meldung "Diplomacy: ...").
+  Sie sind unabhaengig von F2/Speichern.
+- Die Daten liefert c2nu.pl ab 0.4.22, also ab dem naechsten geholten Zug.
+NICHT GEPRUEFT: das Hochladen zum echten Server. Bitte zuerst mit einem
+harmlosen Schritt testen (z. B. Botschafter senden) und im Web-Client
+nachsehen. Ebenfalls ungeprueft: Team-Spiele (dort sind Allianzen fest).
+
+Hilfe (F1) ergaenzt: Umschalt-K (Sternenkarte), Alt-D, +/- auf der Schildzeile
+im Simulator, die neue Zeile im Punkteschirm; Kartenlegende mit den
+planets.nu-Objekten; Credits mit VPA64 und der GitHub-Adresse.
+
+Neu in 4.1.20
+-------------
+Nur planets.nu, Punkteschirm (F10): eine Zeile unter "Turn" zeigt
+- Fight or Fail: "FoF 1 (+1 T30): you 7, safe" - noetige Planeten jetzt, der
+  Zug der naechsten Erhoehung, die eigenen Planeten. Gruen = sicher, gelb =
+  genau an der Grenze (oder unter der Grenze, die naechsten Zug gilt), rot =
+  darunter. Gelb und rot stehen auch oben in den "common mistakes"
+  (Umschalt+F11).
+- die Siegbedingung: "Win: 72/180 planets (90 with ally), 65 to go". Bei
+  "Diplomatic Planets" 40 % der Planeten allein, 10 % mehr je vollem
+  Verbuendeten; bei "Total Planets" 50 %.
+Die Siegbedingung liefert erst c2nu.pl 0.4.22, also ab dem naechsten geholten
+Zug. Gerechnet wird mit der Planetenzahl aus den Spieleinstellungen; auf
+Karten mit Truemmerscheiben liegt die echte Schwelle ein, zwei Planeten
+tiefer. Fight or Fail mit Beschleunigung zeigt nur "(accelerating)" ohne Zug.
+Nicht geprueft: ein Spiel mit laufendem Fight or Fail (nur mit von Hand
+gesetztem Wert getestet).
+
+Neu in 4.1.19
+-------------
+Nur planets.nu, Kampf:
+- Staffeln (Topaz/Imperial Topaz Gunboats, Ru25/Ru30 Gunboats): Ist ein Schiff
+  der Staffel zerstoert, kaempft das naechste weiter - ein Strahler weniger,
+  kein Schaden, Schild und Besatzung wie am Anfang, beide Seiten wieder auf
+  Anfangsabstand, die Jaeger im Raum kehren vorher zurueck. Erst wenn der
+  letzte Strahler faellt, ist die Staffel verloren. Gilt im Simulator (Hinweis
+  "L squadron" / "R squadron") und beim Abspielen aufgezeichneter Kaempfe.
+- Schildgenerator (Saber Class Shield Generator) im Simulator: Auf der Zeile
+  "Shield" eines Schiffs zaehlt + / - die Generatoren am Ort (0, 1, 2); die
+  Anzeige ist "+1G" / "+2G". Je Generator: Schild eines unbeschaedigten Schiffs
+  bis 125 % / 150 %, Kampfmasse plus halber Preis eines Triebwerks (Transwarp
+  150 kt), nach dem Kampf 25 % Schild zurueck. Enter auf der Zeile gibt den
+  Schild wie bisher als Zahl ein.
+- Aufgezeichnete Kaempfe mit Schild ueber 100 % werden nicht mehr auf 100 %
+  gekappt.
+Nicht geprueft: ein echter aufgezeichneter Staffel- oder Generatorkampf, zwei
+Staffeln gegeneinander, Zahlenvergleich mit dem Host. Ob zwei Generatoren
+wirklich 150 % geben, steht in der Hilfe von planets.nu nicht eindeutig.
 
 Neu in 4.1.18
 -------------

@@ -1,6 +1,74 @@
-c2nu.pl 0.4.20 und c2connect.pl 0.3.7-vpa64.1 fuer VPA64
+c2nu.pl 0.4.26 und c2connect.pl 0.3.7-vpa64.1 fuer VPA64
 =========================================================
 Stand: 15.12.2026
+
+Neu in c2nu.pl 0.4.26
+---------------------
+VPA64NU.INI fuer VPA64 4.1.23: [SCORES] um Score und die Bonuswerte
+erweitert; neu [BONUSES] (wer welchen Sieg-Bonus haelt), [RACEADV] (welche
+Vorteile jede Rasse haben kann), [ADVINFO] (Punkte und Beschreibung jedes
+Vorteils) und [GOAL] (das naechste noch nicht erreichte Ziel).
+
+Neu in c2nu.pl 0.4.25
+---------------------
+- VPA64NU.INI: Abschnitt [SCORES] (Punktetafel des Zugs mit Militaerpunkten
+  und Baupunkten je Rasse) und "MyPP" (eigene Baupunkte) fuer die
+  Punktetabelle von VPA64 4.1.22.
+- VPA64CHAT.TXT: die Nachrichten der Spieler aus dem Zug (Aktivitaetsliste
+  und "mymessages"), eine Zeile je Nachricht, fuer den Diplomatieschirm.
+- Befehl "activity": fragt die Nachrichten frisch ab, schreibt VPA64CHAT.TXT
+  neu (Spieldateien und Befehle bleiben unberuehrt) und nennt die Nummer der
+  neuesten Nachricht. Die VPA64 Suite 0.19 ruft ihn bei der Zugpruefung auf.
+- "maketurn" schickt nach den Befehlen und der Diplomatie die in VPA64
+  geschriebenen Nachrichten (VPA64CHAT.OUT) einzeln ab; gesendete wandern nach
+  VPA64CHAT.SNT, abgelehnte bleiben stehen.
+Bestaetigt (0.4.24, echtes Spiel): Diplomatie einzeln hochladen klappt.
+Noch nicht gegen den echten Server geprueft: "activity" und das Senden von
+Nachrichten.
+
+Neu in c2nu.pl 0.4.24
+---------------------
+Fehler aus 0.4.23: Diplomatie und Befehle gingen in einer Anfrage zum Server.
+Lehnte der Server die Diplomatie ab ("An API error has occurred"), war der
+ganze Zug nicht hochgeladen. Jetzt gehen zuerst die Befehle allein, danach
+jede Diplomatie-Aenderung in einer eigenen Anfrage - so, wie der Web-Client
+sie speichert. Wird eine abgelehnt, sind die Befehle trotzdem oben, und c2nu
+sagt, welche Aenderung nicht ankam.
+Ausserdem endet "maketurn" jetzt mit Fehlercode 1, wenn der Server die
+Befehle nicht annimmt; die VPA64 Suite meldet dann "Hochladen fehlgeschlagen"
+statt "Hochgeladen".
+
+Neu in c2nu.pl 0.4.23
+---------------------
+Diplomatie hochladen: "maketurn" liest VPA64DIP.INI (schreibt VPA64 4.1.21,
+Alt-D) und schickt jede Stufe, die vom Stand des Hosts abweicht, als
+"Relation"-Befehl mit - so wie der Web-Client. Eine Datei aus einem anderen
+Zug wird nicht gesendet. [RELATIONS] in VPA64NU.INI nennt jetzt auch die
+Nummer der Beziehung. Gegen den echten Server noch nicht geprueft.
+
+Neu in c2nu.pl 0.4.22
+---------------------
+VPA64NU.INI: "WinCondition" im Abschnitt [GAME] (fuer die Siegzeile im
+Punkteschirm von VPA64 4.1.20) und ein neuer Abschnitt [RELATIONS] mit der
+Diplomatie zu jedem Mitspieler: was wir anbieten, was der andere anbietet
+(-1 Sperre, 0 nichts, 1 Botschafter, 2 Safe Passage, 3 Share Intel,
+4 volle Allianz). [RELATIONS] wird bisher nur geschrieben, noch nicht benutzt
+und nicht zum Server zurueckgeschickt.
+
+Neu in c2nu.pl 0.4.21
+---------------------
+Schiffsbilder (RESOURCE.PLN): HULLSPEC.DAT bekommt die Bildnummern jetzt von
+c2nu selbst. Bisher standen sie nur darin, wenn vorher eine HULLSPEC.DAT mit
+Bildern im Spielverzeichnis lag; in einem neu angelegten Spiel zeigte VPA64
+beim Bauen fuer jeden Rumpf dasselbe Bild. Ruempfe 1-105 bekommen die Nummern
+der Standardliste. Ein planets.nu-Rumpf ueber 105 bekommt das Bild des
+Rumpfes, von dem er abgeleitet ist (z. B. Ru25 Gunboats wie Rumpf 71), ein
+Rumpf ohne Vorlage das Bild des Standardrumpfes gleicher Art (Traeger,
+Torpedoschiff, Strahlenschiff, Frachter) mit der naechstliegenden Masse.
+Eine Bildnummer, die in den Plaetzen 1-105 schon steht, bleibt.
+Kampf (VCR): Jede Seite bekommt ihr Bild (bisher immer Bild 1, ein Planet);
+ein Planet bekommt ein Planetenbild nach seiner Temperatur.
+Wirkt ab dem naechsten geholten Zug oder nach "c2nu.pl unpack2".
 
 Neu in c2nu.pl 0.4.20
 ---------------------

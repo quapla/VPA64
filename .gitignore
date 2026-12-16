@@ -10,11 +10,3 @@ out/
 *.o
 *.ppu
 *.s
-c2rst.txt
-c2trn.txt
-c2nu.gz
-# nicht im Repository: Programme, Perl, Schiffsbilder
-*.exe
-/perl/perl/
-/perl/licenses/
-RESOURCE.PLN

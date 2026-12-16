@@ -24,8 +24,12 @@ The descriptions are in German for now: [README.de.md](README.de.md),
 ## Not in the repository
 
 - the programs themselves (`*.exe`) and the bundled Perl - they belong into a release package
-- `RESOURCE.PLN` (ship pictures of VGA Planets, by Tim Wisseman) - take it from your VGA Planets installation
 - game data and the files with the keys of a host account (`c2nu.ini`, `c2rst.txt`, ...)
+
+`RESOURCE.PLN` (ship and planet pictures of VGA Planets 3, by Tim Wisseman) is
+included, as it was with VPA's support files; see [LICENSES.md](LICENSES.md).
+
+Ready-to-run packages: <https://github.com/quapla/VPA64/releases>
 
 ## Authors
 

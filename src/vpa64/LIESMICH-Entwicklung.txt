@@ -1,10 +1,10 @@
-VPA64 4.1.18 - Quellcode und Entwicklungsumgebung
+VPA64 4.1.25 - Quellcode und Entwicklungsumgebung
 ================================================
 Stand: 12.12.2026
 
 Inhalt
 ------
-src/               Der aktuelle Quellcode von VPA64 4.1.18 (Free Pascal, Turbo-Pascal-
+src/               Der aktuelle Quellcode von VPA64 4.1.25 (Free Pascal, Turbo-Pascal-
                    Modus). Das ist ab jetzt der Arbeitsstand: hier weiterentwickeln.
                    Jede Aenderung gegenueber 3.83a ist mit {PORT} (Windows-Port) oder
                    {4.0} (neue Grenzen, zwoelf Rassen) markiert.
@@ -12,7 +12,7 @@ original-3.83a/    Die unveraenderten Quellen aus SRC_VPA.zip (nur Zeilenenden a
                    Dateinamen klein) zum Vergleichen, z. B.  diff -ru original-3.83a src
 laufzeit/          vpa64.exe (fertig gebaut) und die Dateien, die das Programm braucht:
                    VPA64.MSG, VPA64.HLP, VPA64_RUS.HLP, DISTTABL.DAT, VPA64.INI.
-                   Dazu gehoert RESOURCE.PLN aus dem VGA-Planets-Verzeichnis.
+                   Dazu gehoert RESOURCE.PLN (liegt im Hauptordner der Suite bei).
 build.sh           Baut out/vpa64.exe aus src/.
 setup-ubuntu.sh    Installiert alles Noetige auf Ubuntu 24.04 (auch WSL2 unter Windows).
 Dockerfile         Dieselbe Umgebung als Container.

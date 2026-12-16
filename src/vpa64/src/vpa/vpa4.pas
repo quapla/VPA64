@@ -485,6 +485,7 @@ var i,j,l,lo,los,lop,dplan,pn,nh,mline,tow,grav,
     use,eta,xx,yy,nx,ny,fc,fa, 
     Rt, Rd, Rm, Rcash, cln:integer;
     wk : int; {4.1.14}
+    nufof : string; {4.1.20}
     gr2,lWayX, lWayY,tm,rmt: long;
     p,p2:pptr;
     b:bptr;
@@ -519,6 +520,18 @@ begin
    if (Addon.Orbiter) then AddMenuItem('Orbiter',Green,No) else AddMenuItem('No Orbiter',Red,No) ;
    ids[mline]:=-2; inc(mline);
 
+   if Addon.NU and NuInfo then                 {4.1.20: Fight or Fail}
+   begin
+     i:=NuFofInfo(TTurn^.turn,TTurn^.score[player,1],nufof);
+     if i>=2 then
+     begin
+       AddMenuItem(Copy(nufof,1,Pos(':',nufof)-1),IIF(i=3,Red,Yellow),No);
+       ids[mline]:=-2; inc(mline);
+       if i=3 then AddMenuItem('you '+NStr(TTurn^.score[player,1])+': FAIL',Red,No)
+              else AddMenuItem('you '+NStr(TTurn^.score[player,1])+': limit',Yellow,No);
+       ids[mline]:=-2; inc(mline);
+     end;
+   end;
    AddMenuItem('--------------',Green,No);
    ids[mline]:=-1; inc(mline);
    for lo:=1 to 2 do begin

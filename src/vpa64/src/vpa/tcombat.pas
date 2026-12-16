@@ -44,6 +44,8 @@ const   NuTorpMiss : array [LRtype] of int = (35,35);   { torpedoes fired by thi
         NuTorpRate : array [LRtype] of int = (1,1);     { charge a tube of this side gains per step }
         NuBeamKill : array [LRtype] of int = (0,0);     { crew kill factor of this side's beams, 0 = by race (Privateer 3) }
         NuCrewDef  : array [LRtype] of int = (0,0);     { % of the crew kill this side does not take }
+        NuSquad    : array [LRtype] of boolean = (No,No); {4.1.19: squadron - a lost ship is replaced by the next one}
+        NuShMax    : array [LRtype] of int = (100,100);   {4.1.19: highest shield of an undamaged ship (Shield Generator)}
 procedure NuCombatDefaults;
 procedure LoadPic (lr:LRtype; pic:byte; rot,fli,truncpal,process:boolean);
 procedure SetPal;
@@ -861,6 +863,8 @@ procedure NuCombatDefaults;
     NuTorpRate[Left]:=1;   NuTorpRate[Right]:=1;
     NuBeamKill[Left]:=0;   NuBeamKill[Right]:=0;
     NuCrewDef[Left]:=0;    NuCrewDef[Right]:=0;
+    NuSquad[Left]:=No;     NuSquad[Right]:=No;
+    NuShMax[Left]:=100;    NuShMax[Right]:=100;
   end;
 
 procedure FireTorpedo (lr:LRtype; n:byte);
@@ -1019,6 +1023,9 @@ procedure Battle;
         xx,x1,yy1,yy2   : int;
         lr              : LRtype;
         ch              : word;
+        sq,sq2          : LRtype;                       {4.1.19}
+        s0i,c0i         : array [LRtype] of int;
+        again           : boolean;
   begin
     if Show then
     begin
@@ -1051,7 +1058,7 @@ procedure Battle;
     FillChar(cc,SizeOf(cc),0);
     FillChar(dd,SizeOf(dd),0);
     for lr:=Left to Right do
-    if shld[lr]=100 then        { if full shield then lasers & launs are ready }
+    if shld[lr]>=100 then       { if full shield then lasers & launs are ready } {4.1.19: >=}
       for i:=1 to 20 do         {* 20! DIFFERENCE WITH VCR - 10 *}
       begin
         cc[lr,i]:=30;
@@ -1066,6 +1073,8 @@ procedure Battle;
     for lr:=Left to Right do
       if race[lr]=2 then d[lr]:=151 else d[lr]:=100;
 
+    for lr:=Left to Right do begin s0i[lr]:=shld[lr]; c0i[lr]:=crew[lr] end;
+    repeat                              {4.1.19: until no squadron can fight on}
     { finish the battle if one side is destroyed, killed, or time is out }
     while (dam[Left]<d[Left]) and (dam[Right]<d[Right]) and
           ((crew[Left]>0) and (crew[Right]>0) or (planet<>0)) and (time<2000) do
@@ -1193,6 +1202,61 @@ procedure Battle;
       RechargeLasers(Left);
       RechargeLasers(Right);
     end;  { main while }
+    { 4.1.19: a squadron that lost a ship goes on with the next one: one beam
+      less, no damage, shield and crew as at the start, both sides back at
+      their starting distance, the fighters in space return first }
+    again:=No;
+    if time<2000 then
+    for sq:=Left to Right do
+      if (not again) and NuSquad[sq] and ((sq=Left) or (planet=0)) and (weaps[sq]>1) and
+         ((dam[sq]>=d[sq]) or (crew[sq]<=0)) then
+      begin
+        again:=Yes;
+        for sq2:=Left to Right do
+          for i:=1 to 20 do
+            if aa[sq2,i]<>0 then
+            begin
+              Fighter(i,dd[sq2,i],IIF(sq2=Left,aa[sq2,i],aa[sq2,i] xor 3),Black);
+              aa[sq2,i]:=0;
+              inc(tfn[sq2]);
+            end;
+        if Show then
+        begin
+          Gauge(barX[sq],bshY,_Green,shld[sq],s0i[sq]);
+          Gauge(barX[sq],bdaY,_Red,dam[sq],0);
+          Gauge(barX[sq],bcrY,_Yellow,crew[sq],c0i[sq]);
+        end;
+        dec(weaps[sq]);
+        dam[sq]:=0; shld[sq]:=s0i[sq]; crew[sq]:=c0i[sq];
+        for i:=1 to 20 do
+        begin
+          if i<=weaps[sq] then bb[sq,i]:=100 else bb[sq,i]:=0;
+          if i<=launs[sq] then cc[sq,i]:=30 else cc[sq,i]:=0;
+        end;
+        SX[Left]:=30;
+        SX[Right]:=IIF(planet=0,$262,$23A);
+        Dist:=SX[Right]-SX[Left];
+        if Show then
+        begin
+          SetFillStyle(1,Black);
+          Bar(0,16,639,16*17-1);
+          x[Left]:=SX[Left]-szx[Left] div 2;
+          x[Right]:=SX[Right]-szx[Right] div 2;
+          Str(shld[sq]:3,s); WriteXY(23+byte(sq)*40,19,s);
+          Str(dam[sq]:3,s);  WriteXY(23+byte(sq)*40,20,s);
+          Str(crew[sq]:4,s); WriteXY(23+byte(sq)*40,21,s);
+          SetLineStyle(0,0,2);
+          SetColor(Black);
+          Line(104+320*byte(sq),LY+(weaps[sq]+1)*3,204+320*byte(sq),LY+(weaps[sq]+1)*3);
+          SetLineStyle(0,0,1);
+          Clear((13+byte(sq)*40)*8,25*16,(13+byte(sq)*40)*8+26*8-1,25*16+15);
+          s:=Beams[wl[sq]].name; Trim(s);
+          WriteXY(13+byte(sq)*40,25,Proper(weaps[sq],s)+' ('+NStr0(weaps[sq])+')');
+          for i:=1 to weaps[sq] do Laser(sq,i);
+          for i:=1 to Min(launs[sq],10) do Launcher(sq,i);
+        end;
+      end;
+    until not again;
 
     for lr:=Left to Right do
     begin
@@ -1506,6 +1570,7 @@ begin
   for lr:=Left to Right do
   begin
     i:=Max(100-dam[lr],0);
+    if (NuShMax[lr]>100) and (dam[lr]<=0) then i:=NuShMax[lr];   {4.1.19}
     if i<shld[lr] then shld[lr]:=i;
   end;
   if (weaps[Left]=0) and (launs[Left]=0) and (bays[Left]=0) then shld[Left]:=0;
@@ -1572,6 +1637,7 @@ begin
     vcr.dd[lr].dam:=dam[lr];
     vcr.dd[lr].crew:=crew[lr];
     vcr.dd[lr].tfn:=tfn[lr];
+    if NuSquad[lr] then vcr.dd[lr].weaps:=weaps[lr];      {4.1.19: ships left in the squadron}
     vcr.dd[lr].pic:=pic[lr];
   end;
 end;

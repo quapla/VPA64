@@ -38,4 +38,5 @@ mct 100    # Hoechststeuer Kolonisten
 cda        # Kristalle: Wuestenvorteil (schadet den anderen Rassen nicht)
 # unu      # Strukturgrenzen wie planets.nu - setzt Randmax64 selbst, wenn es
 #            VPA64NU.INI im Spielverzeichnis findet
-# nus      # nur wenn das Spiel "nosupplies" hat: keine Vorraete verkaufen
+# nus      # Spiel ohne Vorraete ("nosupplies"): alles wird mit MC bezahlt -
+#            setzt Randmax64 ab 3.6 selbst (NU-NoSupplies in VPA64ADDON.ini)

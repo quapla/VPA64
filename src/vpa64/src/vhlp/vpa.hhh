@@ -170,6 +170,10 @@ T       15      16      +9        V
 
 T       7       104     +         view teleport (V)
 
+T       15      16      +9        K
+
+T       7       104     +         stars, nebulae, black holes, debris (K, NU)
+
 T       15      0       +9      Shift-B
 
 T       7       120     +       - show ship build costs for choosen race
@@ -347,7 +351,9 @@ T       13      *       +30     VGA Planets Assistant (c) 1993-97 by Alex V. Ivl
 
 T       13      *       +10     (c) 2001-13 VPA Team at SourceForge
 
-T       15      *       +20     <http://vpa.sourceforge.net/>
+T       10      *       +14     VPA64: 64-bit rewrite 2026 by Steffen Frey and Claude.ai
+
+T       15      *       +16     <https://github.com/quapla/VPA64>
 
 C       11      240     +40     1
 
@@ -594,6 +600,40 @@ T       7       265     +-3     - dangerous ion storm
 C       12      250     +23     7
 
 T       7       265     +-3     - wormhole
+
+T       15      250     170     planets.nu (layer Shift-K):
+
+C       14      250     193     4
+
+C       12      250     193     8
+
+T       7       265     190     - star cluster, radiation
+
+C       11      250     213     4
+
+C       3       250     213     8
+
+T       7       265     210     - neutron star cluster
+
+C       15      250     233     3
+
+C       8       250     233     8
+
+T       7       265     230     - black hole, warp rings
+
+L       13      246     253     250     249
+
+L       13      250     249     254     253
+
+L       13      254     253     250     257
+
+L       13      250     257     246     253
+
+T       7       265     250     - nebula (click: extent)
+
+C       6       250     273     7
+
+T       7       265     270     - debris disk
 
 ;L       13      264     +29     276      +-12
 
@@ -1470,6 +1510,10 @@ T       15      0       +9      Shift-W
 
 T       7       72      +       - find worst case for ship or planet on the right
 
+T       15      0       +9      +,- on Shield
+
+T       7       120     +       - planets.nu: Shield Generators
+
 
 
 T       7       0       +18     During the animated phase of simulation:
@@ -1756,6 +1800,16 @@ T       15      0       +9      Esc
 
 T       7       96      +       - exit from score screen
 
+T       15      0       +9      N
+
+T       7       96      +       - planets.nu table: ship limit, build points,
+
+T       7       96      +9        military score, bonuses, goal; A = advantages
+
+T       7       0       +18     planets.nu: the line below "Turn" shows Fight or Fail
+
+T       7       0       +9      (planets needed, next rise) and the win condition.
+
 
 
 T       7       0       463     See also:
@@ -1775,6 +1829,242 @@ KEY     $3B00   10
 
 
 
+
+; *** Planets.Nu Table
+
+PAGE    16
+
+F       0       0       0       479     479
+
+T       11      0       0       PLANETS.NU TABLE
+
+L       11      0       +9      126      +
+
+T       15      0       40      Up,Down
+
+T       7       104     +       - select a player; the estimate below the table
+
+T       7       120     +9        says which hull fits the rise of the military score
+
+T       15      0       +9      A
+
+T       7       104     +       - advantages of the selected race
+
+T       15      0       +9      N,Esc
+
+T       7       104     +       - back to the score screen
+
+T       7       0       +18     Top: ships in the game against the ship limit, the kind of
+
+T       7       0       +9     build queue, your priority points, your starbases without a
+
+T       7       0       +9     build order (they earn points once the limit is reached).
+
+T       7       0       +9     
+
+T       7       0       +9     Table: planets, bases, war ships, freighters, military score
+
+T       7       0       +9     and its change, score, priority points and their change.
+
+T       7       0       +9     
+
+T       7       0       +9     Bonus: who holds each victory bonus, the owner's value, yours.
+
+T       7       0       +9     
+
+T       7       0       +9     Goal: the next goal of your rank with the turn it is due;
+
+T       7       0       +9     green = reached, yellow = still missing.
+
+T       7       0       +9     
+
+T       7       0       +9     Data comes from c2nu.pl with every fetched turn.
+
+T       7       0       463     See also:
+
+L       7       0       +9      68      +
+
+T       7       88      +-9     General help screen (press Spacebar or F1)
+
+KEY     32      0
+
+KEY     $3B00   10
+
+; *** Diplomacy
+
+PAGE    17
+
+F       0       0       0       479     479
+
+T       11      0       0       DIPLOMACY
+
+L       11      0       +9      70      +
+
+T       15      0       40      Up,Down
+
+T       7       104     +       - select a player
+
+T       15      0       +9      Left,Right
+
+T       7       104     +       - level you offer: Block, None, Ambassador,
+
+T       7       120     +9        Safe Passage, Share Intel, Full Alliance
+
+T       15      0       +9      Enter
+
+T       7       104     +       - messages from and to this player, your note
+
+T       15      0       +9      A
+
+T       7       104     +       - advantages of this player's race
+
+T       15      0       +9      Esc
+
+T       7       104     +       - leave; changes are kept for the next upload
+
+T       7       0       +18     [X] yellow = changed here, (x) = level the host has now.
+
+T       7       0       +9     Right column: what the other player offers you.
+
+T       7       0       +9     green = both offer Safe Passage or more (peace), cyan = allied,
+
+T       7       0       +9     red = the other player blocks you.
+
+T       7       0       +9     
+
+T       7       0       +9     Limits: a game may limit Safe Passage, Share Intel and Full
+
+T       7       0       +9     Alliance. A higher level also uses a slot of the lower ones.
+
+T       7       0       +9     
+
+T       7       0       +9     Breaking a Full Alliance is announced to all players.
+
+T       7       0       +9     
+
+T       7       0       +9     Changes go to planets.nu with the next turn upload.
+
+T       7       0       463     See also:
+
+L       7       0       +9      68      +
+
+T       7       88      +-9     General help screen (press Spacebar or F1)
+
+KEY     32      0
+
+KEY     $3B00   10
+
+; *** Messages
+
+PAGE    18
+
+F       0       0       0       479     479
+
+T       11      0       0       MESSAGES
+
+L       11      0       +9      62      +
+
+T       15      0       40      Enter
+
+T       7       104     +       - write a message (up to 228 characters)
+
+T       15      0       +9      N
+
+T       7       104     +       - your own note about this player (40 characters)
+
+T       15      0       +9      PgUp,PgDn
+
+T       7       104     +       - older / newer messages
+
+T       15      0       +9      Esc
+
+T       7       104     +       - back to the diplomacy screen
+
+T       7       0       +18     cyan = from the other player, green = from you,
+
+T       7       0       +9     grey = sent to all players, yellow = waiting for the upload.
+
+T       7       0       +9     
+
+T       7       0       +9     A message you write is sent with the next turn upload.
+
+T       7       0       +9     With an ambassador it arrives at once, without one it
+
+T       7       0       +9     arrives with the next turn.
+
+T       7       0       +9     
+
+T       7       0       +9     The VPA64 Suite checks for new messages together with new
+
+T       7       0       +9     turns and shows them here without fetching the turn again.
+
+T       7       0       +9     
+
+T       7       0       +9     The note is kept in VPA64NOTE.INI for the whole game.
+
+T       7       0       463     See also:
+
+L       7       0       +9      68      +
+
+T       7       88      +-9     General help screen (press Spacebar or F1)
+
+KEY     32      0
+
+KEY     $3B00   10
+
+; *** Advantages
+
+PAGE    19
+
+F       0       0       0       479     479
+
+T       11      0       0       ADVANTAGES
+
+L       11      0       +9      78      +
+
+T       15      0       40      Up,Down
+
+T       7       104     +       - select an advantage; its description is below
+
+T       15      0       +9      PgUp,PgDn
+
+T       7       104     +       - page up / down
+
+T       15      0       +9      Left,Right
+
+T       7       104     +       - previous / next race
+
+T       15      0       +9      Home
+
+T       7       104     +       - your own race
+
+T       15      0       +9      Esc
+
+T       7       104     +       - back
+
+T       7       0       +18     The number is the value of the advantage in points.
+
+T       7       0       +9     
+
+T       7       0       +9     Your race:   * = active in this game, with the sum of points;
+
+T       7       0       +9                  grey = not chosen.
+
+T       7       0       +9     Other races: B = part of the race. Which of the other
+
+T       7       0       +9                  advantages a player has chosen is not in the
+
+T       7       0       +9                  turn data.
+
+T       7       0       463     See also:
+
+L       7       0       +9      68      +
+
+T       7       88      +-9     General help screen (press Spacebar or F1)
+
+KEY     32      0
+
+KEY     $3B00   10
 
 ; *** Distance mode
 
@@ -2108,6 +2398,10 @@ T       7       88      +       - next marker filter
 T       15      0       +9      Alt-C
 
 T       7       88      +       - Calculator (ESC - to leave)
+
+T       15      0       +9      Alt-D
+
+T       7       88      +       - Diplomacy and messages (planets.nu games)
 
 T       15      0       +9      Shift-R
 

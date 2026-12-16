@@ -49,6 +49,8 @@ function FileExistsDos (const fn:string) : boolean;
   for next to VPA64.EXE and one directory above it.  Returns the name with
   the directory where the file was found, or the name unchanged. }
 function FindShared (const name:string) : string;
+{ 4.1.25: writes the places FindShared looks in, for an error message }
+procedure WriteSharedPlaces;
 
 implementation
 
@@ -304,12 +306,25 @@ function FindShared (const name:string) : string;
     if FileExistsDos(name) then Exit;
     d:=ExtractFilePath(ParamStr(0));
     if d='' then Exit;
+    { 4.1.25: no limit of 79 characters any more - a suite installed in a
+      deep folder (Documents, OneDrive) did not find RESOURCE.PLN although
+      the suite's own check did; the name goes straight to Assign }
     r:=d+name;
-    if (Length(r)<=79) and FileExistsDos(r) then begin FindShared:=r; Exit end;
+    if (Length(r)<=255) and FileExistsDos(r) then begin FindShared:=r; Exit end;
     r:=ExtractFilePath(ExcludeTrailingPathDelimiter(d));
     if r='' then Exit;
     r:=r+name;
-    if (Length(r)<=79) and FileExistsDos(r) then FindShared:=r;
+    if (Length(r)<=255) and FileExistsDos(r) then FindShared:=r;
+  end;
+
+procedure WriteSharedPlaces;
+  var d : AnsiString;
+  begin
+    d:=ExtractFilePath(ParamStr(0));
+    Writeln('Looked in:');
+    Writeln('  ',IncludeTrailingPathDelimiter(GetCurrentDir));
+    Writeln('  ',d);
+    Writeln('  ',ExtractFilePath(ExcludeTrailingPathDelimiter(d)));
   end;
 
 { 4.0a21: VPA64 reads single keys from the console while it starts.  The
