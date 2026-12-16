@@ -1130,7 +1130,7 @@ T       7       72      +       - view and edit ship note
 
 T       15      0       +9      Alt-I
 
-T       7       72      +       - drag-prediction (if in class 4 or 5 ion storms)
+T       7       72      +       - aim against ion storm drag (again=undo)
 
 
 

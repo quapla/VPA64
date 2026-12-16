@@ -1,6 +1,6 @@
-Randgen64 2.3 - Randgen als 64-Bit-Windows-Programm
+Randgen64 2.4 - Randgen als 64-Bit-Windows-Programm
 ====================================================
-Stand: 15.12.2026
+Stand: 16.12.2026
 
 Randgen erzeugt und pflegt die Planetenzeilen (zweiter Abschnitt) der
 randmax.ini: Fabriken, Minen, Verteidigung und die Besteuerung je Planet.
@@ -11,6 +11,20 @@ Herkunft: Randgen von Thomas Voigt, Version 1.4.11 von Hantig Dacian
 Originalbeschreibung. Randgen64 ist eine Neufassung in Pascal (Free Pascal
 3.2.2, Windows 64 Bit) von Steffen Frey und Claude.ai, ebenfalls unter der GPL.
 Quelltext: src\randgen64 im Paket, das Original liegt dort unter original\.
+
+Neu in 2.4
+----------
+Fruehe Besteuerung: Solange wenige Kolonisten auf einem Planeten sind,
+begrenzen sie das Einkommen von den Ureinwohnern (hoechstens so viele MC wie
+Kolonisten-Clans). Wachsende Ureinwohner bringen dann nichts, eine kleine
+Steuer schon. Statt "n" (Wachstum, also keine Steuer) schreibt Randgen64 dann
+"t70 xnN": besteuern, hoechstens N %. N ist der Satz, dessen letztes Prozent
+noch mindestens 10 MC bringt (Option -eNNN, -e0 schaltet das ab), und nur
+wenn die Kolonisten beim naechsten Prozent wirklich begrenzen, N hoechstens
+beim Satz von -s (Vorgabe 3) liegt und die Ureinwohner bei mindestens 70 %
+Zufriedenheit bleiben. Beispiel: 79 Clans, Bovinoiden mit 70 MC bei 1 % -
+2 % brachte nur noch 9 MC mehr, also "xn1". Mit mehr Kolonisten schreibt
+Randgen64 im naechsten Zug von selbst wieder "n". Braucht Randmax64 3.7.
 
 Neu in 2.3
 ----------

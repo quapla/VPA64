@@ -3053,9 +3053,9 @@ begin
       with (TTurn^.data^.ship[ShpNum]^) do begin {Original Ship Data}
         if (credits < Ships^[ShpNum]^.credits) {Sup or $ changed?}
         then begin
-          Clear(MX0, 248, 639, 255); {Show Klingon always}
+          Clear(640-6*8, 248+7*8, 639, 255+7*8); {4.1.28: was the line above Cargo}
           SetColor(lightgreen);
-          OutTextXY(MX0+100, 248, 'Pill:');
+          OutTextXY(640-6*8, 248+7*8, 'Pill:');
           if (Ships^[ShpNum]^.fuel<1) then begin
               SetColor(lightred);
               OutTextXY(MX0+100, 248+2*8, 'ZERO');
@@ -3070,9 +3070,9 @@ begin
          if (TTurn^.data^.xyplan[number,1]=x_) and (TTurn^.data^.xyplan[number,2]=y_) then {was over planet}
          if (Ships^[ShpNum]^.mission) in [11..15] 
             then begin {Gathered?}
-          Clear(MX0, 248, 639, 255); {Show Klingon always}
+          Clear(640-6*8, 248+7*8, 639, 255+7*8); {4.1.28}
           SetColor(lightgreen);
-          OutTextXY(MX0+100, 248, 'Beam'+#39+'d');
+          OutTextXY(640-6*8, 248+7*8, 'Beam'+#39+'d');
           if (Ships^[ShpNum]^.fuel<1) then begin
               SetColor(lightred);
               OutTextXY(MX0+100, 248+2*8, 'ZERO');
@@ -3086,9 +3086,9 @@ begin
         end else 
          if (TTurn^.data^.xyplan[number,1]=x_) and (TTurn^.data^.xyplan[number,2]=y_) then {was over planet, {Refit?}
          if (mission = 9) and (Race[RealShipOwner(ShpNum)]=1) and (fuel>0) and (Ships^[ShpNum]^.name[20]='!') then begin 
-          Clear(MX0, 248, 639, 255); 
+          Clear(640-6*8, 248+7*8, 639, 255+7*8); {4.1.28}
           SetColor(lightgreen);
-          OutTextXY(MX0+100, 248, 'Refit');
+          OutTextXY(640-6*8, 248+7*8, 'Refit');
           OutTextXY(MX0+100, 248+2*8, Nstr0(Ships^[ShpNum]^.fuel));
           with (Ships^[ShpNum]^) do begin
             Clear(MX0,215,639,247);

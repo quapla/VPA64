@@ -1194,6 +1194,7 @@ procedure DrawMap0 (clr:boolean);
         ls      : byte absolute s;
         mc      : String[1];
         mexptr  : MineExplosionRecordPtr;
+        idr     : TIonDrag;   {4.1.27}
   begin
     if Addon.NU then NuAddWorms; {4.1.14}
     MouseOff;
@@ -1295,6 +1296,32 @@ procedure DrawMap0 (clr:boolean);
           SetColor(IIF(showI,IIF(voltage<50,cmIWeak,IIF(voltage<150,cmIMod,cmIDang)),Black));
           DrawWCircle(xx,yy,long(radius)*ratio2 div ratio1);
         end;
+
+      if (showI or not clr) and (TTurn^.turn=today) then      {4.1.27: the storms next turn, the drag of own ships}
+      begin
+        for i:=1 to 50 do
+          if ion[i]<>nil then
+          with ion[i]^ do
+            if warp>0 then
+            begin
+              Abs2Scr(x+Round(Sin(heading*Pi/180.0)*long(warp)*warp),
+                      y+Round(Cos(heading*Pi/180.0)*long(warp)*warp),xx,yy);
+              SetColor(IIF(showI,IIF(voltage<50,LightGreen,IIF(voltage<150,White,LightRed)),Black));
+              DashDotWCircle(xx,yy,long(radius)*ratio2 div ratio1);
+            end;
+        SetLineStyle(SolidLn,0,NormWidth);
+        for i:=1 to NUM_SHIPS do
+          if (ship[i]<>nil) and (ship[i]^.owner=player) and (ship[i]^.when=TTurn^.turn) then
+            if IonDragAt(ship[i]^.x,ship[i]^.y,1,idr) then
+            begin
+              Abs2Scr(ship[i]^.x,ship[i]^.y,xx,yy);
+              Abs2Scr(ship[i]^.x+idr.dx,ship[i]^.y+idr.dy,x2,y2);
+              if IonFixed(i,oxx,oyy) then c:=Yellow else c:=LightRed;
+              SetColor(IIF(showI,c,Black));
+              Line(xx,yy,x2,y2);
+              Circle(x2,y2,2);
+            end;
+      end;
 
       if IsMines and (showM or not clr) then
       for i:=1 to 500 do
@@ -2645,6 +2672,7 @@ procedure WebSweepLine (number:word; y0:int);
 procedure ShipInfo;
   var   stw     : string[24]; {4.1.1}
         stf     : boolean;
+        idr     : TIonDrag;   {4.1.27}
         s       : string[18];
         s1      : string[4];
         s2      : string[79];
@@ -2993,6 +3021,7 @@ procedure ShipInfo;
         DrawCheckMark( 623, 72, CheckMarkColor);
         {SetColor(CheckMarkColor); OutTextXY(623,72,CheckMarkChar);}
       end;
+      stw:=''; stf:=No;      {4.1.27}
       if ADDON.NU and (turn=today) then WebSweepLine(number,CY0+96); {4.0.28}
       if ADDON.NU and (turn=today) and (owner=player) then      {4.1.1}
       begin
@@ -3002,6 +3031,30 @@ procedure ShipInfo;
           Clear(MX0,CY0+96,639,CY0+103);        { same line as the web sweep forecast: the hazard wins }
           SetColor(IIF(stf,LightRed,Yellow));
           OutTextXY(MX0,CY0+96,stw);
+        end;
+      end;
+      if (turn=today) and (owner=player) and not ((stw<>'') and stf) then   {4.1.27: ion storm drag}
+      begin
+        if IonDragAt(x,y,1,idr) then
+        begin
+          Clear(MX0,CY0+96,639,CY0+103);
+          if IonFixed(number,i,j) then
+          begin
+            SetColor(Yellow);
+            OutTextXY(MX0,CY0+96,'Ion aimed '+NStr0(idr.dist)+'ly '+NStr0(idr.prob)+'%');
+          end
+          else begin
+            SetColor(LightRed);
+            if idr.volt>=400 then OutTextXY(MX0,CY0+96,'ION VORTEX '+NStr0(idr.volt))
+            else OutTextXY(MX0,CY0+96,'ION DRAG '+NStr0(idr.dist)+'ly '+NStr0(idr.prob)+'%');
+          end;
+        end
+        else if (warp>0) and ((wx<>0) or (wy<>0)) and (Abs(wx)<5000) and (Abs(wy)<5000) and
+                IonDragAt(x+wx,y+wy,2,idr) then
+        begin
+          Clear(MX0,CY0+96,639,CY0+103);
+          SetColor(LightRed);
+          OutTextXY(MX0,CY0+96,'INTO ION STORM');
         end;
       end;
    {$IFDEF VPACC}

@@ -1,4 +1,4 @@
-VPA64 4.1.25 - VPA fuer Windows (64 Bit), Zwischenstand zu Version 4.0   
+VPA64 4.1.28 - VPA fuer Windows (64 Bit), Zwischenstand zu Version 4.0   
 =======================================================================
 Stand: 15.12.2026. Grundlage: Quellcode SRC_VPA.zip (Version 3.83a),
 uebersetzt mit Free Pascal 3.2.2 fuer Windows 64 Bit.
@@ -8,7 +8,7 @@ Start
        vpa64.exe 1 HS541612
 aus der Eingabeaufforderung. VPA64.MSG, VPA64.HLP, DISTTABL.DAT, VPA64.INI
 und RESOURCE.PLN muessen erreichbar sein.
-Die erste Zeile im Fenster nennt immer die Version: "-= VPA64 4.1.25 - ...".
+Die erste Zeile im Fenster nennt immer die Version: "-= VPA64 4.1.28 - ...".
 Steht dort etwas anderes (z. B. "VGA Planets Assistant 3.83a"), laeuft noch
 eine aeltere vpa.exe/winvpa.exe.
 
@@ -16,6 +16,58 @@ BITTE WEITER MIT EINER KOPIE DES SPIELVERZEICHNISSES TESTEN.
 - Die erzeugte TRN-Datei ist noch nicht gegen einen Host geprueft,
   insbesondere nicht das WinPlan-Format (mit REG.KEY).
 - Getestet ist unter Wine, nicht auf einem echten Windows.
+
+Neu in 4.1.28
+-------------
+- Planetenanzeige: Das einzelne weisse "C" rechts ueber den Kolonisten ist die
+  Taste fuer die Bodenangriffs-Schaetzung (C waehlt die angreifende Rasse).
+  Davor steht jetzt grau "GA-", damit man sieht, wozu es gehoert. In der
+  Fracht-Anzeige erscheint es nicht mehr - dort hatte die Taste keine Wirkung
+  und das "C" stand neben der Vorraete-Zeile.
+- Fracht-Anzeige beim Entladen auf einen fremden Planeten: Die Zeile mit den
+  Ureinwohnern wurde zweimal uebereinander geschrieben ("4975322 of Bovinoid"
+  und "has 4975K of Bovinoid") - daher der Zeichensalat. Jetzt nur noch eine.
+- Schiffsanzeige: Die Vorschau nach dem Hostlauf ("Beam'd", "Pill:", "Refit")
+  loeschte die letzte Ausruestungszeile und war am rechten Rand abgeschnitten
+  ("Beam'c"). Die Ueberschrift steht jetzt rechts in der Kolonisten-Zeile.
+
+Neu in 4.1.27
+-------------
+- Ionensturm-Drift (THost, PHost und planets.nu): Ionenstuerme ziehen sich
+  zuerst um ihre Geschwindigkeit weiter und verschieben dann jedes Schiff in
+  ihnen um 0.75 x Warp^2 Lichtjahre in ihre Richtung - vor der Bewegung des
+  Schiffs. VPA64 rechnet das jetzt fuer den naechsten Zug voraus:
+  * Schiffsfenster, Zeile unter dem Status: rot "ION DRAG 37ly 52%" -
+    das Schiff steht naechsten Zug im Sturm (Klasse 4/5, ab 150 MeV) und
+    wird verschoben; die Prozentzahl schaetzt, wie sicher das Ziel nach
+    der Korrektur getroffen wird (Kurswechsel des Sturms +-10 Grad,
+    Gravitationsfeld der Planeten mitgerechnet). Gelb "Ion aimed": der
+    Wegpunkt ist schon gegen die Drift verschoben. Rot "INTO ION STORM":
+    das Ziel des Schiffs liegt dort, wo der Sturm dann steht - verschoben
+    wird es erst im Zug danach.
+  * Alt-I auf einem eigenen Schiff verschiebt den Wegpunkt um die Drift
+    zurueck, nochmal Alt-I nimmt das zurueck. Steht der Warp auf 0, weist
+    VPA64 darauf hin. Im Entfernungsmodus (Leertaste) bleibt Alt-I wie
+    bisher die Drift-Vorhersage. Die Korrekturen stehen in
+    VPA64ION<Spieler>.INI im Spielordner und gelten nur fuer diesen Zug.
+  * Karte (Ionenstuerme an, Taste I): gestrichelte Kreise zeigen, wo die
+    Stuerme naechsten Zug stehen; eine Linie vom eigenen Schiff zeigt die
+    Drift (rot = nicht korrigiert, gelb = korrigiert).
+  * Umschalt-F11: rot "S-Drag" (nicht korrigiert, mit x/y der Drift),
+    gelb "S-DragFix", rot "S-DANGER" ab 400 MeV, rot "S-IonIn" fuer
+    Schiffe, die in einen Sturm fliegen, gruen "S-Ionstrm" fuer schwache.
+  In planets.nu werden Wolken aus mehreren Stuermen zusammengerechnet
+  (NU-NuIonStorms). Ob die Korrektur in planets.nu genau so greift, muss
+  sich im laufenden Spiel zeigen.
+
+Neu in 4.1.26
+-------------
+- Fehler: Umschalt-F11 ("common mistakes") stuerzte in planets.nu-Spielen mit
+  Ionenstuermen ab (Access violation in MYMAX), wenn "NU-NuIonStorms" an war.
+  Die Pruefung auf Ionenwolken las Stuerme, die es nicht gibt - ein Fehler
+  schon aus VPA 3.83a, den DOS stillschweigend hinnahm. Ausserdem verglich sie
+  x mit y; die Wolken-Warnung "I-Cloud" stimmt erst jetzt. Der zweite Fehler
+  beim Beenden ("Updating game data ... 998") war nur eine Folge davon.
 
 Neu in 4.1.25
 -------------

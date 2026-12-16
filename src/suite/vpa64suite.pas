@@ -15,7 +15,7 @@ program VPA64Suite;
 uses {$ifdef windows}Windows,{$endif} SysUtils, StrUtils, Classes, IniFiles, DateUtils, zipper, Process;
 
 const
-  SuiteVersion = '0.19';
+  SuiteVersion = '0.20';
   IniName      = 'VPA64SUITE.INI';
 
 type
@@ -728,6 +728,23 @@ procedure RefreshNuIni (const g:TGame);
 
 procedure MarkSeen (n:integer; const g:TGame); forward;      { 0.19 }
 
+{ 0.20: the turn was marked done ([T]) - also before a change in VPA64 }
+function WasReady (const g:TGame) : boolean;
+  begin
+    WasReady:=(g.Status='fertig') or (g.Status='hostlauf') or (g.Status='geaendert-fertig');
+  end;
+
+{ 0.20: say what is still to do after VPA64 ran on its own ([V]) }
+procedure PlayHint (const g:TGame);
+  begin
+    if g.Status='geaendert-fertig' then
+      WriteLn('HINWEIS: Die Aenderungen sind noch nicht auf dem Server - mit [U] hochladen.',sLineBreak,
+              '         Der Zug war schon fertig gemeldet; nach dem Hochladen meldet die Suite ihn wieder fertig.')
+    else if g.Status='geaendert' then
+      WriteLn('HINWEIS: Die Aenderungen sind noch nicht auf dem Server - mit [U] hochladen',
+              IfThen(g.Host='NU',', dann mit [T] fertig melden.','.'));
+  end;
+
 function Play (n:integer; var g:TGame) : boolean;
   var args : array of string;
       opt  : TStringList;
@@ -755,7 +772,9 @@ function Play (n:integer; var g:TGame) : boolean;
     Play:=rc=0;
     LastPlayOk:=rc=0;
     if rc<>0 then begin WriteLn('VPA64 wurde mit Code ',rc,' beendet.'); Exit end;
-    if g.Status='gesendet' then SetStatus(n,g,'ueberarbeitet') else SetStatus(n,g,'gespielt');
+    { 0.20: what VPA64 changed is not on the server yet.  A turn that was
+      marked done stays marked after the upload ([U] does that again). }
+    if WasReady(g) then SetStatus(n,g,'geaendert-fertig') else SetStatus(n,g,'geaendert');
   end;
 
 procedure CopyFileSimple (const src,dst:string);
@@ -790,7 +809,25 @@ function Upload (n:integer; var g:TGame) : boolean;
       end;
     end;
     Upload:=rc=0;
-    if rc=0 then SetStatus(n,g,'gesendet') else WriteLn('Hochladen fehlgeschlagen (Code ',rc,').');
+    if rc<>0 then begin WriteLn('Hochladen fehlgeschlagen (Code ',rc,').'); Exit end;
+    if g.Host<>'NU' then begin SetStatus(n,g,'gesendet'); Exit end;
+    { 0.20: planets.nu - a turn that was marked done is marked again }
+    if WasReady(g) then
+    begin
+      if Run(gd,ExePath(Perl),[AbsPath(C2nu),'ready'])=0 then
+      begin
+        SetStatus(n,g,'fertig');
+        WriteLn('Hochgeladen und wieder fertig gemeldet.');
+      end
+      else begin
+        SetStatus(n,g,'gespielt');
+        WriteLn('Hochgeladen, aber das Fertigmelden ging nicht - mit [T] nochmal.');
+      end;
+    end
+    else begin
+      SetStatus(n,g,'gespielt');
+      WriteLn('Hochgeladen. Mit [T] fertig melden.');
+    end;
   end;
 
 procedure Login (const g:TGame);
@@ -951,6 +988,174 @@ function NewMsgThere (n:integer; const g:TGame) : boolean;
     NewMsgThere:=(n>=1) and (n<=200) and (SrvMsg[n]>0) and (SrvMsg[n]>SeenMsg(g));
   end;
 
+{ 0.20: Kecupo's Planets VCR Sim next to the Suite - offered as [K] when it is
+  there.  In its repository it is called "Planets VCR Sim.exe" (it needs the
+  .pck of the same name beside it); "Planets.VCR.Sim.exe" works as well. }
+function VcrSim : string;
+  begin
+    VcrSim:=BaseDir+'Planets VCR Sim.exe';
+    if not FileExists(VcrSim) then VcrSim:=BaseDir+'Planets.VCR.Sim.exe';
+  end;
+
+procedure StartVcrSim (const g:TGame);
+  var pr : TProcess;
+      rst : string;
+  begin
+    { the simulator reads the planets.nu turn ({"rst": ...}) given behind "--":
+      the battles of the turn and the weapon and hull data of the game.
+      c2nu.pl keeps exactly that as c2rst.txt.  Without it the simulator starts
+      with its own standard data. }
+    rst:=IncludeTrailingPathDelimiter(GamePath(g))+'c2rst.txt';
+    if (g.Host='NU') and FileExists(rst) then
+      WriteLn('> [',GamePath(g),'] ',VcrSim,' -- --turn-file=',rst)
+    else begin
+      rst:='';
+      WriteLn('> [',GamePath(g),'] ',VcrSim);
+      if g.Host='NU' then WriteLn('(noch kein Zug geholt - der Simulator startet ohne die Kaempfe dieses Spiels)')
+      else WriteLn('(nur bei planets.nu bekommt der Simulator die Kaempfe des Zugs)');
+    end;
+    if DryRun then Exit;
+    pr:=TProcess.Create(nil);
+    try
+      pr.Executable:=VcrSim;
+      if rst<>'' then
+      begin
+        pr.Parameters.Add('--');
+        pr.Parameters.Add('--turn-file='+rst);
+      end;
+      pr.CurrentDirectory:=GamePath(g);
+      pr.Options:=[];                    { runs on its own, the Suite goes on }
+      try
+        pr.Execute;
+        WriteLn('Kampfsimulator gestartet.');
+      except
+        on e:Exception do WriteLn('FEHLER: ',VcrSim,' laesst sich nicht starten (',e.Message,')');
+      end;
+    finally
+      pr.Free;
+    end;
+  end;
+
+{ 0.20: [M] shows the messages of the players from VPA64CHAT.TXT (written by
+  c2nu.pl when fetching and on every look at the server), so VPA64 need not
+  be started for them.  Lines: id, turn, date, direction, race, text - tab
+  separated; direction I = to us, O = from us, P = to everybody; ids that
+  begin with "m" are notes of the diplomatic council.  New ones (id above the
+  number in VPA64CHAT.SEEN) are marked; afterwards they count as read. }
+function RaceShort (const g:TGame; r:integer) : string;
+  var f : file;
+      buf : array [0..19] of char;
+      i, got : integer;
+      s : string;
+  begin
+    RaceShort:='Spieler '+IntToStr(r);
+    if (r<1) or (r>11) then begin if r=0 then RaceShort:='Host'; Exit end;
+    Assign(f,IncludeTrailingPathDelimiter(GamePath(g))+'RACE.NM');
+    FileMode:=0;
+    {$I-} Reset(f,1); {$I+}
+    if IOResult<>0 then Exit;
+    {$I-} Seek(f,11*30+(r-1)*20); BlockRead(f,buf,20,got); {$I+}
+    Close(f);
+    if (IOResult<>0) or (got<>20) then Exit;
+    s:='';
+    for i:=0 to 19 do if buf[i]>=' ' then s:=s+buf[i];
+    s:=Trim(s);
+    if s<>'' then RaceShort:=s+' ('+IntToStr(r)+')';
+  end;
+
+procedure ShowMessages (n:integer; const g:TGame);
+  var L, F : TStringList;
+      i, j, k, shown, newc, r : integer;
+      seen, id : int64;
+      line, head, txt, part, all : string;
+      isnew, onlynew : boolean;
+{$ifdef windows}
+      h : THandle;
+      info : TConsoleScreenBufferInfo;
+      con : boolean;
+{$endif}
+  begin
+    line:=IncludeTrailingPathDelimiter(GamePath(g))+'VPA64CHAT.TXT';
+    if not FileExists(line) then
+    begin
+      WriteLn('Noch keine Nachrichten gespeichert (VPA64CHAT.TXT fehlt) - erst den Zug holen.');
+      Exit;
+    end;
+    seen:=SeenMsg(g);
+    L:=TStringList.Create;
+    F:=TStringList.Create;
+    try
+      L.LoadFromFile(line);
+      newc:=0;
+      for i:=0 to L.Count-1 do
+      begin
+        F.Clear; F.Delimiter:=#9; F.StrictDelimiter:=True; F.DelimitedText:=L[i];
+        if (F.Count>=6) and (F[0]<>'') and (F[0][1] in ['0'..'9']) and (StrToInt64Def(F[0],0)>seen) then inc(newc);
+      end;
+      all:=UpperCase(Ask(IfThen(newc>0,IntToStr(newc)+' neue Nachricht(en). ','')+
+                         '[Enter] nur neue und die letzten 15, [A] alle, [D] ohne Diplomatie-Meldungen: '));
+      onlynew:=(all='') ;
+{$ifdef windows}
+      h:=GetStdHandle(STD_OUTPUT_HANDLE);
+      con:=GetConsoleScreenBufferInfo(h,info);
+{$endif}
+      WriteLn;
+      shown:=0;
+      for i:=0 to L.Count-1 do
+      begin
+        F.Clear; F.Delimiter:=#9; F.StrictDelimiter:=True; F.DelimitedText:=L[i];
+        if F.Count<6 then Continue;
+        txt:=F[5];
+        for j:=6 to F.Count-1 do txt:=txt+' '+F[j];
+        isnew:=(F[0]<>'') and (F[0][1] in ['0'..'9']) and (StrToInt64Def(F[0],0)>seen);
+        if (all='D') and (Copy(F[0],1,1)='m') then Continue;
+        if onlynew and not isnew and (i<L.Count-15) then Continue;
+        r:=StrToIntDef(F[4],0);
+        if F[3]='O' then head:='an '+RaceShort(g,r)
+        else if F[3]='P' then head:=RaceShort(g,r)+' an alle'
+        else head:=IfThen(Copy(F[0],1,1)='m','Diplomatie',RaceShort(g,r));
+        head:='Zug '+F[1]+IfThen(F[2]<>'',' '+F[2],'')+'  '+head;
+{$ifdef windows}
+        if con then
+          if isnew then SetConsoleTextAttribute(h,FOREGROUND_GREEN or FOREGROUND_RED or FOREGROUND_INTENSITY)
+          else if F[3]='O' then SetConsoleTextAttribute(h,FOREGROUND_BLUE or FOREGROUND_GREEN or FOREGROUND_INTENSITY);
+{$endif}
+        WriteLn(IfThen(isnew,'NEU ','    ')+head);
+{$ifdef windows}
+        if con then SetConsoleTextAttribute(h,info.wAttributes);
+{$endif}
+        { the text, broken at blanks into lines of at most 74 characters }
+        while txt<>'' do
+        begin
+          if Length(txt)<=74 then begin part:=txt; txt:='' end
+          else begin
+            k:=74;
+            while (k>30) and (txt[k]<>' ') do dec(k);
+            part:=Copy(txt,1,k); Delete(txt,1,k);
+          end;
+          WriteLn('    ',Trim(part));
+          txt:=Trim(txt);
+        end;
+        inc(shown);
+      end;
+      if shown=0 then WriteLn('Keine Nachrichten.');
+      id:=0;
+      for i:=0 to L.Count-1 do
+      begin
+        F.Clear; F.Delimiter:=#9; F.StrictDelimiter:=True; F.DelimitedText:=L[i];
+        if (F.Count>=1) and (F[0]<>'') and (F[0][1] in ['0'..'9']) and (StrToInt64Def(F[0],0)>id) then id:=StrToInt64Def(F[0],0);
+      end;
+    finally
+      F.Free;
+      L.Free;
+    end;
+    { everything shown is read now }
+    if (n>=1) and (n<=200) and (id>SrvMsg[n]) then SrvMsg[n]:=id;
+    MarkSeen(n,g);
+    WriteLn;
+    WriteLn('Antworten: in VPA64 mit Alt-D, dann Enter auf dem Spieler.');
+  end;
+
 procedure CheckAllGames (verbose:boolean);
   var i : integer;
       g : TGame;
@@ -1002,7 +1207,7 @@ procedure ShowGames;
     h:=GetStdHandle(STD_OUTPUT_HANDLE);
     con:=GetConsoleScreenBufferInfo(h,info);
 {$endif}
-    WriteLn(Format('%-3s %-14s %-5s %-12s %-3s %-4s %-14s %s',['Nr','Verzeichnis','Host','Spiel','Sp','Zug','Status','naechster Host in']));
+    WriteLn(Format('%-3s %-14s %-5s %-10s %-3s %-4s %-16s %s',['Nr','Verzeichnis','Host','Spiel','Sp','Zug','Status','naechster Host in']));
     WriteLn(StringOfChar('-',78));
     for i:=1 to Count do
     begin
@@ -1025,8 +1230,8 @@ procedure ShowGames;
         if con then SetConsoleTextAttribute(h,FOREGROUND_GREEN or FOREGROUND_RED or FOREGROUND_INTENSITY);
 {$endif}
       end;
-      WriteLn(Format('%-3d %-14s %-5s %-12s %-3d %-4s %-14s %s',
-              [i,Copy(g.Dir,1,14),g.Host,Copy(g.HostId,1,12),g.Player,GameTurn(g),st,NextHost(g)]));
+      WriteLn(Format('%-3d %-14s %-5s %-10s %-3d %-4s %-16s %s',
+              [i,Copy(g.Dir,1,14),g.Host,Copy(g.HostId,1,10),g.Player,GameTurn(g),st,NextHost(g)]));
 {$ifdef windows}
       if con then SetConsoleTextAttribute(h,info.wAttributes);
 {$endif}
@@ -1217,13 +1422,16 @@ procedure RunHost (n:integer; var g:TGame);
       Exit;
     end;
     WriteLn('Der Zug wird bei planets.nu als fertig gemeldet und der Host gestartet.');
+    if (g.Status='geaendert') or (g.Status='geaendert-fertig') then
+      WriteLn('ACHTUNG: In VPA64 wurde seit dem letzten Hochladen etwas geaendert - erst [U].');
+    { 0.20: first only "done" - that works in every game; starting the host
+      only where the server lets this player do it }
+    rc:=Run(GamePath(g),ExePath(Perl),[AbsPath(C2nu),'ready']);
+    if rc<>0 then begin WriteLn('Fertigmelden fehlgeschlagen (Code ',rc,').'); Exit end;
+    SetStatus(n,g,'fertig');
     rc:=Run(GamePath(g),ExePath(Perl),[AbsPath(C2nu),'runhost']);
-    if rc=0 then
-    begin
-      SetStatus(n,g,'hostlauf');
-      WriteLn('Mit [H] den neuen Zug holen.');
-    end
-    else WriteLn('Host-Start fehlgeschlagen (Code ',rc,').');
+    if rc=0 then WriteLn('Fertig gemeldet, Host gestartet. Mit [H] den neuen Zug holen.')
+    else WriteLn('Fertig gemeldet. Den Host hat der Server nicht gestartet (das darf meist nur der Spielleiter).');
   end;
 
 { ------------------------------------------------- 0.15: delete a game }
@@ -1445,15 +1653,20 @@ procedure GameMenu (n:integer);
       else if NextHost(g)<>'' then WriteLn('Naechster Hostlauf: ',NextHost(g));
       WriteLn('Verzeichnis: ',GamePath(g));
       if NewTurnThere(n,g) then WriteLn('Auf planets.nu liegt Zug ',SrvTurn[n],' bereit - mit [G] holen und spielen.');   { 0.15 }
-      if NewMsgThere(n,g) then WriteLn('Ein Mitspieler hat geschrieben - in VPA64 mit Alt-D, dann Enter auf dem Spieler lesen ([P]).');   { 0.19 }
+      if NewMsgThere(n,g) then WriteLn('Ein Mitspieler hat geschrieben - mit [M] lesen.');   { 0.19, 0.20 }
       WriteLn;
       WriteLn('[G] Holen',IfThen(g.Randmax,IfThen(g.Randgen,', Randgen64, Randmax64',', Randmax64'),''),', spielen, hochladen (alles nacheinander)');
-      WriteLn('[T] Host laufen lassen (planets.nu: Zug fertig melden, Host starten)');
-      WriteLn('[H] Zug holen               [V] VPA64 starten');
-      WriteLn('[R] ',IfThen(g.Randgen,'Randgen64 + Randmax64   ','Randmax64 laufen lassen '),'[U] Zug hochladen');
+      WriteLn('[T] Zug fertig melden (planets.nu; startet den Host, wo man das darf)');
+      WriteLn;
+      WriteLn('[H] Zug holen               [R] ',IfThen(g.Randgen,'Randgen64 + Randmax64','Randmax64 laufen lassen'));
+      WriteLn('[V] VPA64 starten           [U] Zug hochladen');
+      WriteLn;
       WriteLn('[L] Anmelden am Server      [S] Spieleliste vom Server');
       WriteLn('[B] Sicherung jetzt         [E] randmax.ini bearbeiten');
+      WriteLn('[M] Nachrichten lesen',IfThen(NewMsgThere(n,g),' (NEU) ','       '),
+              IfThen(FileExists(VcrSim),'[K] Kampfsimulator (Kaempfe des Zugs)',''));
       WriteLn('[P] Spielparameter in ',IniName,' bearbeiten');
+      WriteLn;
       WriteLn('[Z] Zurueck zur Spieleliste [Q] Ende');
       c:=UpperCase(Ask('? '));
       if c='' then Continue;                     { 0.9: empty input just shows the menu again }
@@ -1466,19 +1679,21 @@ procedure GameMenu (n:integer);
           Pause;                         { 0.18: read what fetch, Randgen64 and Randmax64 said before VPA64 covers it }
           if Play(n,g) then
           begin
-            if Upload(n,g) and (g.Host='NU') then WriteLn('Hochgeladen. Mit [T] den Host laufen lassen.');
+            Upload(n,g);                 { 0.20: says itself what comes next }
           end
           else WriteLn('Nicht hochgeladen.');
         end;
       end
       else if c='H' then Fetch(n,g)
-      else if c='V' then Play(n,g)
+      else if c='V' then begin if Play(n,g) then PlayHint(g) end
       else if c='R' then RunRandmax(g)
       else if c='U' then Upload(n,g)
       else if c='L' then Login(g)
       else if c='S' then ServerList(g)
       else if c='B' then Backup(g)
       else if c='T' then RunHost(n,g)
+      else if c='M' then ShowMessages(n,g)          { 0.20 }
+      else if (c='K') and FileExists(VcrSim) then StartVcrSim(g)   { 0.20 }
       else if c='E' then Run('',ExePath(Editor),[IncludeTrailingPathDelimiter(GamePath(g))+'randmax.ini'])
       else if c='P' then
       begin
@@ -1489,7 +1704,7 @@ procedure GameMenu (n:integer);
       if c='Q' then QuitAll:=True;
       { the next menu clears the screen: wait, so that the output can be read.
         0.11: not after VPA64 and the editor - there is nothing to read then }
-      if (c<>'Z') and (c<>'Q') and (c<>'E') and (c<>'P') and not ((c='V') and LastPlayOk) then Pause;
+      if (c<>'Z') and (c<>'Q') and (c<>'E') and (c<>'P') and not ((c='V') and LastPlayOk and not (g.Status='geaendert') and not (g.Status='geaendert-fertig')) and (c<>'K') then Pause;
     until (c='Z') or (c='Q');
   end;
 

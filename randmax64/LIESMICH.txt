@@ -1,5 +1,10 @@
-Randmax64 3.6 - Stand 15.12.2026
+Randmax64 3.7 - Stand 16.12.2026
 ==================================================
+Neu in 3.7: Neuer Planetenbefehl "xnN" - hoechstens N % Steuer fuer die
+Ureinwohner dieses Planeten (Randgen64 2.4 schreibt ihn fuer die fruehe
+Besteuerung, z. B. "t70 xn1"). Ausserdem wirkte das Mindesteinkommen (nmi,
+cmi) nie: die Steuer wurde auf 0 gesetzt und gleich wieder ueberschrieben.
+
 Neu in 3.6: Spiele ohne Vorraete (planets.nu-Einstellung "nosupplies") erkennt
 Randmax64 jetzt selbst, an "NU-NoSupplies = Yes" in VPA64ADDON.ini. Dort gibt
 es keine Vorraete: Fabriken liefern Megacredits, und Minen, Fabriken und

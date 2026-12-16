@@ -1387,7 +1387,12 @@ procedure WriteMaxPop(cpos:integer;cdiff:longint);
         end;
        end;
       end else 
+			if cpos<=0 then         {4.1.28: only on the planet screen - there C chooses the race for the Ground Attack estimate}
 			begin
+				if iRace=0 then begin
+					SetColor(DarkGray);
+					OutTextXY(MX0+14*8,cline-4*8,'GA-');
+				end;
 				SetColor(White);
 				OutTextXY(MX0+17*8,cline-4*8,'C');
 				if (iRace>0) then begin				{=0 shows nothing but Key}
@@ -1433,8 +1438,11 @@ procedure WriteMaxPop(cpos:integer;cdiff:longint);
 			end;
 
       if (cpos>0) then begin
-		if (lplan^.Nrace>0) and (lplan^.natives>0) and ADDON.NU then 
+		if (lplan^.Nrace>0) and (lplan^.natives>0) and ADDON.NU then begin   {4.1.28: cleared, was written over the line of the cargo screen}
+			Clear(MX0,cline+24,639,cline+31);
+			SetColor(Green);
 			OutTextXY(MX0,cline+24,'has '+NStr(lplan^.natives div 1000)+'K of '+NatRace[lplan^.Nrace]);
+		end;
       { Show only Colonist-Info for unloading ships only for NU / az PHOST there is GIVE }
         Exit;
       end;

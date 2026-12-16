@@ -1,10 +1,10 @@
-VPA64 4.1.25 - Quellcode und Entwicklungsumgebung
+VPA64 4.1.28 - Quellcode und Entwicklungsumgebung
 ================================================
 Stand: 12.12.2026
 
 Inhalt
 ------
-src/               Der aktuelle Quellcode von VPA64 4.1.25 (Free Pascal, Turbo-Pascal-
+src/               Der aktuelle Quellcode von VPA64 4.1.28 (Free Pascal, Turbo-Pascal-
                    Modus). Das ist ab jetzt der Arbeitsstand: hier weiterentwickeln.
                    Jede Aenderung gegenueber 3.83a ist mit {PORT} (Windows-Port) oder
                    {4.0} (neue Grenzen, zwoelf Rassen) markiert.

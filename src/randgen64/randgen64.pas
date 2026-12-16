@@ -23,7 +23,7 @@ program randgen64;
 uses SysUtils;
 
 const
-  VersionText = 'RANDGEN64 2.3 (Win64) - Randgen (c) Thomas Voigt, v1.4.11 by Hantig Dacian;'#13#10+
+  VersionText = 'RANDGEN64 2.4 (Win64) - Randgen (c) Thomas Voigt, v1.4.11 by Hantig Dacian;'#13#10+
                 '64-bit rewrite 2026 by Steffen Frey and Claude.ai';
 
   PlanetNr    = 2047;      { RANDGEN64: was 500 }
@@ -79,6 +79,7 @@ type
     mDesiredHappiness : SmallInt;
     mColTaxMethod     : TTaxMethod;
     mColDesiredHappiness : SmallInt;
+    mEarlyTax         : SmallInt;     { RANDGEN64 2.4: growth, but tax up to this % now }
   end;
 
 var
@@ -100,6 +101,7 @@ var
   maximumTaxationIncome : LongInt = MaxTaxationIncomeDef;
   safeTaxInsteadOfGrowthTaxRate : LongInt = SafeTaxRateDef;
   forceSafeTaxInsteadOfGrowth : boolean = False;
+  earlyTaxGain  : LongInt = 10;     { RANDGEN64 2.4: -e, 0 = off }
   transUraniumRate : LongInt = TransUraniumRateDef;
   gUpdate       : boolean = True;
   gForcedUpdate : boolean = False;
@@ -438,6 +440,28 @@ procedure GetPlanet (var o:TRandOrder; p:PPlanet);
       end;
     end;
 
+    { RANDGEN64 2.4: early tax.  While the colonists are few, the income from
+      the natives is capped at the number of colonist clans already at a low
+      tax rate.  Growing the natives brings nothing then (the money cannot be
+      collected), the tax does.  So natives that are to grow are taxed up to
+      the rate whose last percent still brings earlyTaxGain MC or more - but
+      only if the colonists really limit the income (the next percent is cut),
+      the rate stays low (-s)
+      and the natives stay at 70 % happiness or above. }
+    o.mEarlyTax:=0;
+    if (earlyTaxGain>0) and (o.mTaxMethod=Growth) and (p^.natives>0) and (p^.clans>0) then
+    begin
+      j:=0;
+      while (j<50) and
+            (getIncome(p,p^.natives,p^.clans,j+1,maximumTaxationIncome)-
+             getIncome(p,p^.natives,p^.clans,j,maximumTaxationIncome)>=earlyTaxGain) and
+            (p^.nathappy+getHappinessChange(p^.natives,j+1,p^.fact+p^.mines,p^.govm)>=70) do Inc(j);
+      { the colonists limit the income: at the next percent it reaches their clans }
+      { ... and only at a low rate (up to -s, the safetax limit for growth); with
+        more colonists the growth of the natives pays and stays first }
+      if (j>0) and (j<=growtax) and (p^.natives*LongInt(j+1)*p^.govm div 5000>=p^.clans) then o.mEarlyTax:=j;
+    end;
+
     { factories and mines are not updated if the previous factory order was
       not at maximum, i.e. a valuable planet }
     if (o.mFactories<=0) or gForcedUpdate then
@@ -492,7 +516,7 @@ function GenerateOrder (const oldOrder:AnsiString; p:PPlanet) : AnsiString;
       NumberAfter('F',o.mFactories);
       NumberAfter('M',o.mMines);
       NumberAfter('D',o.mDefense);
-      if Pos('N',s)>0 then o.mTaxMethod:=Growth
+      if (Pos('N',s)>0) and (Pos('XN',s)=0) then o.mTaxMethod:=Growth
       else if NumberAfter('T',o.mDesiredHappiness) then o.mTaxMethod:=Safetax;
       if Pos('C',s)>0 then o.mColTaxMethod:=Growth
       else if NumberAfter('A',o.mColDesiredHappiness) then o.mColTaxMethod:=Safetax;
@@ -523,7 +547,9 @@ function GenerateOrder (const oldOrder:AnsiString; p:PPlanet) : AnsiString;
 
     if (p^.natives<>0) and (p^.nat_type<>Amorphous) then
     begin
-      if o.mTaxMethod=Growth then r:=r+' n'
+      if (o.mTaxMethod=Growth) and (o.mEarlyTax>0) then      { RANDGEN64 2.4: see GetPlanet }
+        r:=r+' t70 xn'+IntToStr(o.mEarlyTax)
+      else if o.mTaxMethod=Growth then r:=r+' n'
                              else r:=r+' t'+IntToStr(o.mDesiredHappiness);
     end;
 
@@ -732,6 +758,8 @@ procedure PrintHelp;
     WriteLn('  -a      do not change existing planet lines, only add missing ones');
     WriteLn('  -b      hide planet from bioscan ("f15 d20" before the order)');
     WriteLn('  -dNNN   defense order for every planet (default 21), -d alone = maximum');
+    WriteLn('  -eNNN   tax growing natives while the colonists cap their income, if each %');
+    WriteLn('          brings NNN MC or more, up to the -s rate (default 10, -e0 = off; Randmax64 3.7)');
     WriteLn('  -f      force the update of all planet lines (also factories/mines set by hand)');
     WriteLn('  -gNNN   turns for the population calculation (default ',GROWTURNSDEF,')');
     WriteLn('  -h      hide planet from scan ("f15 d15" before the order)');
@@ -766,6 +794,7 @@ procedure ParseArgs (var path:string);
         'A' : gUpdate:=False;
         'B' : hide:=HideBioscan;
         'D' : if v='' then defense:=-1 else if p>0 then defense:=p;
+        'E' : if (p>=0) and (p<1000) then earlyTaxGain:=p;     { RANDGEN64 2.4 }
         'F' : begin gForcedUpdate:=True; gUpdate:=True end;
         'G' : if (p>0) and (p<500) then growturns:=p;
         'H' : hide:=HideScan;

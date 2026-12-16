@@ -4238,6 +4238,43 @@ procedure SetIonStormColors;
 
 
 
+{ 4.1.27: Alt-I on a selected own ship: the waypoint is moved against the
+  drag of the ion storm the ship will be in next turn, so that the ship ends
+  where it was aimed.  Pressed again it is moved back. }
+procedure IonFixShip;
+  var n,dx,dy : int;
+      hs      : sptr;
+      d       : TIonDrag;
+      m       : string[79];
+  begin
+    if (ltype<>LockS) or (turn<>today) or not RWMode then Exit;
+    n:=lock and LockLo;
+    hs:=TTurn^.data^.ship[n];
+    if (hs=nil) or (hs^.owner<>player) or (hs^.when<>turn) then Exit;
+    if IonFixed(n,dx,dy) then
+    begin
+      inc(hs^.wx,dx); inc(hs^.wy,dy);
+      IonFixSet(n,0,0,No);
+      ChangeData(Sh,n);
+      m:='Ion storm: waypoint moved back';
+    end
+    else if IonDragAt(hs^.x,hs^.y,1,d) then
+    begin
+      dec(hs^.wx,d.dx); dec(hs^.wy,d.dy);
+      IonFixSet(n,d.dx,d.dy,Yes);
+      ChangeData(Sh,n);
+      m:='Ion storm '+NStr0(d.ion)+': aimed '+NStr0(d.dist)+' ly against the drag, '+NStr0(d.prob)+'% sure';
+      if hs^.warp=0 then m:=m+' - set a warp!';
+    end
+    else m:='Ion storm: this ship is not dragged next turn';
+    if showT then DrawMap(Yes);
+    Clear(0,0,479,24);
+    SetColor(Yellow);
+    OutTextXY(0,4,m);
+    force:=n or LockS;
+    ForceKey:=13;
+  end;
+
 procedure IonStormWayPoint;
 var
   ion     : iptr;
@@ -4312,7 +4349,7 @@ var
 
 begin
   {if (turn<>today) or (distlock=0) then Exit;}
-  if (distlock=0) then Exit;
+  if (distlock=0) then begin IonFixShip; Exit end;     {4.1.27}
 
   MouseMove;
 

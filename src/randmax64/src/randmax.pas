@@ -626,9 +626,10 @@ begin
     lTax := rm_NativeTaxToTarget(pPlanetID, pNatTax.SafetaxTarget);
   end;
 
-  { do we collect the minimum income? }
+  { do we collect the minimum income?  RANDMAX64 3.7: lTax, the tax set below -
+    nat_tax:=0 here was overwritten at once }
   if (rm_NatIncome(pPlanetID, lTax) < pNatTax.MinIncome)
-  then lPlanet.nat_tax := 0;
+  then lTax := 0;
 
   lTax := min(lTax, pNatTax.MaxTax);
   lPlanet.Nat_Tax := lTax;
@@ -706,7 +707,7 @@ begin
 
   { do we collect the minimum income? }
   if (rm_ColIncome(pPlanetID, lTax) < pColTax.MinIncome)
-  then lPlanet.col_tax := 0;
+  then lTax := 0;           { RANDMAX64 3.7: was col_tax:=0, overwritten below }
 
   lTax := min(lTax, pColTax.MaxTax);
   lPlanet.Col_Tax := lTax;
@@ -945,6 +946,10 @@ begin
       if (lOrder = 'ntc') then { (no tax colonists) Don't tax colonists at all.  }
                pColTax.TaxMethod := RM_TAX_NONE;
 
+      if (lOrder = 'xn') then { RANDMAX64 3.7: highest native tax rate on this planet (Randgen64 2.4: early tax) }
+               if (lNumValue >= 0)
+               then pNatTax.MaxTax := lNumValue;
+
       if (lOrder = 'ntn') then { (no tax natives) Don't tax natives at all. (Overrides the ntx command in section 3.) }
                pNatTax.TaxMethod := RM_TAX_NONE;
 
@@ -1157,7 +1162,7 @@ end;
 function rm_Main(pCommandline: String): Boolean;
 begin
 {$ifdef RANDMAX_DOS}
-  writeln('RANDMAX64 3.6 (Win64, bis 2047 Planeten/Schiffe) - Randmax V3.0 (c) Steffen Pietsch, Thomas Voigt;');
+  writeln('RANDMAX64 3.7 (Win64, bis 2047 Planeten/Schiffe) - Randmax V3.0 (c) Steffen Pietsch, Thomas Voigt;');
   writeln('V3.4 bugfixed & optimized for Planets.NU by Quapla; 64-bit rewrite 2026 by Steffen Frey and Claude.ai');
   writeln('RANDMAX64 was invoked with parameters ' + pCommandLine);
 {$endif}

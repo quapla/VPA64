@@ -1,6 +1,17 @@
-c2nu.pl 0.4.26 und c2connect.pl 0.3.7-vpa64.1 fuer VPA64
+c2nu.pl 0.4.27 und c2connect.pl 0.3.7-vpa64.1 fuer VPA64
 =========================================================
-Stand: 15.12.2026
+Stand: 16.12.2026
+
+Neu in c2nu.pl 0.4.27
+---------------------
+- Ionenstuerme: planets.nu meldet isgrowing=false fuer wachsende Stuerme
+  (das Web zeigt "strengthening"). Die Meldung "ION Advisory" war richtig,
+  aber in die Sturmdaten fuer VPA64 (util.dat) kam der Wert unveraendert,
+  dort heisst 1 = waechst. VPA64 zeigte deshalb "weakening" statt "growing"
+  und rechnete wachsende Stuerme ab 143 MeV nicht als gefaehrlich. Gilt ab
+  dem naechsten geholten Zug.
+- Neuer Befehl "ready": meldet den Zug fertig, ohne den Host zu starten
+  (fuer die VPA64 Suite).
 
 Neu in c2nu.pl 0.4.26
 ---------------------

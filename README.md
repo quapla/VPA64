@@ -30,6 +30,8 @@ The descriptions are in German for now: [README.de.md](README.de.md),
 with VPA under the MPL; see [LICENSES.md](LICENSES.md).
 
 Ready-to-run packages: <https://github.com/quapla/VPA64/releases>
+(the Suite package, and Perl for `c2nu.pl`/`c2connect.pl` as a separate ZIP that is
+unpacked into the same folder once).
 
 ## Authors
 

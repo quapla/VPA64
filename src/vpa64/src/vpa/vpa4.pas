@@ -492,6 +492,7 @@ var i,j,l,lo,los,lop,dplan,pn,nh,mline,tow,grav,
     s,tows,chs:sptr;
     income:longint;
     dist, dist2:real;
+    idr : TIonDrag;   {4.1.27}
     ids:array[1..maxids+2] of integer;
     clnerror: char;
     str : str20;
@@ -745,55 +746,34 @@ begin
                 ids[mline]:=1000+i;
                 inc(mline);}
 
-                use := 0;
-                dist2 := 9999;
-                for j := 1 to 50 do begin
-                  if (TTurn^.data^.ion[j]<>nil) then begin           
-                    {OutTextXY(0,30*8,'SHIP: '+NStr0(i)+' X: '+NStr0(x)+' Y: '+NStr0(y)+' ION: '+NStr0(j));}
-                    if InStorm(TTurn^.data^.ion[j], x, y) then begin
-                      if (ADDON.NUION) then begin
-                        xx := TTurn^.data^.ion[j]^.x + Round(sin(TTurn^.data^.ion[j]^.heading*Pi/180.0)
-                                * long(TTurn^.data^.ion[j]^.warp * TTurn^.data^.ion[j]^.warp));
-                        yy := TTurn^.data^.ion[j]^.y + Round(cos(TTurn^.data^.ion[j]^.heading*Pi/180.0)
-                                * long(TTurn^.data^.ion[j]^.warp * TTurn^.data^.ion[j]^.warp));
-                        {dist := Distance2(x,y,xx,yy );}
-                        dist := Sqrt(Sqr(x - xx) + Sqr(y - yy));
-                        use := use + Round((1 - dist / TTurn^.data^.ion[j]^.radius) * TTurn^.data^.ion[j]^.voltage);
-                        if dist < dist2 then begin 
-                          nx := j;
-                          ny := TTurn^.data^.ion[j]^.heading;
-                          dist2 := dist;
-                        end;
-                      end else 
-                      if (TTurn^.data^.ion[j]^.voltage > use) then begin
-                        use := TTurn^.data^.ion[j]^.voltage;                      
-                        nx := j;
-                        ny := TTurn^.data^.ion[j]^.heading;
-                      end;
-                    end;
+                { 4.1.27: ion storm drag next turn - red: not aimed against it (Alt-I),
+                  yellow: aimed; red also for ships that fly into a storm }
+                if IonDragAt(x,y,1,idr) then begin
+                  if IonFixed(i,xx,yy) and (idr.volt<400) then begin
+                    AddMenuItem('S-DragFix:'+Nstr(i),Yellow,No);
+                    ids[mline]:=1000+i; inc(mline);
+                    AddMenuItem('  aimed '+Nstr(idr.prob)+'%',Yellow,No);
+                  end else begin
+                    if idr.volt>=400 then AddMenuItem('S-DANGER :'+Nstr(i),Red,No)
+                                     else AddMenuItem('S-Drag   :'+Nstr(i),Red,No);
+                    ids[mline]:=1000+i; inc(mline);
+                    AddMenuItem('  x:'+Nstr(idr.dx)+'  y:'+Nstr(idr.dy),Red,No);
                   end;
+                  ids[mline]:=1000+i; inc(mline);
+                  AddMenuItem('  Voltage:'+Nstr(idr.volt),IIF(idr.volt>=200,Red,Yellow),No);
+                  ids[mline]:=1000+i; inc(mline);
+                end
+                else if idr.volt>0 then begin
+                  AddMenuItem('S-Ionstrm:'+Nstr(i),Green,No);
+                  ids[mline]:=1000+i; inc(mline);
+                  AddMenuItem('  Voltage:'+Nstr(idr.volt),Green,No);
+                  ids[mline]:=1000+i; inc(mline);
+                end
+                else if (warp>0) and ((wx<>0) or (wy<>0)) and (Abs(wx)<5000) and (Abs(wy)<5000) and
+                        IonDragAt(x+wx,y+wy,2,idr) then begin
+                  AddMenuItem('S-IonIn  :'+Nstr(i),Red,No);
+                  ids[mline]:=1000+i; inc(mline);
                 end;
-                if (use>0) then begin
-                  if (use>=150) then begin
-                    if (use>=200) then c := Red else c := Yellow;
-                    if (use>=400) then AddMenuItem('S-DANGER :'+Nstr(i),c,No) else
-                                       AddMenuItem('S-Drag   :'+Nstr(i),c,No);                                       
-                    ids[mline]:=1000+i;
-                    inc(mline);
-                    eta := Round( long(TTurn^.data^.ion[nx]^.warp*TTurn^.data^.ion[nx]^.warp) * 0.75 );
-                    xx := Round(sin(ny*Pi/180.0)*eta);
-                    yy := Round(cos(ny*Pi/180.0)*eta);
-                    AddMenuItem('  x:'+Nstr(xx)+'  y:'+Nstr(yy),c,No);
-                    end else begin 
-                      c := Green;
-                      AddMenuItem('S-Ionstrm:'+Nstr(i),c,No);
-                    end;
-                    ids[mline]:=1000+i;
-                    inc(mline);
-                    AddMenuItem('  Voltage:'+Nstr(use),c,No);
-                    ids[mline]:=1000+i;
-                    inc(mline);
-                  end;
                 end;
 
             
@@ -1098,7 +1078,8 @@ begin
           if (ADDON.NUION) then begin
             use := 0;
             for j := 1 to 50 do begin
-              if (Distance2(ion[j]^.x, ion[j]^.y, ion[i]^.x, ion[j]^.y) <= (ion[j]^.radius*ion[j]^.radius)) then
+              if ion[j]<>nil then           {4.1.26: was read when nil; y of storm i}
+              if (Distance2(ion[j]^.x, ion[j]^.y, ion[i]^.x, ion[i]^.y) <= (ion[j]^.radius*ion[j]^.radius)) then
                  use := use + ion[j]^.voltage;
             end;
             if (use>=150) then begin

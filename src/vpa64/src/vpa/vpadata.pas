@@ -25,7 +25,7 @@ const   NUM_SHIPS    = 2047;  {4.0: was 999; 2047 is the most the lock word (Loc
           Version = '3.83*';
        {$ELSE}
           NUM_PLANETS = 2047;      {4.0: was 500}
-          Version = '4.1.25';
+          Version = '4.1.28';
        {$ENDIF}
 
 
@@ -984,6 +984,15 @@ procedure CalcMovement (h,tow_h:sptr; var burn,time:int);
 procedure SetShipMass (var h:SRec);
 procedure RandomFCode (var s:fcstr);
 procedure ChangeData (xt:xtype; n:int);
+{ 4.1.27: ion storm drag.  The storms move first (warp^2 ly along their
+  heading), then drag the ships in them by 0.75 x warp^2 in the same
+  direction - before the ships move.  moves = 1: next turn, 2: the turn after. }
+type  TIonDrag = record
+        ion,volt,dist,dx,dy,prob : int;
+      end;
+function  IonDragAt (sx,sy,moves:int; var d:TIonDrag) : boolean;
+function  IonFixed (sh:int; var dx,dy:int) : boolean;
+procedure IonFixSet (sh,dx,dy:int; on:boolean);
 function  IfChanged (xt:xtype; n:int) : boolean;
 function  IsShipFunc (const sh:SRec; f:HullFuncs):boolean;
 function  IsShipFunc3 (const sh:SRec; a,b,c:int):boolean;
@@ -3226,6 +3235,149 @@ procedure RandomFCode (var s:fcstr);
     s[1]:=FCChar[Random(36)];
     s[2]:=FCChar[36+Random(26)];
     s[3]:=FCChar[Random(62)];
+  end;
+
+{ 4.1.27: ion storm drag of a position.  planets.nu cloudy storms add up
+  (weighted by the distance from the centre), otherwise the strongest storm
+  counts; a growing storm from 143 MeV on is taken as 150.  The direction is
+  that of the storm whose centre is nearest (cloudy) or the strongest one.
+  prob: chance in % that a ship aimed against the drag ends in the gravity
+  well of its target, the heading of the storm changing by up to 10 degrees. }
+function IonDragAt (sx,sy,moves:int; var d:TIonDrag) : boolean;
+  var i,v,best,c,n : int;
+      px,py        : long;
+      dd,bd        : long;
+      g            : real;
+  begin
+    FillChar(d,SizeOf(d),0);
+    IonDragAt:=No;
+    best:=0; bd:=0;
+    if (TTurn=nil) or (TTurn^.data=nil) then Exit;
+    with TTurn^.data^ do
+      for i:=1 to 50 do
+        if ion[i]<>nil then
+          with ion[i]^ do
+          begin
+            px:=x+Round(Sin(heading*Pi/180.0)*long(warp)*warp*moves);
+            py:=y+Round(Cos(heading*Pi/180.0)*long(warp)*warp*moves);
+            dd:=Sqr(px-sx)+Sqr(py-sy);
+            if dd>long(radius)*radius then Continue;
+            if Addon.NU and Addon.NUION then
+            begin
+              if radius>0 then v:=Round((1-Sqrt(dd)/radius)*voltage) else v:=voltage;
+              inc(d.volt,v);
+              if (best=0) or (dd<bd) then begin best:=i; bd:=dd end;
+            end
+            else begin
+              v:=voltage;
+              if grow and (v>=143) and (v<150) then v:=150;
+              if v>d.volt then begin d.volt:=v; best:=i end;
+            end;
+          end;
+    if best=0 then Exit;
+    d.ion:=best;
+    with TTurn^.data^.ion[best]^ do
+    begin
+      d.dist:=Round(long(warp)*warp*0.75);
+      d.dx:=Round(Sin(heading*Pi/180.0)*d.dist);
+      d.dy:=Round(Cos(heading*Pi/180.0)*d.dist);
+    end;
+    if Gravity then g:=GravityRange+0.5 else g:=0.5;
+    n:=0;
+    for c:=-10 to 10 do
+      if Abs(Sin(c*Pi/180.0)*d.dist)<=g then inc(n);
+    d.prob:=Round(n*100/21);
+    IonDragAt:=d.volt>=150;
+  end;
+
+{ 4.1.27: waypoints moved against the drag (Alt-I), VPA64ION<n>.INI in the
+  game directory: "ship = turn,dx,dy".  Only entries of the current turn count. }
+const IonFixMax = 400;
+      IonFixT   : int = -1;       { turn the list was read for, -1 = not read }
+var   IonFixN   : int;
+      IonFixL   : array [1..IonFixMax] of record sh,dx,dy : int; end;
+
+function IonT0 (s:string) : string;
+  begin
+    while (s<>'') and (s[1]=' ') do Delete(s,1,1);
+    while (s<>'') and (s[Length(s)]=' ') do Delete(s,Length(s),1);
+    IonT0:=s;
+  end;
+
+procedure IonFixLoad;
+  var t : text;
+      l : string;
+      p,a,b,c,e,code : int;
+      fm : byte;
+  begin
+    if IonFixT=today then Exit;
+    IonFixT:=today; IonFixN:=0;
+    if IOResult<>0 then ;
+    fm:=FileMode; FileMode:=0;
+    Assign(t,addir+'VPA64ION'+plstr+'.INI'); {$I-} Reset(t); {$I+}
+    FileMode:=fm;
+    if IOResult<>0 then Exit;
+    while not Eof(t) and (IonFixN<IonFixMax) do
+    begin
+      {$I-} ReadLn(t,l); {$I+}
+      if IOResult<>0 then Break;
+      p:=Pos('=',l);
+      if (p=0) or (l[1]=';') then Continue;
+      Val(IonT0(Copy(l,1,p-1)),a,code); if code<>0 then Continue;
+      Delete(l,1,p); l:=l+',';
+      p:=Pos(',',l); Val(IonT0(Copy(l,1,p-1)),e,code); Delete(l,1,p);
+      if (code<>0) or (e<>today) then Continue;
+      p:=Pos(',',l); Val(IonT0(Copy(l,1,p-1)),b,code); Delete(l,1,p);
+      p:=Pos(',',l); Val(IonT0(Copy(l,1,p-1)),c,code);
+      inc(IonFixN);
+      IonFixL[IonFixN].sh:=a; IonFixL[IonFixN].dx:=b; IonFixL[IonFixN].dy:=c;
+    end;
+    Close(t);
+  end;
+
+function IonFixed (sh:int; var dx,dy:int) : boolean;
+  var i : int;
+  begin
+    IonFixed:=No; dx:=0; dy:=0;
+    IonFixLoad;
+    for i:=1 to IonFixN do
+      if IonFixL[i].sh=sh then
+      begin
+        dx:=IonFixL[i].dx; dy:=IonFixL[i].dy;
+        IonFixed:=Yes; Exit;
+      end;
+  end;
+
+procedure IonFixSet (sh,dx,dy:int; on:boolean);
+  var i,k : int;
+      t   : text;
+  begin
+    IonFixLoad;
+    k:=0;
+    for i:=1 to IonFixN do if IonFixL[i].sh=sh then k:=i;
+    if on then
+    begin
+      if k=0 then
+      begin
+        if IonFixN>=IonFixMax then Exit;
+        inc(IonFixN); k:=IonFixN;
+      end;
+      IonFixL[k].sh:=sh; IonFixL[k].dx:=dx; IonFixL[k].dy:=dy;
+    end
+    else if k>0 then
+    begin
+      IonFixL[k]:=IonFixL[IonFixN];
+      dec(IonFixN);
+    end;
+    if IOResult<>0 then ;
+    Assign(t,addir+'VPA64ION'+plstr+'.INI');
+    if IonFixN=0 then begin {$I-} Erase(t); {$I+} if IOResult<>0 then ; Exit end;
+    {$I-} Rewrite(t); {$I+}
+    if IOResult<>0 then Exit;
+    WriteLn(t,'; waypoints moved against ion storm drag (VPA64, Alt-I): ship = turn,dx,dy');
+    for i:=1 to IonFixN do
+      WriteLn(t,IonFixL[i].sh,' = ',today,',',IonFixL[i].dx,',',IonFixL[i].dy);
+    Close(t);
   end;
 
 procedure ChangeData (xt:xtype; n:int);

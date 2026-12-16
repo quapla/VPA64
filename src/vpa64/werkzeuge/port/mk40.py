@@ -4871,3 +4871,380 @@ s = lit(f, "Version = '4.1.24';", "Version = '4.1.25';", s)
 s = lit(f, "      if mustbe then begin Writeln(#13#10'Can''t read file ',name); Halt end\n                     else Exit;\n    OpenFile:=Yes;",
            "      if mustbe then\n      begin\n        Writeln(#13#10'Can''t read file ',name);\n        if (Pos(':',name)=0) and (Pos('\\',name)=0) then WriteSharedPlaces;   {4.1.25}\n        Halt;\n      end\n      else Exit;\n    OpenFile:=Yes;", s)
 save(f, s)
+
+
+# =====================================================================
+# 4.1.26: Alt-F11 (common mistakes, second list) crashed in planets.nu games
+# with ion storms: the ion cloud check read storms that do not exist (from
+# VPA 3.83a; DOS read garbage there, Windows stops), and compared x with y
+# =====================================================================
+f = 'vpa/vpadata.pas'; s = load(f)
+s = lit(f, "Version = '4.1.25';", "Version = '4.1.26';", s)
+save(f, s)
+
+f = 'vpa/vpa4.pas'; s = load(f)
+s = lit(f, """            for j := 1 to 50 do begin
+              if (Distance2(ion[j]^.x, ion[j]^.y, ion[i]^.x, ion[j]^.y) <= (ion[j]^.radius*ion[j]^.radius)) then
+                 use := use + ion[j]^.voltage;""", """            for j := 1 to 50 do begin
+              if ion[j]<>nil then           {4.1.26: was read when nil; y of storm i}
+              if (Distance2(ion[j]^.x, ion[j]^.y, ion[i]^.x, ion[i]^.y) <= (ion[j]^.radius*ion[j]^.radius)) then
+                 use := use + ion[j]^.voltage;""", s)
+save(f, s)
+
+
+# =====================================================================
+# 4.1.27: ion storm drag (all hosts): ship info line, Alt-I moves the
+# waypoint against the drag (again = undo), common mistakes red/yellow,
+# forecast circles of the storms and drag vectors of own ships on the map
+# =====================================================================
+f = 'vpa/vpadata.pas'; s = load(f)
+s = lit(f, "Version = '4.1.26';", "Version = '4.1.27';", s)
+s = lit(f, "procedure ChangeData (xt:xtype; n:int);\nfunction  IfChanged (xt:xtype; n:int) : boolean;",
+"""procedure ChangeData (xt:xtype; n:int);
+{ 4.1.27: ion storm drag.  The storms move first (warp^2 ly along their
+  heading), then drag the ships in them by 0.75 x warp^2 in the same
+  direction - before the ships move.  moves = 1: next turn, 2: the turn after. }
+type  TIonDrag = record
+        ion,volt,dist,dx,dy,prob : int;
+      end;
+function  IonDragAt (sx,sy,moves:int; var d:TIonDrag) : boolean;
+function  IonFixed (sh:int; var dx,dy:int) : boolean;
+procedure IonFixSet (sh,dx,dy:int; on:boolean);
+function  IfChanged (xt:xtype; n:int) : boolean;""", s)
+s = lit(f, "\nprocedure ChangeData (xt:xtype; n:int);\n  begin\n    dec(n);", r"""
+{ 4.1.27: ion storm drag of a position.  planets.nu cloudy storms add up
+  (weighted by the distance from the centre), otherwise the strongest storm
+  counts; a growing storm from 143 MeV on is taken as 150.  The direction is
+  that of the storm whose centre is nearest (cloudy) or the strongest one.
+  prob: chance in % that a ship aimed against the drag ends in the gravity
+  well of its target, the heading of the storm changing by up to 10 degrees. }
+function IonDragAt (sx,sy,moves:int; var d:TIonDrag) : boolean;
+  var i,v,best,c,n : int;
+      px,py        : long;
+      dd,bd        : long;
+      g            : real;
+  begin
+    FillChar(d,SizeOf(d),0);
+    IonDragAt:=No;
+    best:=0; bd:=0;
+    if (TTurn=nil) or (TTurn^.data=nil) then Exit;
+    with TTurn^.data^ do
+      for i:=1 to 50 do
+        if ion[i]<>nil then
+          with ion[i]^ do
+          begin
+            px:=x+Round(Sin(heading*Pi/180.0)*long(warp)*warp*moves);
+            py:=y+Round(Cos(heading*Pi/180.0)*long(warp)*warp*moves);
+            dd:=Sqr(px-sx)+Sqr(py-sy);
+            if dd>long(radius)*radius then Continue;
+            if Addon.NU and Addon.NUION then
+            begin
+              if radius>0 then v:=Round((1-Sqrt(dd)/radius)*voltage) else v:=voltage;
+              inc(d.volt,v);
+              if (best=0) or (dd<bd) then begin best:=i; bd:=dd end;
+            end
+            else begin
+              v:=voltage;
+              if grow and (v>=143) and (v<150) then v:=150;
+              if v>d.volt then begin d.volt:=v; best:=i end;
+            end;
+          end;
+    if best=0 then Exit;
+    d.ion:=best;
+    with TTurn^.data^.ion[best]^ do
+    begin
+      d.dist:=Round(long(warp)*warp*0.75);
+      d.dx:=Round(Sin(heading*Pi/180.0)*d.dist);
+      d.dy:=Round(Cos(heading*Pi/180.0)*d.dist);
+    end;
+    if Gravity then g:=GravityRange+0.5 else g:=0.5;
+    n:=0;
+    for c:=-10 to 10 do
+      if Abs(Sin(c*Pi/180.0)*d.dist)<=g then inc(n);
+    d.prob:=Round(n*100/21);
+    IonDragAt:=d.volt>=150;
+  end;
+
+{ 4.1.27: waypoints moved against the drag (Alt-I), VPA64ION<n>.INI in the
+  game directory: "ship = turn,dx,dy".  Only entries of the current turn count. }
+const IonFixMax = 400;
+      IonFixT   : int = -1;       { turn the list was read for, -1 = not read }
+var   IonFixN   : int;
+      IonFixL   : array [1..IonFixMax] of record sh,dx,dy : int; end;
+
+function IonT0 (s:string) : string;
+  begin
+    while (s<>'') and (s[1]=' ') do Delete(s,1,1);
+    while (s<>'') and (s[Length(s)]=' ') do Delete(s,Length(s),1);
+    IonT0:=s;
+  end;
+
+procedure IonFixLoad;
+  var t : text;
+      l : string;
+      p,a,b,c,e,code : int;
+      fm : byte;
+  begin
+    if IonFixT=today then Exit;
+    IonFixT:=today; IonFixN:=0;
+    if IOResult<>0 then ;
+    fm:=FileMode; FileMode:=0;
+    Assign(t,addir+'VPA64ION'+plstr+'.INI'); {$I-} Reset(t); {$I+}
+    FileMode:=fm;
+    if IOResult<>0 then Exit;
+    while not Eof(t) and (IonFixN<IonFixMax) do
+    begin
+      {$I-} ReadLn(t,l); {$I+}
+      if IOResult<>0 then Break;
+      p:=Pos('=',l);
+      if (p=0) or (l[1]=';') then Continue;
+      Val(IonT0(Copy(l,1,p-1)),a,code); if code<>0 then Continue;
+      Delete(l,1,p); l:=l+',';
+      p:=Pos(',',l); Val(IonT0(Copy(l,1,p-1)),e,code); Delete(l,1,p);
+      if (code<>0) or (e<>today) then Continue;
+      p:=Pos(',',l); Val(IonT0(Copy(l,1,p-1)),b,code); Delete(l,1,p);
+      p:=Pos(',',l); Val(IonT0(Copy(l,1,p-1)),c,code);
+      inc(IonFixN);
+      IonFixL[IonFixN].sh:=a; IonFixL[IonFixN].dx:=b; IonFixL[IonFixN].dy:=c;
+    end;
+    Close(t);
+  end;
+
+function IonFixed (sh:int; var dx,dy:int) : boolean;
+  var i : int;
+  begin
+    IonFixed:=No; dx:=0; dy:=0;
+    IonFixLoad;
+    for i:=1 to IonFixN do
+      if IonFixL[i].sh=sh then
+      begin
+        dx:=IonFixL[i].dx; dy:=IonFixL[i].dy;
+        IonFixed:=Yes; Exit;
+      end;
+  end;
+
+procedure IonFixSet (sh,dx,dy:int; on:boolean);
+  var i,k : int;
+      t   : text;
+  begin
+    IonFixLoad;
+    k:=0;
+    for i:=1 to IonFixN do if IonFixL[i].sh=sh then k:=i;
+    if on then
+    begin
+      if k=0 then
+      begin
+        if IonFixN>=IonFixMax then Exit;
+        inc(IonFixN); k:=IonFixN;
+      end;
+      IonFixL[k].sh:=sh; IonFixL[k].dx:=dx; IonFixL[k].dy:=dy;
+    end
+    else if k>0 then
+    begin
+      IonFixL[k]:=IonFixL[IonFixN];
+      dec(IonFixN);
+    end;
+    if IOResult<>0 then ;
+    Assign(t,addir+'VPA64ION'+plstr+'.INI');
+    if IonFixN=0 then begin {$I-} Erase(t); {$I+} if IOResult<>0 then ; Exit end;
+    {$I-} Rewrite(t); {$I+}
+    if IOResult<>0 then Exit;
+    WriteLn(t,'; waypoints moved against ion storm drag (VPA64, Alt-I): ship = turn,dx,dy');
+    for i:=1 to IonFixN do
+      WriteLn(t,IonFixL[i].sh,' = ',today,',',IonFixL[i].dx,',',IonFixL[i].dy);
+    Close(t);
+  end;
+
+procedure ChangeData (xt:xtype; n:int);
+  begin
+    dec(n);""", s)
+save(f, s)
+
+# ship info: one line
+f = 'vpa/vpa2.pas'; s = load(f)
+s = lit(f, "      if ADDON.NU and (turn=today) then WebSweepLine(number,CY0+96); {4.0.28}\n",
+           "      stw:=''; stf:=No;      {4.1.27}\n      if ADDON.NU and (turn=today) then WebSweepLine(number,CY0+96); {4.0.28}\n", s)
+s = lit(f, """          SetColor(IIF(stf,LightRed,Yellow));
+          OutTextXY(MX0,CY0+96,stw);
+        end;
+      end;
+""", """          SetColor(IIF(stf,LightRed,Yellow));
+          OutTextXY(MX0,CY0+96,stw);
+        end;
+      end;
+      if (turn=today) and (owner=player) and not ((stw<>'') and stf) then   {4.1.27: ion storm drag}
+      begin
+        if IonDragAt(x,y,1,idr) then
+        begin
+          Clear(MX0,CY0+96,639,CY0+103);
+          if IonFixed(number,i,j) then
+          begin
+            SetColor(Yellow);
+            OutTextXY(MX0,CY0+96,'Ion aimed '+NStr0(idr.dist)+'ly '+NStr0(idr.prob)+'%');
+          end
+          else begin
+            SetColor(LightRed);
+            if idr.volt>=400 then OutTextXY(MX0,CY0+96,'ION VORTEX '+NStr0(idr.volt))
+            else OutTextXY(MX0,CY0+96,'ION DRAG '+NStr0(idr.dist)+'ly '+NStr0(idr.prob)+'%');
+          end;
+        end
+        else if (warp>0) and ((wx<>0) or (wy<>0)) and (Abs(wx)<5000) and (Abs(wy)<5000) and
+                IonDragAt(x+wx,y+wy,2,idr) then
+        begin
+          Clear(MX0,CY0+96,639,CY0+103);
+          SetColor(LightRed);
+          OutTextXY(MX0,CY0+96,'INTO ION STORM');
+        end;
+      end;
+""", s)
+s = lit(f, "procedure ShipInfo;\n  var   stw     : string[24]; {4.1.1}\n        stf     : boolean;",
+           "procedure ShipInfo;\n  var   stw     : string[24]; {4.1.1}\n        stf     : boolean;\n        idr     : TIonDrag;   {4.1.27}", s)
+
+# map: forecast circles and drag vectors
+s = lit(f, """          SetColor(IIF(showI,IIF(voltage<50,cmIWeak,IIF(voltage<150,cmIMod,cmIDang)),Black));
+          DrawWCircle(xx,yy,long(radius)*ratio2 div ratio1);
+        end;
+""", """          SetColor(IIF(showI,IIF(voltage<50,cmIWeak,IIF(voltage<150,cmIMod,cmIDang)),Black));
+          DrawWCircle(xx,yy,long(radius)*ratio2 div ratio1);
+        end;
+
+      if (showI or not clr) and (TTurn^.turn=today) then      {4.1.27: the storms next turn, the drag of own ships}
+      begin
+        for i:=1 to 50 do
+          if ion[i]<>nil then
+          with ion[i]^ do
+            if warp>0 then
+            begin
+              Abs2Scr(x+Round(Sin(heading*Pi/180.0)*long(warp)*warp),
+                      y+Round(Cos(heading*Pi/180.0)*long(warp)*warp),xx,yy);
+              SetColor(IIF(showI,IIF(voltage<50,LightGreen,IIF(voltage<150,White,LightRed)),Black));
+              DashDotWCircle(xx,yy,long(radius)*ratio2 div ratio1);
+            end;
+        SetLineStyle(SolidLn,0,NormWidth);
+        for i:=1 to NUM_SHIPS do
+          if (ship[i]<>nil) and (ship[i]^.owner=player) and (ship[i]^.when=TTurn^.turn) then
+            if IonDragAt(ship[i]^.x,ship[i]^.y,1,idr) then
+            begin
+              Abs2Scr(ship[i]^.x,ship[i]^.y,xx,yy);
+              Abs2Scr(ship[i]^.x+idr.dx,ship[i]^.y+idr.dy,x2,y2);
+              if IonFixed(i,oxx,oyy) then c:=Yellow else c:=LightRed;
+              SetColor(IIF(showI,c,Black));
+              Line(xx,yy,x2,y2);
+              Circle(x2,y2,2);
+            end;
+      end;
+""", s)
+s = lit(f, "        mexptr  : MineExplosionRecordPtr;\n  begin\n    if Addon.NU then NuAddWorms; {4.1.14}",
+           "        mexptr  : MineExplosionRecordPtr;\n        idr     : TIonDrag;   {4.1.27}\n  begin\n    if Addon.NU then NuAddWorms; {4.1.14}", s)
+save(f, s)
+
+# Alt-I: outside the distance mode it moves the waypoint of the selected ship
+f = 'vpa/extfeat.pas'; s = load(f)
+s = lit(f, """begin
+  {if (turn<>today) or (distlock=0) then Exit;}
+  if (distlock=0) then Exit;
+""", """begin
+  {if (turn<>today) or (distlock=0) then Exit;}
+  if (distlock=0) then begin IonFixShip; Exit end;     {4.1.27}
+""", s)
+s = lit(f, "procedure IonStormWayPoint;\nvar\n  ion     : iptr;", r"""{ 4.1.27: Alt-I on a selected own ship: the waypoint is moved against the
+  drag of the ion storm the ship will be in next turn, so that the ship ends
+  where it was aimed.  Pressed again it is moved back. }
+procedure IonFixShip;
+  var n,dx,dy : int;
+      hs      : sptr;
+      d       : TIonDrag;
+      m       : string[79];
+  begin
+    if (ltype<>LockS) or (turn<>today) or not RWMode then Exit;
+    n:=lock and LockLo;
+    hs:=TTurn^.data^.ship[n];
+    if (hs=nil) or (hs^.owner<>player) or (hs^.when<>turn) then Exit;
+    if IonFixed(n,dx,dy) then
+    begin
+      inc(hs^.wx,dx); inc(hs^.wy,dy);
+      IonFixSet(n,0,0,No);
+      ChangeData(Sh,n);
+      m:='Ion storm: waypoint moved back';
+    end
+    else if IonDragAt(hs^.x,hs^.y,1,d) then
+    begin
+      dec(hs^.wx,d.dx); dec(hs^.wy,d.dy);
+      IonFixSet(n,d.dx,d.dy,Yes);
+      ChangeData(Sh,n);
+      m:='Ion storm '+NStr0(d.ion)+': aimed '+NStr0(d.dist)+' ly against the drag, '+NStr0(d.prob)+'% sure';
+      if hs^.warp=0 then m:=m+' - set a warp!';
+    end
+    else m:='Ion storm: this ship is not dragged next turn';
+    if showT then DrawMap(Yes);
+    Clear(0,0,479,24);
+    SetColor(Yellow);
+    OutTextXY(0,4,m);
+    force:=n or LockS;
+    ForceKey:=13;
+  end;
+
+procedure IonStormWayPoint;
+var
+  ion     : iptr;""", s)
+save(f, s)
+
+# common mistakes: ion storm drag
+f = 'vpa/vpa4.pas'; s = load(f)
+s = lit(f, "                use := 0;\n                dist2 := 9999;\n                for j := 1 to 50 do begin\n                  if (TTurn^.data^.ion[j]<>nil) then begin           \n                    {OutTextXY(0,30*8,'SHIP: '+NStr0(i)+' X: '+NStr0(x)+' Y: '+NStr0(y)+' ION: '+NStr0(j));}\n                    if InStorm(TTurn^.data^.ion[j], x, y) then begin\n                      if (ADDON.NUION) then begin\n                        xx := TTurn^.data^.ion[j]^.x + Round(sin(TTurn^.data^.ion[j]^.heading*Pi/180.0)\n                                * long(TTurn^.data^.ion[j]^.warp * TTurn^.data^.ion[j]^.warp));\n                        yy := TTurn^.data^.ion[j]^.y + Round(cos(TTurn^.data^.ion[j]^.heading*Pi/180.0)\n                                * long(TTurn^.data^.ion[j]^.warp * TTurn^.data^.ion[j]^.warp));\n                        {dist := Distance2(x,y,xx,yy );}\n                        dist := Sqrt(Sqr(x - xx) + Sqr(y - yy));\n                        use := use + Round((1 - dist / TTurn^.data^.ion[j]^.radius) * TTurn^.data^.ion[j]^.voltage);\n                        if dist < dist2 then begin \n                          nx := j;\n                          ny := TTurn^.data^.ion[j]^.heading;\n                          dist2 := dist;\n                        end;\n                      end else \n                      if (TTurn^.data^.ion[j]^.voltage > use) then begin\n                        use := TTurn^.data^.ion[j]^.voltage;                      \n                        nx := j;\n                        ny := TTurn^.data^.ion[j]^.heading;\n                      end;\n                    end;\n                  end;\n                end;\n                if (use>0) then begin\n                  if (use>=150) then begin\n                    if (use>=200) then c := Red else c := Yellow;\n                    if (use>=400) then AddMenuItem('S-DANGER :'+Nstr(i),c,No) else\n                                       AddMenuItem('S-Drag   :'+Nstr(i),c,No);                                       \n                    ids[mline]:=1000+i;\n                    inc(mline);\n                    eta := Round( long(TTurn^.data^.ion[nx]^.warp*TTurn^.data^.ion[nx]^.warp) * 0.75 );\n                    xx := Round(sin(ny*Pi/180.0)*eta);\n                    yy := Round(cos(ny*Pi/180.0)*eta);\n                    AddMenuItem('  x:'+Nstr(xx)+'  y:'+Nstr(yy),c,No);\n                    end else begin \n                      c := Green;\n                      AddMenuItem('S-Ionstrm:'+Nstr(i),c,No);\n                    end;\n                    ids[mline]:=1000+i;\n                    inc(mline);\n                    AddMenuItem('  Voltage:'+Nstr(use),c,No);\n                    ids[mline]:=1000+i;\n                    inc(mline);\n                  end;\n", "                { 4.1.27: ion storm drag next turn - red: not aimed against it (Alt-I),\n                  yellow: aimed; red also for ships that fly into a storm }\n                if IonDragAt(x,y,1,idr) then begin\n                  if IonFixed(i,xx,yy) and (idr.volt<400) then begin\n                    AddMenuItem('S-DragFix:'+Nstr(i),Yellow,No);\n                    ids[mline]:=1000+i; inc(mline);\n                    AddMenuItem('  aimed '+Nstr(idr.prob)+'%',Yellow,No);\n                  end else begin\n                    if idr.volt>=400 then AddMenuItem('S-DANGER :'+Nstr(i),Red,No)\n                                     else AddMenuItem('S-Drag   :'+Nstr(i),Red,No);\n                    ids[mline]:=1000+i; inc(mline);\n                    AddMenuItem('  x:'+Nstr(idr.dx)+'  y:'+Nstr(idr.dy),Red,No);\n                  end;\n                  ids[mline]:=1000+i; inc(mline);\n                  AddMenuItem('  Voltage:'+Nstr(idr.volt),IIF(idr.volt>=200,Red,Yellow),No);\n                  ids[mline]:=1000+i; inc(mline);\n                end\n                else if idr.volt>0 then begin\n                  AddMenuItem('S-Ionstrm:'+Nstr(i),Green,No);\n                  ids[mline]:=1000+i; inc(mline);\n                  AddMenuItem('  Voltage:'+Nstr(idr.volt),Green,No);\n                  ids[mline]:=1000+i; inc(mline);\n                end\n                else if (warp>0) and ((wx<>0) or (wy<>0)) and (Abs(wx)<5000) and (Abs(wy)<5000) and\n                        IonDragAt(x+wx,y+wy,2,idr) then begin\n                  AddMenuItem('S-IonIn  :'+Nstr(i),Red,No);\n                  ids[mline]:=1000+i; inc(mline);\n                end;\n", s)
+save(f, s)
+f = 'vpa/vpa4.pas'; s = load(f)
+s = lit(f, "    dist, dist2:real;\n", "    dist, dist2:real;\n    idr : TIonDrag;   {4.1.27}\n", s)
+save(f, s)
+
+# ---------------------------------------------------------------- 4.1.28
+f = 'vpa/vpadata.pas'; s = load(f)
+s = lit(f, "Version = '4.1.27';", "Version = '4.1.28';", s)
+save(f, s)
+
+# screen: WriteMaxPop - the natives line in the cargo screen cleared first (it
+# was written over the line of the cargo screen); the Ground-Attack key "C" only
+# where it works (planet screen) and with its label
+f = 'vpa/screen.pas'; s = load(f)
+s = lit(f, """		if (lplan^.Nrace>0) and (lplan^.natives>0) and ADDON.NU then 
+			OutTextXY(MX0,cline+24,'has '+NStr(lplan^.natives div 1000)+'K of '+NatRace[lplan^.Nrace]);""",
+"""		if (lplan^.Nrace>0) and (lplan^.natives>0) and ADDON.NU then begin   {4.1.28: cleared, was written over the line of the cargo screen}
+			Clear(MX0,cline+24,639,cline+31);
+			SetColor(Green);
+			OutTextXY(MX0,cline+24,'has '+NStr(lplan^.natives div 1000)+'K of '+NatRace[lplan^.Nrace]);
+		end;""", s)
+s = lit(f, """			begin
+				SetColor(White);
+				OutTextXY(MX0+17*8,cline-4*8,'C');
+				if (iRace>0) then begin				{=0 shows nothing but Key}""",
+"""			if cpos<=0 then         {4.1.28: only on the planet screen - there C chooses the race for the Ground Attack estimate}
+			begin
+				if iRace=0 then begin
+					SetColor(DarkGray);
+					OutTextXY(MX0+14*8,cline-4*8,'GA-');
+				end;
+				SetColor(White);
+				OutTextXY(MX0+17*8,cline-4*8,'C');
+				if (iRace>0) then begin				{=0 shows nothing but Key}""", s)
+save(f, s)
+
+# building: the forecast of a ship (Pill:, Beam'd, Refit) wiped the last
+# equipment line and was cut at the right edge: the label goes to the free
+# colonists row of its column now
+f = 'vpa/building.pas'; s = load(f)
+s = lit(f, """          Clear(MX0, 248, 639, 255); {Show Klingon always}
+          SetColor(lightgreen);
+          OutTextXY(MX0+100, 248, 'Pill:');""", """          Clear(640-6*8, 248+7*8, 639, 255+7*8); {4.1.28: was the line above Cargo}
+          SetColor(lightgreen);
+          OutTextXY(640-6*8, 248+7*8, 'Pill:');""", s)
+s = lit(f, """          Clear(MX0, 248, 639, 255); {Show Klingon always}
+          SetColor(lightgreen);
+          OutTextXY(MX0+100, 248, 'Beam'+#39+'d');""", """          Clear(640-6*8, 248+7*8, 639, 255+7*8); {4.1.28}
+          SetColor(lightgreen);
+          OutTextXY(640-6*8, 248+7*8, 'Beam'+#39+'d');""", s)
+s = lit(f, """          Clear(MX0, 248, 639, 255); 
+          SetColor(lightgreen);
+          OutTextXY(MX0+100, 248, 'Refit');""", """          Clear(640-6*8, 248+7*8, 639, 255+7*8); {4.1.28}
+          SetColor(lightgreen);
+          OutTextXY(640-6*8, 248+7*8, 'Refit');""", s)
+save(f, s)

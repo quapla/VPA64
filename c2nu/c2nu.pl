@@ -54,6 +54,7 @@
 #endif
 #if CMD_RUNHOST
 #    runhost        Run host for a solo game you previously downloaded
+#    ready          Mark the turn done (0.4.27)
 #endif
 #if CMD_SERVE
 #    serve RST...   Serve results locally (for testing c2nu/c2ng)
@@ -109,7 +110,7 @@ use IO::Handle;
 use IO::Socket;
 use bytes;              # without this, perl 5.6.1 doesn't correctly read Unicode stuff
 
-my $VERSION = "0.4.26";
+my $VERSION = "0.4.27";
 our $g_uploadFailed = 0;            # 0.4.24: the orders were not accepted by the server
 our %g_hullPic;                     # 0.4.21: planets.nu hull id => picture number in RESOURCE.PLN
 our %g_base11;                      # 0.4.14: planet id => [launchers, torpedoes, old launchers, old torpedoes] of type 11
@@ -207,6 +208,8 @@ if ($cmd eq 'help') {
     makeVPA64ChatFile($parsedReply);     # 0.4.25
 } elsif ($cmd eq 'runhost') {
     doRunHost();
+} elsif ($cmd eq 'ready') {
+    doTurnReady();                      # 0.4.27: only mark the turn done (VPA64 Suite)
 #endif
 #if CMD_SERVE
 } elsif ($cmd eq 'serve') {
@@ -254,6 +257,7 @@ sub doHelp {
 #endif
 #if CMD_RUNHOST
     print "  runhost           run host for solo game\n";
+    print "  ready             mark the turn done (without running the host)\n";
     print "  nuini             write VPA64NU.INI again from the saved result\n";
     print "  activity          count the players' messages (for the VPA64 Suite)\n";
 #endif
@@ -1001,7 +1005,7 @@ sub makeUtilData {
                            $_->{warp},
                            $_->{radius},
                            int(($_->{voltage} + 49)/50),
-                           $_->{isgrowing}));
+                           ($_->{isgrowing} ? 0 : 1)));     # 0.4.27: VGAP3 1 = growing, planets.nu the other way round
     }
 
     # Minefields
@@ -2488,6 +2492,21 @@ sub doRunHost {
     print "++ Success ++\n";
 }
 
+# 0.4.27: mark the turn done without starting the host
+sub doTurnReady {
+    if (stateGet('gameid') eq '') {
+        die "ERROR: please download a game first to initialize the directory.\n";
+    }
+    print "Marking turn done...\n";
+    my $reply = httpCall("POST /game/turnready HTTP/1.0\n",
+                         httpBuildQuery(gameid => stateGet('gameid'),
+                                        playerid => stateGet('playerid'),
+                                        ready => "true",
+                                        apikey => stateGet('apikey')));
+    rhCheckFailure(jsonParse($reply->{BODY}));
+    print "++ Success ++\n";
+}
+
 sub rhCheckFailure {
     my $reply = shift;
     if (!(exists($reply->{success}) && $reply->{success})) {
@@ -3067,7 +3086,9 @@ sub rstPackMessages {
         $text .= "Speed   : Warp ".$_->{warp}."\n";
         $text .= "Radius  : ".$_->{radius}."\n\n";
         $text .= "System is ";
-        if ($_->{isgrowing} == 0) {
+        # planets.nu: isgrowing false = the storm grows (the web client shows
+        # "strengthening"), true = it weakens
+        if (!$_->{isgrowing}) {
             $text .= "growing\n";
             } else {
             $text .= "weakening\n";

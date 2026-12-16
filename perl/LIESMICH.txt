@@ -1,5 +1,10 @@
 Perl fuer die VPA64 Suite
 =========================
+Perl kommt als eigenes ZIP (VPA64-Suite-Perl-5.40.2.2.zip, etwa 13 MB) - es
+wird nur einmal gebraucht und aendert sich mit neuen Versionen der Suite
+nicht. In denselben Ordner wie die Suite auspacken, dann liegt perl.exe in
+perl\perl\bin\. Ohne Perl gehen nur THost/PHost-Spiele mit Dateiablage.
+
 Dieser Ordner enthaelt ein verkleinertes Strawberry Perl 5.40.2.2 (64 Bit),
 nur das, was c2nu.pl (planets.nu) und c2connect.pl (PlanetsCentral) brauchen:
 perl.exe, den Perl-Kern mit den Standardmodulen sowie IO::Socket::SSL,

@@ -1,4 +1,4 @@
-# VPA64 Suite 0.19 (Entwurf)
+# VPA64 Suite 0.20 (Entwurf)
 
 Zentrale Verwaltung von VGA-Planets-Spielen rund um **VPA64**, mit **Randmax64**
 als Zusatz. Sie ersetzt das Menü der `VGAPSUIT.BAT` für drei Arten von Spielen:
@@ -14,11 +14,12 @@ als Zusatz. Sie ersetzt das Menü der `VGAPSUIT.BAT` für drei Arten von Spielen
 ```
 vpa64suite.exe            die Verwaltung (Konsolenprogramm)
 VPA64SUITE.INI.beispiel   Beispiel für die Einstellungen
-vpa64/                    VPA64 4.1.25 mit Hilfe- und Nachrichtendateien
+vpa64/                    VPA64 4.1.28 mit Hilfe- und Nachrichtendateien
 perl/                     verkleinertes Strawberry Perl 5.40.2.2 für die beiden Skripte
-randmax64/                Randmax64 3.6 (mit planets.nu-Erkennung)
-randgen64/                Randgen64 2.3 (pflegt die Planetenzeilen der randmax.ini, läuft vor Randmax64)
-c2nu/                     c2nu.pl 0.4.26 (für VPA64 erweitert), c2connect.pl 0.3.7 (entpackt ohne gzip)
+                          (eigenes ZIP VPA64-Suite-Perl-5.40.2.2.zip, in denselben Ordner auspacken)
+randmax64/                Randmax64 3.7 (mit planets.nu-Erkennung)
+randgen64/                Randgen64 2.4 (pflegt die Planetenzeilen der randmax.ini, läuft vor Randmax64)
+c2nu/                     c2nu.pl 0.4.27 (für VPA64 erweitert), c2connect.pl 0.3.7 (entpackt ohne gzip)
 games/                    hier liegen die Spielverzeichnisse (nicht im Repository)
 src/suite/                Quellcode der Verwaltung
 src/vpa64/                Quellcode und Bauumgebung von VPA64
@@ -43,7 +44,10 @@ schreibt `c2nu.pl` die Dateien bei jedem Holen selbst ins Spielverzeichnis.
 
 ## Schnellstart
 
-1. Ordner auspacken, `vpa64suite.exe` in einer Eingabeaufforderung starten.
+1. Ordner auspacken, für planets.nu und PlanetsCentral auch
+   `VPA64-Suite-Perl-5.40.2.2.zip` in denselben Ordner (ergibt `perl\perl\…`;
+   bei einem Update nur nötig, wenn Perl noch fehlt). Dann `vpa64suite.exe`
+   in einer Eingabeaufforderung starten.
 2. `[C]` prüft, ob VPA64, Randmax64, Perl, die Skripte und `RESOURCE.PLN`
    gefunden werden.
 3. Spiele anlegen mit `[N]`, oder mit `[I]` aus einer vorhandenen
@@ -58,6 +62,15 @@ schreibt `c2nu.pl` die Dateien bei jedem Holen selbst ins Spielverzeichnis.
 
 `randmax64/randmax.ini.beispiel` ist ein Vorschlag für die randmax.ini eines neuen
 planets.nu-Spiels (vor dem ersten Randgen64-Lauf ins Spielverzeichnis kopieren).
+
+**Neu in 0.20**
+
+- `[M]` im Spielmenü zeigt die Nachrichten der Mitspieler, ohne VPA64 zu starten: neue gelb mit „NEU“, dazu die letzten 15; `[A]` zeigt alle, `[D]` alle ohne die Meldungen des diplomatischen Rats. Danach gelten sie als gelesen. Antworten weiter in VPA64 mit Alt-D, dann Enter auf dem Spieler.
+- Status eines Spiels: „gespielt“ (hochgeladen, noch nicht fertig gemeldet), „fertig“ (mit `[T]` fertig gemeldet), „geaendert“ bzw. „geaendert-fertig“ (nach `[V]` noch nicht hochgeladen). Nach `[V]` lädt die Suite nicht von selbst hoch, sondern sagt, dass `[U]` nötig ist. War der Zug schon fertig gemeldet, meldet `[U]` ihn danach wieder fertig, sonst kommt der Hinweis auf `[T]`.
+- `[T]` meldet den Zug zuerst nur fertig (c2nu `ready`) und versucht dann, den Host zu starten. Lehnt der Server das ab (darf meist nur der Spielleiter), bleibt der Zug trotzdem fertig gemeldet.
+- `[K]` startet Kecupos Kampfsimulator, wenn er neben `vpa64suite.exe` liegt (`Planets VCR Sim.exe` mit der `.pck` daneben, oder `Planets.VCR.Sim.exe`). Bei planets.nu-Spielen bekommt er `c2rst.txt` des Spiels (`-- --turn-file=…`) und zeigt die Kämpfe des Zugs mit den Waffen- und Rumpfdaten des Spiels. Die Suite wartet nicht darauf.
+- Spielmenü neu geordnet: `[H]`/`[R]` und `[V]`/`[U]` in je einer Zeile, Leerzeilen zwischen den Gruppen.
+- c2nu 0.4.27: In VPA64 erschienen wachsende Ionenstürme als „weakening“ (planets.nu meldet das Wachsen umgekehrt). Neuer Befehl `ready`.
 
 **Neu in 0.19**
 
