@@ -27,11 +27,9 @@ src/randgen64/            Quellcode von Randgen64, mit dem C++-Original
 docs/ENTWURF.md           Aufbau, Abläufe, offene Punkte
 ```
 
-**RESOURCE.PLN** (Schiffs- und Planetenbilder von VGA Planets 3, von Tim
-Wisseman) liegt im Hauptordner der Suite, neben `vpa64suite.exe` - so, wie sie
-auch mit VPA verteilt wurde. Ohne sie startet VPA64 nicht. Eine eigene
-RESOURCE.PLN (etwa aus einer alten VPA- oder VGA-Planets-Installation) kann sie
-ersetzen.
+**RESOURCE.PLN** (Schiffs- und Planetenbilder, vom VPA-Team neu gezeichnet und
+mit VPA unter der MPL veröffentlicht) liegt in `vpa64/`, neben `vpa64.exe`.
+Ohne sie startet VPA64 nicht. Eine eigene RESOURCE.PLN kann sie ersetzen.
 
 ## Wo VPA64 Dateien sucht
 

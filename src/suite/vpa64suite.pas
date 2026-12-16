@@ -1191,10 +1191,11 @@ procedure CheckSetup;
     Chk('c2connect.pl (PlanetsCentral)',C2connect,False);
     if DirectoryExists(AbsPath(GamesDir)) then WriteLn('  ok      Spieleordner: ',AbsPath(GamesDir))
                                            else WriteLn('  FEHLT   Spieleordner: ',AbsPath(GamesDir));
-    if FileExists(BaseDir+'RESOURCE.PLN') then WriteLn('  ok      RESOURCE.PLN: ',BaseDir,'RESOURCE.PLN')
-    else if FileExists(ExtractFilePath(ExePath(Vpa64))+'RESOURCE.PLN') then
+    { 0.19: RESOURCE.PLN belongs next to vpa64.exe (VPA64 also finds it one folder up) }
+    if FileExists(ExtractFilePath(ExePath(Vpa64))+'RESOURCE.PLN') then
       WriteLn('  ok      RESOURCE.PLN: ',ExtractFilePath(ExePath(Vpa64)),'RESOURCE.PLN')
-    else WriteLn('  FEHLT   RESOURCE.PLN: ',BaseDir,'RESOURCE.PLN  (ohne sie startet VPA64 nicht)');
+    else if FileExists(BaseDir+'RESOURCE.PLN') then WriteLn('  ok      RESOURCE.PLN: ',BaseDir,'RESOURCE.PLN')
+    else WriteLn('  FEHLT   RESOURCE.PLN: ',ExtractFilePath(ExePath(Vpa64)),'RESOURCE.PLN  (ohne sie startet VPA64 nicht)');
     if not FileExists(ExePath(Perl)) then
     begin
       WriteLn('  Hinweis: Perl braucht man fuer planets.nu und PlanetsCentral. Ein portables Perl');

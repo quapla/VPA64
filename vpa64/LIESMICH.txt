@@ -27,8 +27,9 @@ Neu in 4.1.25
   weg. (GitHub-Issue #1)
 - Fehlt eine Datei wirklich, nennt VPA64 jetzt die Ordner, in denen es gesucht
   hat.
-- RESOURCE.PLN liegt dem Paket bei (Hauptordner der Suite), wie frueher den
-  VPA-Unterstuetzungsdateien.
+- RESOURCE.PLN liegt bei, in vpa64/ neben vpa64.exe: die vom VPA-Team neu
+  gezeichneten Bilder, wie frueher in den VPA-Unterstuetzungsdateien (MPL).
+  Die Pruefung [C] der Suite sucht sie zuerst dort.
 
 Neu in 4.1.24
 -------------
