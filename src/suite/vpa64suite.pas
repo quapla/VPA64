@@ -12,10 +12,10 @@ program VPA64Suite;
 
 {$ifdef windows}{$R vpa64suite.res}{$endif}     { the icon; made from vpa64.ico with windres }
 
-uses {$ifdef windows}Windows,{$endif} SysUtils, StrUtils, Classes, IniFiles, DateUtils, zipper, Process;
+uses {$ifdef windows}Windows,{$endif} SysUtils, StrUtils, Classes, IniFiles, DateUtils, zipper, Process, SuiteLang, SuiteView, SuiteEdit, SuiteCon;
 
 const
-  SuiteVersion = '0.20';
+  SuiteVersion = '0.37';
   IniName      = 'VPA64SUITE.INI';
 
 type
@@ -166,7 +166,7 @@ function AskTimed (const prompt:string; secs:integer; out timedOut:boolean) : st
 
 procedure Pause;
   begin
-    Ask('Weiter mit Enter ...');
+    Ask(T('Weiter mit Enter ...','Press Enter to continue ...'));
   end;
 
 { 0.8: every menu starts on a cleared screen.  Nothing happens when the
@@ -281,7 +281,7 @@ procedure PutStr (const section, key, val:string);
       end;
       L.SaveToFile(BaseDir+IniName);
     except
-      on e:Exception do WriteLn('FEHLER: ',IniName,' kann nicht geschrieben werden: ',e.Message);
+      on e:Exception do WriteLn(SuiteLang.T('FEHLER: ','ERROR: '),IniName,SuiteLang.T(' kann nicht geschrieben werden: ',' cannot be written: '),e.Message);
     end;
     L.Free;
     Ini.Free;
@@ -300,6 +300,14 @@ procedure PutInt (const section, key:string; v:integer);
     PutStr(section,key,IntToStr(v));
   end;
 
+{ 0.31: yes in both languages (J/Ja, Y/Yes) }
+function IsYes (const s:string) : boolean;
+  var u : string;
+  begin
+    u:=UpperCase(Trim(s));
+    IsYes:=(u='J') or (u='JA') or (u='Y') or (u='YES');
+  end;
+
 procedure LoadGlobal;
   begin
     Perl      :=Ini.ReadString('Global','Perl','perl.exe');
@@ -315,6 +323,9 @@ procedure LoadGlobal;
     BackupKeyFiles:=Ini.ReadBool('Global','BackupKeyFiles',True);
     Count     :=Ini.ReadInteger('Global','Count',0);
     AutoCheckMin:=Ini.ReadInteger('Global','AutoCheckMinutes',10);     { 0.15 }
+    { 0.31: language of the suite, DE or EN }
+    if UpperCase(Trim(Ini.ReadString('Global','Language','')))='EN' then Lang:='EN' else Lang:='DE';
+    ConFontH:=Ini.ReadInteger('Global','FontSize',0);       { 0.32: text size of guide and editor }
     if (AutoCheckMin>0) and (AutoCheckMin<2) then AutoCheckMin:=2;
   end;
 
@@ -384,6 +395,23 @@ procedure SetStatus (n:integer; var g:TGame; const st:string);
     PutStr(GameSection(n),'Status',st);
   end;
 
+{ 0.31: the status stays German in the INI; this is only what is shown }
+function StatusText (const st:string) : string;
+  begin
+    StatusText:=st;
+    if not IsEN then Exit;
+    if st='neu' then StatusText:='new'
+    else if st='uebernommen' then StatusText:='imported'
+    else if st='geholt' then StatusText:='fetched'
+    else if st='gespielt' then StatusText:='played'
+    else if st='gesendet' then StatusText:='sent'
+    else if st='ueberarbeitet' then StatusText:='revised'
+    else if st='hostlauf' then StatusText:='host run'
+    else if st='fertig' then StatusText:='done'
+    else if st='geaendert' then StatusText:='changed'
+    else if st='geaendert-fertig' then StatusText:='changed, done';
+  end;
+
 { current turn of a planets.nu game, from VPA64NU.INI written by c2nu.pl }
 function GameTurn (const g:TGame) : string;
   var f : TIniFile;
@@ -420,10 +448,10 @@ function NextHost (const g:TGame) : string;
         if nh>Now then
         begin
           mins:=MinutesBetween(nh,Now);
-          NextHost:=Format('%dT %.2d:%.2d',[mins div 1440,(mins mod 1440) div 60,mins mod 60]);
+          NextHost:=Format(SuiteLang.T('%dT %.2d:%.2d','%dd %.2d:%.2d'),[mins div 1440,(mins mod 1440) div 60,mins mod 60]);
           Exit;
         end;
-        NextHost:='Host faellig/gelaufen';   { shown unless HostDays/HostTime give a time }
+        NextHost:=SuiteLang.T('Host faellig/gelaufen','host due/done');   { shown unless HostDays/HostTime give a time }
       end
       else begin NextHost:=g.NextHostAt; Exit end;   { e.g. "On Ready" }
     end;
@@ -440,7 +468,7 @@ function NextHost (const g:TGame) : string;
       if (cand>t) and (g.HostDays[DayOfWeek(cand)] in ['A'..'Z','a'..'z']) then
       begin
         mins:=MinutesBetween(cand,t);
-        NextHost:=Format('%dT %.2d:%.2d',[mins div 1440,(mins mod 1440) div 60,mins mod 60]);
+        NextHost:=Format(SuiteLang.T('%dT %.2d:%.2d','%dd %.2d:%.2d'),[mins div 1440,(mins mod 1440) div 60,mins mod 60]);
         Exit;
       end;
     end;
@@ -468,10 +496,62 @@ procedure NoteNextHost (n:integer; var g:TGame);
     if v='' then Exit;
     g.NextHostAt:=v;
     PutStr(GameSection(n),'NextHost',v);
-    WriteLn('Naechster Hostlauf laut planets.nu: ',v);
+    WriteLn(T('Naechster Hostlauf laut planets.nu: ','Next host run according to planets.nu: '),v);
   end;
 
 { run a program and wait; workdir = directory to run in }
+{ 0.32: c2nu.pl and c2connect.pl talk to the server, which can take a while.
+  Their output is collected, and meanwhile a dot every half second shows
+  that something is happening; then the output follows as before. }
+function IsNetScript (const exe:string; const args:array of string) : boolean;
+  begin
+    IsNetScript:=(Length(args)>0) and SameText(ExtractFileExt(args[0]),'.pl');
+  end;
+
+function RunDots (const exe:string; const args:array of string) : integer;
+  var pr  : TProcess;
+      buf : array [0..4095] of char;
+      n, i, dots : integer;
+      text : string;
+      t0  : QWord;
+  begin
+    text:='';
+    pr:=TProcess.Create(nil);
+    try
+      pr.Executable:=exe;
+      for i:=0 to High(args) do pr.Parameters.Add(args[i]);
+      pr.Options:=[poUsePipes,poStderrToOutPut];
+      pr.ShowWindow:=swoHIDE;
+      pr.Execute;
+      pr.CloseInput;
+      Write(T('Bitte warten, der Server antwortet ','Please wait, the server is answering '));
+      t0:=GetTickCount64;
+      dots:=0;
+      while pr.Running or (pr.Output.NumBytesAvailable>0) do
+      begin
+        if pr.Output.NumBytesAvailable>0 then
+        begin
+          n:=pr.Output.Read(buf,SizeOf(buf));
+          if n>0 then text:=text+Copy(buf,1,n);
+        end
+        else Sleep(50);
+        if GetTickCount64-t0>=QWord(500*(dots+1)) then
+        begin
+          inc(dots);
+          Write('.');
+          if dots mod 60=0 then begin WriteLn; Write('  ') end;
+          Flush(Output);
+        end;
+      end;
+      WriteLn(T(' fertig.',' done.'));
+      if text<>'' then Write(text);
+      if (text<>'') and (text[Length(text)]<>#10) then WriteLn;
+      RunDots:=pr.ExitStatus;
+    finally
+      pr.Free;
+    end;
+  end;
+
 function Run (const workdir, exe:string; const args:array of string) : integer;
   var old, line : string;
       i : integer;
@@ -485,15 +565,16 @@ function Run (const workdir, exe:string; const args:array of string) : integer;
     try
       if (workdir<>'') and not SetCurrentDir(workdir) then
       begin
-        WriteLn('FEHLER: Verzeichnis nicht gefunden: ',workdir);
+        WriteLn(T('FEHLER: Verzeichnis nicht gefunden: ','ERROR: folder not found: '),workdir);
         Run:=-1; Exit;
       end;
       try
-        Run:=ExecuteProcess(exe,args);
+        if IsNetScript(exe,args) then Run:=RunDots(exe,args)      { 0.32 }
+        else Run:=ExecuteProcess(exe,args);
       except
         on e:Exception do
         begin
-          WriteLn('FEHLER: ',exe,' laesst sich nicht starten (',e.Message,')');
+          WriteLn(T('FEHLER: ','ERROR: '),exe,T(' laesst sich nicht starten (',' cannot be started ('),e.Message,')');
           Run:=-1;
         end;
       end;
@@ -506,7 +587,7 @@ function Run (const workdir, exe:string; const args:array of string) : integer;
 { ------------------------------------------------------------------ actions }
 
 { zip of the game directory (without ARCH) into <game>\ARCH }
-procedure Backup (const g:TGame);
+procedure Backup (const g:TGame; const tag:string = '');
   var z   : TZipper;
       sr  : TSearchRec;
       dir, arch, zn : string;
@@ -514,10 +595,10 @@ procedure Backup (const g:TGame);
   begin
     dir:=IncludeTrailingPathDelimiter(GamePath(g));
     arch:=dir+'ARCH';
-    zn:=arch+PathDelim+'zug'+GameTurn(g)+'-'+FormatDateTime('yyyymmdd-hhnnss',Now)+'.zip';
-    WriteLn('Sicherung nach ',zn);
+    zn:=arch+PathDelim+'zug'+GameTurn(g)+'-'+FormatDateTime('yyyymmdd-hhnnss',Now)+tag+'.zip';   { 0.26: tag }
+    WriteLn(T('Sicherung nach ','Backup to '),zn);
     if DryRun then Exit;
-    if not DirectoryExists(dir) then begin WriteLn('  (Spielverzeichnis fehlt noch)'); Exit end;
+    if not DirectoryExists(dir) then begin WriteLn(T('  (Spielverzeichnis fehlt noch)','  (game folder does not exist yet)')); Exit end;
     ForceDirectories(arch);
     z:=TZipper.Create;
     n:=0;
@@ -539,12 +620,31 @@ procedure Backup (const g:TGame);
         FindClose(sr);
       end;
       if n>0 then z.ZipAllFiles;
-      if BackupKeyFiles then WriteLn('  ',n,' Dateien gesichert (vollstaendig, mit den Zugangsdateien - nicht weitergeben).')
-                        else WriteLn('  ',n,' Dateien gesichert (ohne die Zugangsdateien).');
+      if BackupKeyFiles then WriteLn('  ',n,T(' Dateien gesichert (vollstaendig, mit den Zugangsdateien - nicht weitergeben).',' files backed up (complete, with the login files - do not pass on).'))
+                        else WriteLn('  ',n,T(' Dateien gesichert (ohne die Zugangsdateien).',' files backed up (without the login files).'));
     except
-      on e:Exception do WriteLn('  FEHLER bei der Sicherung: ',e.Message);
+      on e:Exception do WriteLn(T('  FEHLER bei der Sicherung: ','  ERROR during backup: '),e.Message);
     end;
     z.Free;
+  end;
+
+{ 0.24: public profiles of the players (c2nu.pl 0.4.32 'players') for the
+  diplomacy screen of VPA64 (Alt-D, P).  Fetched once by itself, when the
+  file is missing; [I] fetches them again. }
+procedure FetchPlayers (const g:TGame; force:boolean);
+  var gd : string;
+  begin
+    if g.Host<>'NU' then begin if force then WriteLn(T('Spielerprofile gibt es nur bei planets.nu.','Player profiles exist only on planets.nu.')); Exit end;
+    gd:=IncludeTrailingPathDelimiter(GamePath(g));
+    if not force and FileExists(gd+'VPA64PLAYERS.INI') then Exit;
+    if not FileExists(gd+'c2rst.txt') then
+    begin
+      if force then WriteLn(T('Noch kein Zug geholt - erst mit [H] holen.','No turn fetched yet - fetch one with [H] first.'));
+      Exit;
+    end;
+    WriteLn(T('Hole die Spielerprofile von planets.nu ...','Fetching the player profiles from planets.nu ...'));
+    if Run(GamePath(g),ExePath(Perl),[AbsPath(C2nu),'players'])<>0 then
+      WriteLn(T('HINWEIS: Die Spielerprofile liessen sich nicht holen - mit [I] nochmal versuchen.','NOTE: The player profiles could not be fetched - try again with [I].'));
   end;
 
 function Fetch (n:integer; var g:TGame) : boolean;
@@ -562,30 +662,31 @@ function Fetch (n:integer; var g:TGame) : boolean;
     begin
       if g.HostId<>'' then rc:=Run(gd,ExePath(Perl),[AbsPath(C2connect),'rst',g.HostId,IntToStr(g.Player)])
                       else rc:=Run(gd,ExePath(Perl),[AbsPath(C2connect),'rst']);
-      WriteLn('Die RST-Datei packt VPA64 beim Start selbst aus.');
+      WriteLn(T('Die RST-Datei packt VPA64 beim Start selbst aus.','VPA64 unpacks the RST file itself when it starts.'));
     end
     else begin                          { FILE: RST from the inbox folder }
       src:=IncludeTrailingPathDelimiter(AbsPath(g.Inbox))+g.RstFile;
-      WriteLn('Kopiere ',src,' nach ',gd);
+      WriteLn(T('Kopiere ','Copying '),src,T(' nach ',' to '),gd);
       rc:=0;
       if not DryRun then
       begin
-        if not FileExists(src) then begin WriteLn('FEHLER: ',src,' nicht gefunden'); rc:=-1 end
+        if not FileExists(src) then begin WriteLn(T('FEHLER: ','ERROR: '),src,T(' nicht gefunden',' not found')); rc:=-1 end
         else if not RenameFile(src,IncludeTrailingPathDelimiter(gd)+ExtractFileName(src)) then
-          begin WriteLn('FEHLER: Datei laesst sich nicht verschieben'); rc:=-1 end;
+          begin WriteLn(T('FEHLER: Datei laesst sich nicht verschieben','ERROR: file cannot be moved')); rc:=-1 end;
       end;
       if LowerCase(ExtractFileExt(g.RstFile))<>'.rst' then
-        WriteLn('Hinweis: gepackte Ergebnisse (ZIP) bitte vorher auspacken - noch nicht eingebaut.');
+        WriteLn(T('Hinweis: gepackte Ergebnisse (ZIP) bitte vorher auspacken - noch nicht eingebaut.','Note: please unpack zipped results (ZIP) first - not built in yet.'));
     end;
-    if rc<>0 then begin WriteLn('Holen fehlgeschlagen (Code ',rc,').'); Exit end;
+    if rc<>0 then begin WriteLn(T('Holen fehlgeschlagen (Code ','Fetch failed (code '),rc,').'); Exit end;
     SetStatus(n,g,'geholt');
     if (g.Host='NU') and not DryRun then
     begin
       NoteNextHost(n,g);
       { 0.9: say clearly whether the server delivered a new turn }
       if (before<>'-') and (GameTurn(g)=before) then
-        WriteLn('HINWEIS: Der Server hat wieder Zug ',before,' geliefert - der Host ist noch nicht gelaufen.')
-      else WriteLn('Zug ',GameTurn(g),' geholt.');
+        WriteLn(T('HINWEIS: Der Server hat wieder Zug ','NOTE: The server delivered turn '),before,T(' geliefert - der Host ist noch nicht gelaufen.',' again - the host has not run yet.'))
+      else WriteLn(T('Zug ','Turn '),GameTurn(g),T(' geholt.',' fetched.'));
+      FetchPlayers(g,False);             { 0.24: once, when VPA64PLAYERS.INI is missing }
     end;
     Fetch:=True;
   end;
@@ -605,8 +706,10 @@ procedure InitRandmaxIni (const g:TGame);
     dst:=IncludeTrailingPathDelimiter(GamePath(g))+'randmax.ini';
     if FileExists(dst) then Exit;
     src:=ExtractFilePath(AbsPath(Randmax64))+'randmax.ini.beispiel';
+    if IsEN and FileExists(ExtractFilePath(AbsPath(Randmax64))+'randmax.ini.example') then
+      src:=ExtractFilePath(AbsPath(Randmax64))+'randmax.ini.example';       { 0.31 }
     if not FileExists(src) then Exit;
-    WriteLn('Lege randmax.ini aus der Vorlage an (',src,').');
+    WriteLn(SuiteLang.T('Lege randmax.ini aus der Vorlage an (','Creating randmax.ini from the template ('),src,').');
     if DryRun then Exit;
     race:=0;
     if FileExists(IncludeTrailingPathDelimiter(GamePath(g))+'VPA64NU.INI') then
@@ -626,10 +729,10 @@ procedure InitRandmaxIni (const g:TGame);
           if (race=6) and (Copy(t,1,7)='mnt 100') then L[i]:='mnt 20     # Cyborg: Hoechststeuer Eingeborene 20 %';
         end;
         L.SaveToFile(dst);
-        if race=1 then WriteLn('  Foederation: ctr 200 und ntr 200 eingeschaltet.');
-        if race=6 then WriteLn('  Cyborg: mnt 20 und bag eingeschaltet.');
+        if race=1 then WriteLn(SuiteLang.T('  Foederation: ctr 200 und ntr 200 eingeschaltet.','  Federation: ctr 200 and ntr 200 switched on.'));
+        if race=6 then WriteLn(SuiteLang.T('  Cyborg: mnt 20 und bag eingeschaltet.','  Cyborg: mnt 20 and bag switched on.'));
       except
-        on e:Exception do WriteLn('  FEHLER: ',e.Message);
+        on e:Exception do WriteLn(SuiteLang.T('  FEHLER: ','  ERROR: '),e.Message);
       end;
     finally
       L.Free;
@@ -649,7 +752,7 @@ procedure RunRandmax (const g:TGame);
       if g.Randgen then
       begin
         if not FileExists(ExePath(Randgen64)) and not DryRun then
-          WriteLn('Randgen64 nicht gefunden (',ExePath(Randgen64),') - Randmax64 laeuft ohne.')
+          WriteLn(T('Randgen64 nicht gefunden (','Randgen64 not found ('),ExePath(Randgen64),T(') - Randmax64 laeuft ohne.',') - Randmax64 runs without it.'))
         else begin
           InitRandmaxIni(g);                 { 0.17 }
           opt.DelimitedText:=g.RandgenOptions;
@@ -665,7 +768,7 @@ procedure RunRandmax (const g:TGame);
           rc:=Run(ExtractFilePath(AbsPath(Randgen64)),AbsPath(Randgen64),args);
           if rc<>0 then
           begin
-            WriteLn('Randgen64 fehlgeschlagen (Code ',rc,') - Randmax64 wird nicht gestartet.');
+            WriteLn(T('Randgen64 fehlgeschlagen (Code ','Randgen64 failed (code '),rc,T(') - Randmax64 wird nicht gestartet.',') - Randmax64 is not started.'));
             Exit;
           end;
         end;
@@ -686,7 +789,7 @@ procedure RunRandmax (const g:TGame);
       if rc<>0 then
       begin
         WriteLn;
-        WriteLn('FEHLER: Randmax64 ist mit Code ',rc,' abgebrochen - die Planeten wurden NICHT bearbeitet.');
+        WriteLn(T('FEHLER: Randmax64 ist mit Code ','ERROR: Randmax64 stopped with code '),rc,T(' abgebrochen - die Planeten wurden NICHT bearbeitet.',' - the planets were NOT changed.'));
       end;
     finally
       opt.Free;
@@ -712,7 +815,10 @@ procedure RefreshNuIni (const g:TGame);
       try
         try
           sl.LoadFromFile(ini);
-          old:=Pos('[VCRS]',UpperCase(sl.Text))=0;   { 0.16: written by c2nu.pl 0.4.19 and later }
+          old:=(Pos('[VCRS]',UpperCase(sl.Text))=0) or      { 0.16: written by c2nu.pl 0.4.19 and later }
+               (Pos('[HULLSPECIAL]',UpperCase(sl.Text))=0) or   { 0.21: c2nu.pl 0.4.29, notes of the hull abilities }
+               (Pos('[RACEHULLS]',UpperCase(sl.Text))=0) or   { 0.22: c2nu.pl 0.4.30, all hulls of every race }
+               (Pos('NUINIFORMAT = 31',UpperCase(sl.Text))=0); { 0.23: c2nu.pl 0.4.31, cloaking in the notes }
         except
           old:=True;
         end;
@@ -721,9 +827,9 @@ procedure RefreshNuIni (const g:TGame);
       end;
     end;
     if not old then Exit;
-    WriteLn('VPA64NU.INI ist aelter als diese Version - sie wird aus dem gespeicherten Zug neu geschrieben.');
+    WriteLn(T('VPA64NU.INI ist aelter als diese Version - sie wird aus dem gespeicherten Zug neu geschrieben.','VPA64NU.INI is older than this version - it is written again from the saved turn.'));
     if Run(GamePath(g),ExePath(Perl),[AbsPath(C2nu),'nuini'])<>0 then
-      WriteLn('HINWEIS: Das hat nicht geklappt. Sternkarte und Wurmloecher erscheinen erst nach dem naechsten Abholen.');
+      WriteLn(T('HINWEIS: Das hat nicht geklappt. Sternkarte und Wurmloecher erscheinen erst nach dem naechsten Abholen.','NOTE: That did not work. Star map and wormholes appear after the next fetch.'));
   end;
 
 procedure MarkSeen (n:integer; const g:TGame); forward;      { 0.19 }
@@ -738,11 +844,12 @@ function WasReady (const g:TGame) : boolean;
 procedure PlayHint (const g:TGame);
   begin
     if g.Status='geaendert-fertig' then
-      WriteLn('HINWEIS: Die Aenderungen sind noch nicht auf dem Server - mit [U] hochladen.',sLineBreak,
-              '         Der Zug war schon fertig gemeldet; nach dem Hochladen meldet die Suite ihn wieder fertig.')
+      WriteLn(T('HINWEIS: Die Aenderungen sind noch nicht auf dem Server - mit [U] hochladen.','NOTE: The changes are not on the server yet - upload them with [U].'),sLineBreak,
+              T('         Der Zug war schon fertig gemeldet; nach dem Hochladen meldet die Suite ihn wieder fertig.',
+                '      The turn was already marked done; after the upload the suite marks it done again.'))
     else if g.Status='geaendert' then
-      WriteLn('HINWEIS: Die Aenderungen sind noch nicht auf dem Server - mit [U] hochladen',
-              IfThen(g.Host='NU',', dann mit [T] fertig melden.','.'));
+      WriteLn(T('HINWEIS: Die Aenderungen sind noch nicht auf dem Server - mit [U] hochladen','NOTE: The changes are not on the server yet - upload them with [U]'),
+              IfThen(g.Host='NU',T(', dann mit [T] fertig melden.',', then mark the turn done with [T].'),'.'));
   end;
 
 function Play (n:integer; var g:TGame) : boolean;
@@ -771,7 +878,7 @@ function Play (n:integer; var g:TGame) : boolean;
     end;
     Play:=rc=0;
     LastPlayOk:=rc=0;
-    if rc<>0 then begin WriteLn('VPA64 wurde mit Code ',rc,' beendet.'); Exit end;
+    if rc<>0 then begin WriteLn(T('VPA64 wurde mit Code ','VPA64 ended with code '),rc,T(' beendet.','.')); Exit end;
     { 0.20: what VPA64 changed is not on the server yet.  A turn that was
       marked done stays marked after the upload ([U] does that again). }
     if WasReady(g) then SetStatus(n,g,'geaendert-fertig') else SetStatus(n,g,'geaendert');
@@ -797,11 +904,11 @@ function Upload (n:integer; var g:TGame) : boolean;
     else begin
       trn:=IncludeTrailingPathDelimiter(gd)+'PLAYER'+IntToStr(g.Player)+'.TRN';
       dst:=IncludeTrailingPathDelimiter(AbsPath(g.Outbox))+'player'+IntToStr(g.Player)+'.trn';
-      WriteLn('Kopiere ',trn,' nach ',dst);
+      WriteLn(T('Kopiere ','Copying '),trn,T(' nach ',' to '),dst);
       rc:=0;
       if not DryRun then
       begin
-        if not FileExists(trn) then begin WriteLn('FEHLER: keine TRN-Datei - erst mit VPA64 spielen und speichern'); rc:=-1 end
+        if not FileExists(trn) then begin WriteLn(T('FEHLER: keine TRN-Datei - erst mit VPA64 spielen und speichern','ERROR: no TRN file - play and save with VPA64 first')); rc:=-1 end
         else begin
           ForceDirectories(AbsPath(g.Outbox));
           CopyFileSimple(trn,dst);
@@ -809,7 +916,7 @@ function Upload (n:integer; var g:TGame) : boolean;
       end;
     end;
     Upload:=rc=0;
-    if rc<>0 then begin WriteLn('Hochladen fehlgeschlagen (Code ',rc,').'); Exit end;
+    if rc<>0 then begin WriteLn(T('Hochladen fehlgeschlagen (Code ','Upload failed (code '),rc,').'); Exit end;
     if g.Host<>'NU' then begin SetStatus(n,g,'gesendet'); Exit end;
     { 0.20: planets.nu - a turn that was marked done is marked again }
     if WasReady(g) then
@@ -817,29 +924,32 @@ function Upload (n:integer; var g:TGame) : boolean;
       if Run(gd,ExePath(Perl),[AbsPath(C2nu),'ready'])=0 then
       begin
         SetStatus(n,g,'fertig');
-        WriteLn('Hochgeladen und wieder fertig gemeldet.');
+        WriteLn(T('Hochgeladen und wieder fertig gemeldet.','Uploaded and marked done again.'));
       end
       else begin
         SetStatus(n,g,'gespielt');
-        WriteLn('Hochgeladen, aber das Fertigmelden ging nicht - mit [T] nochmal.');
+        WriteLn(T('Hochgeladen, aber das Fertigmelden ging nicht - mit [T] nochmal.','Uploaded, but marking it done failed - try again with [T].'));
       end;
     end
     else begin
       SetStatus(n,g,'gespielt');
-      WriteLn('Hochgeladen. Mit [T] fertig melden.');
+      WriteLn(T('Hochgeladen. Mit [T] fertig melden.','Uploaded. Mark the turn done with [T].'));
     end;
   end;
 
 procedure Login (const g:TGame);
   var user, pw, script : string;
   begin
-    if g.Host='FILE' then begin WriteLn('Dieses Spiel hat keinen Server.'); Exit end;
-    WriteLn('Die Anmeldung laeuft ueber c2nu.pl / c2connect.pl. Das Skript speichert den');
-    WriteLn('Zugangsschluessel im Spielverzeichnis. Benutzername und Passwort werden dem');
-    WriteLn('Skript auf der Befehlszeile uebergeben und von der Suite nicht gespeichert.');
-    user:=Ask('Benutzername: ');
+    if g.Host='FILE' then begin WriteLn(T('Dieses Spiel hat keinen Server.','This game has no server.')); Exit end;
+    WriteLn(T('Die Anmeldung laeuft ueber c2nu.pl / c2connect.pl. Das Skript speichert den',
+              'The login goes through c2nu.pl / c2connect.pl. The script stores the'));
+    WriteLn(T('Zugangsschluessel im Spielverzeichnis. Benutzername und Passwort werden dem',
+              'access key in the game folder. User name and password are passed to the'));
+    WriteLn(T('Skript auf der Befehlszeile uebergeben und von der Suite nicht gespeichert.',
+              'script on the command line and are not stored by the suite.'));
+    user:=Ask(T('Benutzername: ','User name: '));
     if user='' then Exit;
-    pw:=Ask('Passwort (wird angezeigt): ');
+    pw:=Ask(T('Passwort (wird angezeigt): ','Password (will be shown): '));
     if pw='' then Exit;
     if g.Host='NU' then script:=AbsPath(C2nu) else script:=AbsPath(C2connect);
     if not DryRun then ForceDirectories(GamePath(g));
@@ -851,7 +961,7 @@ procedure Login (const g:TGame);
         ExecuteProcess(ExePath(Perl),[script,'login',user,pw]);
         RestoreConsole;
       except
-        on e:Exception do WriteLn('FEHLER: ',e.Message);
+        on e:Exception do WriteLn(T('FEHLER: ','ERROR: '),e.Message);
       end;
       SetCurrentDir(BaseDir);
     end;
@@ -861,7 +971,7 @@ procedure ServerList (const g:TGame);
   begin
     if g.Host='NU' then Run(GamePath(g),ExePath(Perl),[AbsPath(C2nu),'list'])
     else if g.Host='PCC' then Run(GamePath(g),ExePath(Perl),[AbsPath(C2connect),'list'])
-    else WriteLn('Dieses Spiel hat keinen Server.');
+    else WriteLn(T('Dieses Spiel hat keinen Server.','This game has no server.'));
   end;
 
 { ------------------------------------------------------------------ menus }
@@ -874,8 +984,10 @@ function RunCapture (const workdir, exe:string; const args:array of string; out 
       buf : array [0..4095] of char;
       n,i : integer;
       t0  : QWord;
+      dots : integer;
   begin
     RunCapture:=False; text:='';
+    dots:=0;
     pr:=TProcess.Create(nil);
     try
       try
@@ -896,6 +1008,8 @@ function RunCapture (const workdir, exe:string; const args:array of string; out 
             Sleep(50);
             if GetTickCount64-t0>30000 then begin pr.Terminate(1); Break end;   { the server does not answer }
           end;
+          { 0.32: a dot every half second while the server is asked }
+          if GetTickCount64-t0>=QWord(500*(dots+1)) then begin inc(dots); Write('.'); Flush(Output) end;
         end;
         RunCapture:=(pr.ExitStatus=0);
       except
@@ -988,6 +1102,71 @@ function NewMsgThere (n:integer; const g:TGame) : boolean;
     NewMsgThere:=(n>=1) and (n<=200) and (SrvMsg[n]>0) and (SrvMsg[n]>SeenMsg(g));
   end;
 
+{ 0.21: the settings of VPA64 - before in VPA64 with Ctrl-O, Ctrl-U, Ctrl-W }
+{ 0.32: +/- in the guide or the editor changed the text size: keep it }
+procedure KeepFontSize;
+  begin
+    if ConFontH<>Ini.ReadInteger('Global','FontSize',0) then PutInt('Global','FontSize',ConFontH);
+  end;
+
+{ 0.31: the settings editor of the suite with the help from help\<cat>;
+  X there, or no console screen, opens the external editor as before }
+procedure EditFile (const fn, cat, section:string);
+  var r : integer;
+  begin
+    if DryRun then begin WriteLn('> ',fn); Exit end;
+    r:=EditSettings(fn,BaseDir+'help'+PathDelim+cat,section,'');
+    KeepFontSize;
+    if r<>0 then Run('',ExePath(Editor),[fn]);
+    if SameText(ExtractFileName(fn),IniName) then
+    begin
+      Ini.Free; Ini:=TIniFile.Create(BaseDir+IniName); Ini.CacheUpdates:=True; LoadGlobal;
+    end;
+  end;
+
+{ 0.31: the guide - LIESMICH.md (German) or README.md (English) - on a
+  screen of its own }
+procedure ShowGuide;
+  var de, en : string;
+  begin
+    de:=BaseDir+'LIESMICH.md';
+    en:=BaseDir+'README.md';
+    if IsEN then
+    begin
+      if not ViewMarkdown(en,de,'VPA64 Suite '+SuiteVersion+' - README') then
+        WriteLn('README: ',en);
+    end
+    else if not ViewMarkdown(de,en,'VPA64 Suite '+SuiteVersion+' - LIESMICH') then
+      WriteLn('LIESMICH: ',de);
+    KeepFontSize;
+  end;
+
+procedure EditVpaIni (const g:TGame);
+  var c, f, d : string;
+  begin
+    d:=IncludeTrailingPathDelimiter(GamePath(g));
+    WriteLn(T('[1] VPA64.INI            Einstellungen von VPA64 (fuer alle Spiele)',
+              '[1] VPA64.INI            settings of VPA64 (for all games)'));
+    WriteLn(T('[2] VPA64ADDON.INI       Zusaetze in diesem Spiel',
+              '[2] VPA64ADDON.INI       add-ons in this game'));
+    WriteLn('[3] VPA64CM',g.Player,T('.INI         Liste der haeufigen Fehler (Umschalt-F11) in diesem Spiel',
+                                   '.INI         list of common mistakes (Shift-F11) in this game'));
+    c:=Ask(T('Welche Datei? ','Which file? '));
+    if c='1' then f:=ExtractFilePath(ExePath(Vpa64))+'VPA64.INI'
+    else if c='2' then f:=d+'VPA64ADDON.INI'
+    else if c='3' then f:=d+'VPA64CM'+IntToStr(g.Player)+'.INI'
+    else Exit;
+    if not FileExists(f) then
+    begin
+      WriteLn(f,T(' gibt es noch nicht - VPA64 legt die Datei beim ersten Start an.',' does not exist yet - VPA64 creates it when it first starts.'));
+      Pause;
+      Exit;
+    end;
+    if c='1' then EditFile(f,'VPA64.INI.cat','')                       { 0.31 }
+    else if c='2' then EditFile(f,'VPA64ADDON.INI.cat','')
+    else EditFile(f,'VPA64CM.INI.cat','');
+  end;
+
 { 0.20: Kecupo's Planets VCR Sim next to the Suite - offered as [K] when it is
   there.  In its repository it is called "Planets VCR Sim.exe" (it needs the
   .pck of the same name beside it); "Planets.VCR.Sim.exe" works as well. }
@@ -1011,8 +1190,8 @@ procedure StartVcrSim (const g:TGame);
     else begin
       rst:='';
       WriteLn('> [',GamePath(g),'] ',VcrSim);
-      if g.Host='NU' then WriteLn('(noch kein Zug geholt - der Simulator startet ohne die Kaempfe dieses Spiels)')
-      else WriteLn('(nur bei planets.nu bekommt der Simulator die Kaempfe des Zugs)');
+      if g.Host='NU' then WriteLn(T('(noch kein Zug geholt - der Simulator startet ohne die Kaempfe dieses Spiels)','(no turn fetched yet - the simulator starts without the battles of this game)'))
+      else WriteLn(T('(nur bei planets.nu bekommt der Simulator die Kaempfe des Zugs)','(the simulator gets the battles of the turn only for planets.nu)'));
     end;
     if DryRun then Exit;
     pr:=TProcess.Create(nil);
@@ -1027,9 +1206,9 @@ procedure StartVcrSim (const g:TGame);
       pr.Options:=[];                    { runs on its own, the Suite goes on }
       try
         pr.Execute;
-        WriteLn('Kampfsimulator gestartet.');
+        WriteLn(T('Kampfsimulator gestartet.','Combat simulator started.'));
       except
-        on e:Exception do WriteLn('FEHLER: ',VcrSim,' laesst sich nicht starten (',e.Message,')');
+        on e:Exception do WriteLn(T('FEHLER: ','ERROR: '),VcrSim,T(' laesst sich nicht starten (',' cannot be started ('),e.Message,')');
       end;
     finally
       pr.Free;
@@ -1048,7 +1227,7 @@ function RaceShort (const g:TGame; r:integer) : string;
       i, got : integer;
       s : string;
   begin
-    RaceShort:='Spieler '+IntToStr(r);
+    RaceShort:=T('Spieler ','Player ')+IntToStr(r);
     if (r<1) or (r>11) then begin if r=0 then RaceShort:='Host'; Exit end;
     Assign(f,IncludeTrailingPathDelimiter(GamePath(g))+'RACE.NM');
     FileMode:=0;
@@ -1078,7 +1257,7 @@ procedure ShowMessages (n:integer; const g:TGame);
     line:=IncludeTrailingPathDelimiter(GamePath(g))+'VPA64CHAT.TXT';
     if not FileExists(line) then
     begin
-      WriteLn('Noch keine Nachrichten gespeichert (VPA64CHAT.TXT fehlt) - erst den Zug holen.');
+      WriteLn(T('Noch keine Nachrichten gespeichert (VPA64CHAT.TXT fehlt) - erst den Zug holen.','No messages stored yet (VPA64CHAT.TXT is missing) - fetch the turn first.'));
       Exit;
     end;
     seen:=SeenMsg(g);
@@ -1092,8 +1271,9 @@ procedure ShowMessages (n:integer; const g:TGame);
         F.Clear; F.Delimiter:=#9; F.StrictDelimiter:=True; F.DelimitedText:=L[i];
         if (F.Count>=6) and (F[0]<>'') and (F[0][1] in ['0'..'9']) and (StrToInt64Def(F[0],0)>seen) then inc(newc);
       end;
-      all:=UpperCase(Ask(IfThen(newc>0,IntToStr(newc)+' neue Nachricht(en). ','')+
-                         '[Enter] nur neue und die letzten 15, [A] alle, [D] ohne Diplomatie-Meldungen: '));
+      all:=UpperCase(Ask(IfThen(newc>0,IntToStr(newc)+T(' neue Nachricht(en). ',' new message(s). '),'')+
+                         T('[Enter] nur neue und die letzten 15, [A] alle, [D] ohne Diplomatie-Meldungen: ',
+                           '[Enter] new ones and the last 15, [A] all, [D] without diplomacy notes: ')));
       onlynew:=(all='') ;
 {$ifdef windows}
       h:=GetStdHandle(STD_OUTPUT_HANDLE);
@@ -1111,16 +1291,16 @@ procedure ShowMessages (n:integer; const g:TGame);
         if (all='D') and (Copy(F[0],1,1)='m') then Continue;
         if onlynew and not isnew and (i<L.Count-15) then Continue;
         r:=StrToIntDef(F[4],0);
-        if F[3]='O' then head:='an '+RaceShort(g,r)
-        else if F[3]='P' then head:=RaceShort(g,r)+' an alle'
-        else head:=IfThen(Copy(F[0],1,1)='m','Diplomatie',RaceShort(g,r));
-        head:='Zug '+F[1]+IfThen(F[2]<>'',' '+F[2],'')+'  '+head;
+        if F[3]='O' then head:=T('an ','to ')+RaceShort(g,r)
+        else if F[3]='P' then head:=RaceShort(g,r)+T(' an alle',' to all')
+        else head:=IfThen(Copy(F[0],1,1)='m',T('Diplomatie','Diplomacy'),RaceShort(g,r));
+        head:=T('Zug ','Turn ')+F[1]+IfThen(F[2]<>'',' '+F[2],'')+'  '+head;
 {$ifdef windows}
         if con then
           if isnew then SetConsoleTextAttribute(h,FOREGROUND_GREEN or FOREGROUND_RED or FOREGROUND_INTENSITY)
           else if F[3]='O' then SetConsoleTextAttribute(h,FOREGROUND_BLUE or FOREGROUND_GREEN or FOREGROUND_INTENSITY);
 {$endif}
-        WriteLn(IfThen(isnew,'NEU ','    ')+head);
+        WriteLn(IfThen(isnew,T('NEU ','NEW '),'    ')+head);
 {$ifdef windows}
         if con then SetConsoleTextAttribute(h,info.wAttributes);
 {$endif}
@@ -1138,7 +1318,7 @@ procedure ShowMessages (n:integer; const g:TGame);
         end;
         inc(shown);
       end;
-      if shown=0 then WriteLn('Keine Nachrichten.');
+      if shown=0 then WriteLn(T('Keine Nachrichten.','No messages.'));
       id:=0;
       for i:=0 to L.Count-1 do
       begin
@@ -1153,7 +1333,51 @@ procedure ShowMessages (n:integer; const g:TGame);
     if (n>=1) and (n<=200) and (id>SrvMsg[n]) then SrvMsg[n]:=id;
     MarkSeen(n,g);
     WriteLn;
-    WriteLn('Antworten: in VPA64 mit Alt-D, dann Enter auf dem Spieler.');
+    WriteLn(T('Antworten: in VPA64 mit Alt-D, dann Enter auf dem Spieler.','To reply: in VPA64 press Alt-D, then Enter on the player.'));
+  end;
+
+{ 0.28: the new messages of a game, short, below the list of games - read
+  without starting VPA64; they stay "new" until [M] or VPA64 }
+procedure PrintNewMessages (n:integer; const g:TGame);
+  var L, F : TStringList;
+      i, j, r, cnt : integer;
+      seen : int64;
+      fn, head, txt : string;
+  begin
+    fn:=IncludeTrailingPathDelimiter(GamePath(g))+'VPA64CHAT.TXT';
+    if not FileExists(fn) then Exit;
+    seen:=SeenMsg(g);
+    L:=TStringList.Create;
+    F:=TStringList.Create;
+    try
+      L.LoadFromFile(fn);
+      cnt:=0;
+      for i:=0 to L.Count-1 do
+      begin
+        F.Clear; F.Delimiter:=#9; F.StrictDelimiter:=True; F.DelimitedText:=L[i];
+        if (F.Count<6) or (F[0]='') or not (F[0][1] in ['0'..'9']) or (StrToInt64Def(F[0],0)<=seen) then Continue;
+        if F[3]='O' then Continue;                      { one's own }
+        txt:=F[5];
+        for j:=6 to F.Count-1 do txt:=txt+' '+F[j];
+        r:=StrToIntDef(F[4],0);
+        if F[3]='P' then head:=RaceShort(g,r)+T(' an alle',' to all') else head:=RaceShort(g,r);
+        if cnt=0 then begin WriteLn; WriteLn(T('Neue Nachrichten in ','New messages in '),g.Dir,' (',g.Title,'):') end;
+        inc(cnt);
+        WriteLn(T('  Zug ','  Turn '),F[1],IfThen(F[2]<>'',' '+F[2],''),'  ',head,':');
+        { at most three lines of 74 characters, the rest with [M] }
+        j:=0;
+        while (txt<>'') and (j<3) do
+        begin
+          WriteLn('    ',Copy(txt,1,74));
+          Delete(txt,1,74);
+          inc(j);
+        end;
+        if txt<>'' then WriteLn(T('    ... (ganz: Spiel ','    ... (in full: game '),n,T(', dann [M])',', then [M])'));
+      end;
+    finally
+      F.Free;
+      L.Free;
+    end;
   end;
 
 procedure CheckAllGames (verbose:boolean);
@@ -1169,8 +1393,9 @@ procedure CheckAllGames (verbose:boolean);
       begin
         LoadGame(i,g);
         if g.Host<>'NU' then Continue;
-        if verbose then WriteLn('Frage planets.nu nach Spiel ',i,' (',g.Title,') ...');
+        if verbose then Write(T('Frage planets.nu nach Spiel ','Asking planets.nu about game '),i,' (',g.Title,') ');
         CheckGame(i,g);
+        if verbose then WriteLn;                 { 0.32: after the dots }
         if NewTurnThere(i,g) and (SrvNoted[i]<>SrvTurn[i]) then
         begin
           SrvNoted[i]:=SrvTurn[i];
@@ -1207,15 +1432,15 @@ procedure ShowGames;
     h:=GetStdHandle(STD_OUTPUT_HANDLE);
     con:=GetConsoleScreenBufferInfo(h,info);
 {$endif}
-    WriteLn(Format('%-3s %-14s %-5s %-10s %-3s %-4s %-16s %s',['Nr','Verzeichnis','Host','Spiel','Sp','Zug','Status','naechster Host in']));
+    WriteLn(Format('%-3s %-14s %-5s %-10s %-3s %-4s %-16s %s',[T('Nr','No'),T('Verzeichnis','Folder'),'Host',T('Spiel','Game'),T('Sp','Pl'),T('Zug','Turn'),'Status',T('naechster Host in','next host in')]));
     WriteLn(StringOfChar('-',78));
     for i:=1 to Count do
     begin
       LoadGame(i,g);
-      st:=g.Status;
+      st:=StatusText(g.Status);
       if NewTurnThere(i,g) then           { 0.15 }
       begin
-        st:='NEU: Zug '+IntToStr(SrvTurn[i]);
+        st:=T('NEU: Zug ','NEW: turn ')+IntToStr(SrvTurn[i]);
         any:=True;
 {$ifdef windows}
         if con then SetConsoleTextAttribute(h,FOREGROUND_GREEN or FOREGROUND_INTENSITY);
@@ -1224,7 +1449,7 @@ procedure ShowGames;
       end
       else if NewMsgThere(i,g) then                    { 0.19: a player wrote }
       begin
-        st:='NEUE NACHRICHT';
+        st:=T('NEUE NACHRICHT','NEW MESSAGE');
         any:=True;
 {$ifdef windows}
         if con then SetConsoleTextAttribute(h,FOREGROUND_GREEN or FOREGROUND_RED or FOREGROUND_INTENSITY);
@@ -1236,8 +1461,13 @@ procedure ShowGames;
       if con then SetConsoleTextAttribute(h,info.wAttributes);
 {$endif}
     end;
-    if any then WriteLn('Neuer Zug liegt bereit: Nummer des Spiels eingeben, dann [G].');
-    if Count=0 then WriteLn('(noch keine Spiele - [N] legt eines an, [I] uebernimmt VGAPSUIT.INI)');
+    if any then WriteLn(T('Neuer Zug liegt bereit: Nummer des Spiels eingeben, dann [G].','New turn ready: type the number of the game, then [G].'));
+    for i:=1 to Count do                  { 0.28: new messages right here }
+    begin
+      LoadGame(i,g);
+      if NewMsgThere(i,g) then PrintNewMessages(i,g);
+    end;
+    if Count=0 then WriteLn(T('(noch keine Spiele - [N] legt eines an)','(no games yet - [N] creates one)'));
   end;
 
 { 0.7: a new game takes its private starting files (registration keys, INI
@@ -1268,7 +1498,7 @@ procedure UnpackStartup (const gamedir:string);
           if (name='') or (name[Length(name)] in ['/','\']) then Continue;          { a directory }
           if (Pos('..',name)>0) or (Pos(':',name)>0) or (name[1] in ['/','\']) then
           begin
-            WriteLn('  uebersprungen (Pfad ausserhalb des Spielordners): ',name);
+            WriteLn(T('  uebersprungen (Pfad ausserhalb des Spielordners): ','  skipped (path outside the game folder): '),name);
             Inc(skipped);
             Continue;
           end;
@@ -1277,11 +1507,11 @@ procedure UnpackStartup (const gamedir:string);
         end;
         if want.Count>0 then u.UnZipFiles(want);
         n:=want.Count;
-        Write('startup.zip entpackt (',zn,'): ',n,' Dateien');
-        if skipped>0 then Write(', ',skipped,' uebersprungen (schon vorhanden)');
+        Write(T('startup.zip entpackt (','startup.zip unpacked ('),zn,'): ',n,T(' Dateien',' files'));
+        if skipped>0 then Write(', ',skipped,T(' uebersprungen (schon vorhanden)',' skipped (already there)'));
         WriteLn('.');
       except
-        on e:Exception do WriteLn('FEHLER beim Entpacken von ',zn,': ',e.Message);
+        on e:Exception do WriteLn(T('FEHLER beim Entpacken von ','ERROR unpacking '),zn,': ',e.Message);
       end;
     finally
       want.Free;
@@ -1293,22 +1523,22 @@ procedure NewGame;
   var g : TGame;
       s : string;
   begin
-    WriteLn; WriteLn('Neues Spiel anlegen (leere Eingabe bricht ab)');
-    g.Dir:=Ask('Verzeichnis unter "'+GamesDir+'": ');
+    WriteLn; WriteLn(T('Neues Spiel anlegen (leere Eingabe bricht ab)','Create a new game (empty input cancels)'));
+    g.Dir:=Ask(T('Verzeichnis unter "','Folder below "')+GamesDir+'": ');
     if g.Dir='' then Exit;
     g.Title:=g.Dir;
-    s:=UpperCase(Ask('Host: [N] planets.nu  [P] PlanetsCentral  [F] RST-Dateien: '));
+    s:=UpperCase(Ask(T('Host: [N] planets.nu  [P] PlanetsCentral  [F] RST-Dateien: ','Host: [N] planets.nu  [P] PlanetsCentral  [F] RST files: ')));
     if s='' then Exit;
     case s[1] of
       'N' : g.Host:='NU';
       'P' : g.Host:='PCC';
       else  g.Host:='FILE';
     end;
-    if g.Host='NU' then g.HostId:=Ask('Spielnummer bei planets.nu: ')
-    else if g.Host='PCC' then g.HostId:=Ask('Pfad auf dem Server (u/benutzer/...): ')
+    if g.Host='NU' then g.HostId:=Ask(T('Spielnummer bei planets.nu: ','Game number on planets.nu: '))
+    else if g.Host='PCC' then g.HostId:=Ask(T('Pfad auf dem Server (u/benutzer/...): ','Path on the server (u/user/...): '))
     else g.HostId:='';
-    g.Player:=StrToIntDef(Ask('Spielernummer (1-11): '),1);
-    g.Randmax:=UpperCase(Ask('Randmax64 vor dem Spielen laufen lassen? [J/N]: '))='J';
+    g.Player:=StrToIntDef(Ask(T('Spielernummer (1-11): ','Player number (1-11): ')),1);
+    g.Randmax:=IsYes(Ask(T('Randmax64 vor dem Spielen laufen lassen? [J/N]: ','Run Randmax64 before playing? [Y/N]: ')));
     g.RandmaxOptions:='';
     g.Randgen:=g.Randmax; g.RandgenOptions:='-d21'; g.NextHostAt:='';
     g.HostDays:='SMTWTFS'; g.HostTime:='00:00';
@@ -1316,9 +1546,9 @@ procedure NewGame;
     g.Inbox:=''; g.RstFile:=''; g.Outbox:='';
     if g.Host='FILE' then
     begin
-      g.Inbox:=Ask('Ordner, in dem die RST-Datei ankommt: ');
-      g.RstFile:=Ask('Name der RST-Datei (z. B. player'+IntToStr(g.Player)+'.rst): ');
-      g.Outbox:=Ask('Ordner fuer die TRN-Datei: ');
+      g.Inbox:=Ask(T('Ordner, in dem die RST-Datei ankommt: ','Folder where the RST file arrives: '));
+      g.RstFile:=Ask(T('Name der RST-Datei (z. B. player','Name of the RST file (e.g. player')+IntToStr(g.Player)+'.rst): ');
+      g.Outbox:=Ask(T('Ordner fuer die TRN-Datei: ','Folder for the TRN file: '));
     end;
     Inc(Count);
     PutInt('Global','Count',Count);
@@ -1328,87 +1558,44 @@ procedure NewGame;
       ForceDirectories(GamePath(g));
       UnpackStartup(GamePath(g));
     end;
-    WriteLn('Spiel ',Count,' angelegt: ',GamePath(g));
-    if g.Host<>'FILE' then WriteLn('Als Naechstes im Spielmenue [L] Anmelden, dann [H] Zug holen.');
-  end;
-
-{ take the games over from the INI of the batch suite }
-procedure ImportVgapSuit;
-  var old : TIniFile;
-      fn, s, ph : string;
-      i, nr, added : integer;
-      g : TGame;
-  begin
-    fn:=Ask('Pfad zur VGAPSUIT.INI: ');
-    if fn='' then Exit;
-    if not FileExists(fn) then begin WriteLn('Nicht gefunden: ',fn); Exit end;
-    old:=TIniFile.Create(fn);
-    added:=0;
-    try
-      nr:=old.ReadInteger('Global','Nr',0);
-      for i:=1 to nr do
-      begin
-        s:='Spiel'+IntToStr(i);
-        g.Dir:=old.ReadString(s,'game','');
-        if g.Dir='' then Continue;
-        g.Title:=g.Dir;
-        ph:=UpperCase(old.ReadString(s,'phost','n'));
-        if ph='NU' then g.Host:='NU' else if ph='PCC' then g.Host:='PCC' else g.Host:='FILE';
-        g.HostId:=old.ReadString(s,'Name','');
-        g.Player:=old.ReadInteger(s,'gnr',1);
-        g.Randmax:=(g.Host<>'FILE');
-        g.RandmaxOptions:='';
-        g.HostDays:=old.ReadString(s,'hostdays','');
-        g.HostTime:=old.ReadString(s,'hosttime','');
-        g.Status:='uebernommen';
-        g.Inbox:=''; g.RstFile:=''; g.Outbox:='';
-        if g.Host='FILE' then
-        begin
-          g.HostId:='';
-          g.Inbox:='Up-Down'; g.Outbox:='Up-Down';
-          g.RstFile:=old.ReadString(s,'gdir','');
-        end;
-        Inc(Count); Inc(added);
-        SaveGame(Count,g);
-      end;
-      PutInt('Global','Count',Count);
-      finally
-      old.Free;
-    end;
-    WriteLn(added,' Spiele uebernommen. Die Spielverzeichnisse selbst wurden nicht angefasst;');
-    WriteLn('"GamesDir" in ',IniName,' muss auf den Ordner zeigen, in dem sie liegen.');
+    WriteLn(T('Spiel ','Game '),Count,T(' angelegt: ',' created: '),GamePath(g));
+    if g.Host<>'FILE' then WriteLn(T('Als Naechstes im Spielmenue [L] Anmelden, dann [H] Zug holen.','Next, in the game menu: [L] log in, then [H] fetch the turn.'));
   end;
 
 procedure CheckSetup;
   procedure Chk (const what, p:string; needed:boolean);
     begin
       if FileExists(ExePath(p)) then WriteLn('  ok      ',what,': ',ExePath(p))
-      else if needed then WriteLn('  FEHLT   ',what,': ',ExePath(p))
-      else WriteLn('  fehlt   ',what,': ',ExePath(p),'  (nur fuer manche Spiele noetig)');
+      else if needed then WriteLn(T('  FEHLT   ','  MISSING '),what,': ',ExePath(p))
+      else WriteLn(T('  fehlt   ','  missing '),what,': ',ExePath(p),T('  (nur fuer manche Spiele noetig)','  (needed for some games only)'));
     end;
   begin
-    WriteLn('Pruefung der Einstellungen in ',IniName,':');
+    WriteLn(T('Pruefung der Einstellungen in ','Checking the settings in '),IniName,':');
     Chk('VPA64',Vpa64,True);
     Chk('Randmax64',Randmax64,False);
     Chk('Randgen64',Randgen64,False);
     Chk('Perl',Perl,False);
     Chk('c2nu.pl (planets.nu)',C2nu,False);
     Chk('c2connect.pl (PlanetsCentral)',C2connect,False);
-    if DirectoryExists(AbsPath(GamesDir)) then WriteLn('  ok      Spieleordner: ',AbsPath(GamesDir))
-                                           else WriteLn('  FEHLT   Spieleordner: ',AbsPath(GamesDir));
+    if DirectoryExists(AbsPath(GamesDir)) then WriteLn(T('  ok      Spieleordner: ','  ok      games folder: '),AbsPath(GamesDir))
+                                           else WriteLn(T('  FEHLT   Spieleordner: ','  MISSING games folder: '),AbsPath(GamesDir));
     { 0.19: RESOURCE.PLN belongs next to vpa64.exe (VPA64 also finds it one folder up) }
     if FileExists(ExtractFilePath(ExePath(Vpa64))+'RESOURCE.PLN') then
       WriteLn('  ok      RESOURCE.PLN: ',ExtractFilePath(ExePath(Vpa64)),'RESOURCE.PLN')
     else if FileExists(BaseDir+'RESOURCE.PLN') then WriteLn('  ok      RESOURCE.PLN: ',BaseDir,'RESOURCE.PLN')
-    else WriteLn('  FEHLT   RESOURCE.PLN: ',ExtractFilePath(ExePath(Vpa64)),'RESOURCE.PLN  (ohne sie startet VPA64 nicht)');
+    else WriteLn(T('  FEHLT   RESOURCE.PLN: ','  MISSING RESOURCE.PLN: '),ExtractFilePath(ExePath(Vpa64)),T('RESOURCE.PLN  (ohne sie startet VPA64 nicht)','RESOURCE.PLN  (VPA64 does not start without it)'));
     if not FileExists(ExePath(Perl)) then
     begin
-      WriteLn('  Hinweis: Perl braucht man fuer planets.nu und PlanetsCentral. Ein portables Perl');
-      WriteLn('  nach perl\ entpacken (siehe perl\LIESMICH.txt), den Pfad bei "Perl=" eintragen');
-      WriteLn('  oder Perl in den Suchpfad (PATH) aufnehmen.');
+      WriteLn(T('  Hinweis: Perl braucht man fuer planets.nu und PlanetsCentral. Ein portables Perl',
+                '  Note: Perl is needed for planets.nu and PlanetsCentral. Unpack a portable Perl'));
+      WriteLn(T('  nach perl\ entpacken (siehe perl\LIESMICH.txt), den Pfad bei "Perl=" eintragen',
+                '  into perl\ (see perl\LIESMICH.txt), enter its path at "Perl="'));
+      WriteLn(T('  oder Perl in den Suchpfad (PATH) aufnehmen.',
+                '  or add Perl to the search path (PATH).'));
     end;
-    WriteLn('  Gemeinsame Dateien (PLANET.NM, RACE.NM, *SPEC.DAT, TRUEHULL.DAT ...) sucht VPA64 im');
-    WriteLn('  Spielordner, dann in vpa64\ und dann hier in ',BaseDir);
+    WriteLn(T('  Gemeinsame Dateien (PLANET.NM, RACE.NM, *SPEC.DAT, TRUEHULL.DAT ...) sucht VPA64 im',
+              '  VPA64 looks for shared files (PLANET.NM, RACE.NM, *SPEC.DAT, TRUEHULL.DAT ...) in the'));
+    WriteLn(T('  Spielordner, dann in vpa64\ und dann hier in ','  game folder, then in vpa64\ and then here in '),BaseDir);
   end;
 
 { 0.8: [T] of VGAPSUIT.BAT - "c2nu.pl runhost" marks the turn as done and
@@ -1418,20 +1605,102 @@ procedure RunHost (n:integer; var g:TGame);
   begin
     if g.Host<>'NU' then
     begin
-      WriteLn('Den Host von hier aus starten geht nur bei planets.nu.');
+      WriteLn(T('Den Host von hier aus starten geht nur bei planets.nu.','Starting the host from here works only on planets.nu.'));
       Exit;
     end;
-    WriteLn('Der Zug wird bei planets.nu als fertig gemeldet und der Host gestartet.');
+    WriteLn(T('Der Zug wird bei planets.nu als fertig gemeldet und der Host gestartet.','The turn is marked done on planets.nu and the host is started.'));
     if (g.Status='geaendert') or (g.Status='geaendert-fertig') then
-      WriteLn('ACHTUNG: In VPA64 wurde seit dem letzten Hochladen etwas geaendert - erst [U].');
+      WriteLn(T('ACHTUNG: In VPA64 wurde seit dem letzten Hochladen etwas geaendert - erst [U].','CAUTION: Something was changed in VPA64 since the last upload - [U] first.'));
     { 0.20: first only "done" - that works in every game; starting the host
       only where the server lets this player do it }
     rc:=Run(GamePath(g),ExePath(Perl),[AbsPath(C2nu),'ready']);
-    if rc<>0 then begin WriteLn('Fertigmelden fehlgeschlagen (Code ',rc,').'); Exit end;
+    if rc<>0 then begin WriteLn(T('Fertigmelden fehlgeschlagen (Code ','Marking done failed (code '),rc,').'); Exit end;
     SetStatus(n,g,'fertig');
     rc:=Run(GamePath(g),ExePath(Perl),[AbsPath(C2nu),'runhost']);
-    if rc=0 then WriteLn('Fertig gemeldet, Host gestartet. Mit [H] den neuen Zug holen.')
-    else WriteLn('Fertig gemeldet. Den Host hat der Server nicht gestartet (das darf meist nur der Spielleiter).');
+    if rc=0 then WriteLn(T('Fertig gemeldet, Host gestartet. Mit [H] den neuen Zug holen.','Marked done, host started. Fetch the new turn with [H].'))
+    else WriteLn(T('Fertig gemeldet. Den Host hat der Server nicht gestartet (das darf meist nur der Spielleiter).','Marked done. The server did not start the host (usually only the game master may do that).'));
+  end;
+
+{ 0.25: [#] turns that were hosted but never fetched (e.g. 17 and 18 when
+  VPA64 went from 16 to 19): each is fetched and given to VPA64 in batch mode
+  (/B), the oldest first; VPA64 drops what it had after the turn it gets, so
+  the current turn comes again at the end. }
+function VpaBatch (const g:TGame) : integer;
+  var args : array of string;
+      opt  : TStringList;
+      i    : integer;
+      vdir, gd : string;
+  begin
+    vdir:=ExtractFilePath(AbsPath(Vpa64));
+    gd:=ExcludeTrailingPathDelimiter(ExtractRelativePath(vdir,IncludeTrailingPathDelimiter(GamePath(g))));
+    opt:=TStringList.Create;
+    try
+      opt.Delimiter:=' ';
+      opt.DelimitedText:=VpaOptions;
+      SetLength(args,opt.Count+3);
+      args[0]:=IntToStr(g.Player);
+      args[1]:=gd;
+      for i:=0 to opt.Count-1 do args[i+2]:=opt[i];
+      args[opt.Count+2]:='/B';
+      VpaBatch:=Run(vdir,AbsPath(Vpa64),args);
+    finally
+      opt.Free;
+    end;
+  end;
+
+procedure CatchUp (n:integer; var g:TGame);
+  var a, b, t, rc, code : integer;
+      s : string;
+  begin
+    if g.Host<>'NU' then begin WriteLn(SuiteLang.T('Fehlende Zuege nachholen geht nur bei planets.nu.','Catching up on missing turns works only on planets.nu.')); Exit end;
+    WriteLn(SuiteLang.T('Fehlende Zuege nachholen: jeder Zug wird geholt und VPA64 eingelesen, der aelteste zuerst;',
+              'Catch up on missing turns: each turn is fetched and read into VPA64, the oldest first;'));
+    WriteLn(SuiteLang.T('zum Schluss kommt der aktuelle Zug wieder dazu.','at the end the current turn is added again.'));
+    if (g.Status='geaendert') or (g.Status='geaendert-fertig') then
+    begin
+      WriteLn(SuiteLang.T('ACHTUNG: Was in VPA64 seit dem letzten Hochladen geaendert wurde, geht dabei verloren - erst [U].','CAUTION: What was changed in VPA64 since the last upload is lost - [U] first.'));
+      if not IsYes(Ask(SuiteLang.T('Trotzdem weiter? (J/N) ','Go on anyway? (Y/N) '))) then Exit;
+    end;
+    Val(GameTurn(g),t,code);
+    if code<>0 then t:=0;
+    s:=Ask(SuiteLang.T('Erster fehlender Zug (Z = zurueck)? ','First missing turn (Z = back)? '));
+    Val(s,a,code);
+    if (code<>0) or (a<1) then Exit;
+    s:=Ask(SuiteLang.T('Bis Zug (Enter = ','Up to turn (Enter = ')+IntToStr(t)+SuiteLang.T(', der aktuelle)? ',', the current one)? '));
+    if s='' then b:=t else begin Val(s,b,code); if code<>0 then Exit end;
+    if (b<a) or ((t>0) and (b>t)) then begin WriteLn(SuiteLang.T('Ungueltiger Bereich.','Invalid range.')); Exit end;
+    Backup(g,'-vor-nachholen');           { 0.26: always, and after every fetch below }
+    for t:=a to b do
+    begin
+      WriteLn; WriteLn(SuiteLang.T('--- Zug ','--- Turn '),t,' ---');
+      if t=b then
+        rc:=Run(GamePath(g),ExePath(Perl),[AbsPath(C2nu),'--dropmines=0','unpack',g.HostId])
+      else
+        rc:=Run(GamePath(g),ExePath(Perl),[AbsPath(C2nu),'--dropmines=0','unpack',g.HostId,IntToStr(t)]);
+      if rc=3 then                          { 0.26: c2nu 0.4.33 - the server sent another turn }
+      begin
+        WriteLn(SuiteLang.T('planets.nu liefert Zug ','planets.nu does not deliver turn '),t,SuiteLang.T(' nicht, sondern einen anderen (meist den aktuellen).',' but another one (usually the current one).'));
+        if UpperCase(Ask(SuiteLang.T('[U] trotzdem ueberschreiben und einlesen, [A] abbrechen (nichts ueberschrieben)? ','[U] overwrite and read it in anyway, [A] abort (nothing overwritten)? ')))<>'U' then
+        begin
+          WriteLn(SuiteLang.T('Abgebrochen, nichts ueberschrieben.','Aborted, nothing overwritten.'));
+          Break;
+        end;
+        rc:=Run(GamePath(g),ExePath(Perl),[AbsPath(C2nu),'--dropmines=0','--anyturn','unpack',g.HostId,IntToStr(t)]);
+      end;
+      Backup(g,'-nachgeholt-'+IntToStr(t));   { 0.26: what c2nu delivered for this turn }
+      if rc<>0 then begin WriteLn(SuiteLang.T('Holen von Zug ','Fetching turn '),t,SuiteLang.T(' fehlgeschlagen (Code ',' failed (code '),rc,SuiteLang.T(') - abgebrochen.',') - aborted.')); Break end;
+      rc:=VpaBatch(g);
+      if rc<>0 then begin WriteLn(SuiteLang.T('VPA64 hat Zug ','VPA64 did not read turn '),t,SuiteLang.T(' nicht eingelesen (Code ',' (code '),rc,SuiteLang.T(') - abgebrochen.',') - aborted.')); Break end;
+    end;
+    if rc=3 then Exit;                     { nothing was changed }
+    if rc<>0 then
+    begin
+      WriteLn(SuiteLang.T('Den aktuellen Zug jetzt mit [H] holen, damit das Spielverzeichnis wieder stimmt.','Now fetch the current turn with [H] so that the game folder is right again.'));
+      Exit;
+    end;
+    SetStatus(n,g,'geholt');
+    NoteNextHost(n,g);
+    WriteLn; WriteLn(SuiteLang.T('Fertig: Zuege ','Done: turns '),a,SuiteLang.T(' bis ',' to '),b,SuiteLang.T(' sind in VPA64.',' are in VPA64.'));
   end;
 
 { ------------------------------------------------- 0.15: delete a game }
@@ -1475,7 +1744,7 @@ function RemoveGameSection (n:integer) : boolean;
         L.SaveToFile(BaseDir+IniName);
         RemoveGameSection:=True;
       except
-        on e:Exception do WriteLn('FEHLER: ',IniName,' kann nicht geschrieben werden: ',e.Message);
+        on e:Exception do WriteLn(SuiteLang.T('FEHLER: ','ERROR: '),IniName,SuiteLang.T(' kann nicht geschrieben werden: ',' cannot be written: '),e.Message);
       end;
     finally
       L.Free;
@@ -1554,9 +1823,9 @@ procedure DeleteGame;
       shared, inside : boolean;
       z      : TZipper;
   begin
-    if Count=0 then begin WriteLn('Es gibt kein Spiel.'); Exit end;
-    n:=StrToIntDef(Ask('Welches Spiel loeschen (Nr, Enter = abbrechen)? '),0);
-    if (n<1) or (n>Count) then begin WriteLn('Abgebrochen.'); Exit end;
+    if Count=0 then begin WriteLn(T('Es gibt kein Spiel.','There is no game.')); Exit end;
+    n:=StrToIntDef(Ask(T('Welches Spiel loeschen (Nr, Enter = abbrechen)? ','Which game to delete (no., Enter = cancel)? ')),0);
+    if (n<1) or (n>Count) then begin WriteLn(T('Abgebrochen.','Cancelled.')); Exit end;
     LoadGame(n,g);
     dir:=ExcludeTrailingPathDelimiter(ExpandFileName(GamePath(g)));
     games:=ExcludeTrailingPathDelimiter(ExpandFileName(AbsPath(GamesDir)));
@@ -1574,27 +1843,25 @@ procedure DeleteGame;
             SameText(Copy(dir,1,Length(games)+1),games+PathDelim) and
             not SameText(dir,ExcludeTrailingPathDelimiter(BaseDir));
     WriteLn;
-    WriteLn('Spiel ',n,': ',g.Title,'   Host: ',g.Host,' ',g.HostId,'   Spieler: ',g.Player);
-    WriteLn('Verzeichnis: ',dir);
-    if DirectoryExists(dir) then WriteLn('             ',files,' Dateien, ',bytes div 1024,' KB (mit den Sicherungen in ARCH)')
-                            else WriteLn('             (nicht vorhanden)');
+    WriteLn(T('Spiel ','Game '),n,': ',g.Title,'   Host: ',g.Host,' ',g.HostId,T('   Spieler: ','   Player: '),g.Player);
+    WriteLn(T('Verzeichnis: ','Folder:      '),dir);
+    if DirectoryExists(dir) then WriteLn('             ',files,T(' Dateien, ',' files, '),bytes div 1024,T(' KB (mit den Sicherungen in ARCH)',' KB (with the backups in ARCH)'))
+                            else WriteLn(T('             (nicht vorhanden)','             (does not exist)'));
     WriteLn;
-    WriteLn('[L] Nur aus der Liste nehmen - alle Dateien bleiben');
+    WriteLn(T('[L] Nur aus der Liste nehmen - alle Dateien bleiben','[L] Only take it off the list - all files stay'));
     if not DirectoryExists(dir) then
-    else if shared then WriteLn('    (Das Verzeichnis wird von einem weiteren Spiel benutzt und bleibt.)')
-    else if not inside then WriteLn('    (Das Verzeichnis liegt nicht im Spieleordner - die Suite loescht es nicht.)')
-    else WriteLn('[A] Aus der Liste nehmen UND das Verzeichnis mit allen Dateien loeschen');
-    c:=UpperCase(Ask('? (Enter = abbrechen) '));
+    else if shared then WriteLn(T('    (Das Verzeichnis wird von einem weiteren Spiel benutzt und bleibt.)','    (The folder is used by another game and stays.)'))
+    else if not inside then WriteLn(T('    (Das Verzeichnis liegt nicht im Spieleordner - die Suite loescht es nicht.)','    (The folder is not inside the games folder - the suite does not delete it.)'))
+    else WriteLn(T('[A] Aus der Liste nehmen, als ZIP nach ','[A] Take it off the list, save it as a ZIP in '),games,PathDelim,T('old games sichern und das Verzeichnis loeschen','old games and delete the folder'));
+    c:=UpperCase(Ask(T('? (Enter = abbrechen) ','? (Enter = cancel) ')));
     if (c='A') and DirectoryExists(dir) and inside and not shared then
     begin
       WriteLn;
-      WriteLn('Das loescht ',files,' Dateien endgueltig, auch Zugdateien, Datenbank und Sicherungen.');
-      if Ask('Zur Bestaetigung den Verzeichnisnamen eintippen ('+ExtractFileName(dir)+'): ')<>ExtractFileName(dir) then
-        begin WriteLn('Name stimmt nicht - nichts geloescht.'); Exit end;
-      if UpperCase(Ask('Vorher alles als ZIP nach '+games+PathDelim+'_geloescht sichern? [J/n] '))<>'N' then
+      { 0.27: no questions - a final ZIP goes to games\old games, it can be
+        restored from there }
       begin
-        zn:=games+PathDelim+'_geloescht'+PathDelim+ExtractFileName(dir)+'-'+FormatDateTime('yyyymmdd-hhnnss',Now)+'.zip';
-        WriteLn('Sicherung nach ',zn);
+        zn:=games+PathDelim+'old games'+PathDelim+ExtractFileName(dir)+'-'+FormatDateTime('yyyymmdd-hhnnss',Now)+'.zip';
+        WriteLn(T('Sicherung nach ','Backup to '),zn);
         if not DryRun then
         begin
           ForceDirectories(ExtractFilePath(zn));
@@ -1607,30 +1874,167 @@ procedure DeleteGame;
             except
               on e:Exception do
               begin
-                WriteLn('FEHLER bei der Sicherung: ',e.Message,' - nichts geloescht.');
+                WriteLn(T('FEHLER bei der Sicherung: ','ERROR during backup: '),e.Message,T(' - nichts geloescht.',' - nothing deleted.'));
                 Exit;
               end;
             end;
           finally
             z.Free;
           end;
-          if (files>0) and not FileExists(zn) then begin WriteLn('Sicherung fehlt - nichts geloescht.'); Exit end;
+          if (files>0) and not FileExists(zn) then begin WriteLn(T('Sicherung fehlt - nichts geloescht.','Backup missing - nothing deleted.')); Exit end;
         end;
       end;
-      if DryRun then begin WriteLn('(Probelauf: nichts geloescht)'); Exit end;
+      if DryRun then begin WriteLn(T('(Probelauf: nichts geloescht)','(dry run: nothing deleted)')); Exit end;
       if not RemoveGameSection(n) then Exit;
-      if DeleteTree(dir) then WriteLn('Spiel aus der Liste genommen, Verzeichnis geloescht.')
-      else WriteLn('Spiel aus der Liste genommen. Einige Dateien liessen sich nicht loeschen (noch geoeffnet?): ',dir);
+      if DeleteTree(dir) then WriteLn(T('Spiel aus der Liste genommen, gesichert in ','Game taken off the list, saved in '),zn,T(', Verzeichnis geloescht.',', folder deleted.'))
+      else WriteLn(T('Spiel aus der Liste genommen. Einige Dateien liessen sich nicht loeschen (noch geoeffnet?): ','Game taken off the list. Some files could not be deleted (still open?): '),dir);
     end
     else if c='L' then
     begin
-      if DryRun then begin WriteLn('(Probelauf: nichts geaendert)'); Exit end;
-      if RemoveGameSection(n) then WriteLn('Spiel aus der Liste genommen. Die Dateien liegen weiter in ',dir);
+      if DryRun then begin WriteLn(T('(Probelauf: nichts geaendert)','(dry run: nothing changed)')); Exit end;
+      if RemoveGameSection(n) then WriteLn(T('Spiel aus der Liste genommen. Die Dateien liegen weiter in ','Game taken off the list. The files stay in '),dir);
     end
-    else begin WriteLn('Abgebrochen.'); Exit end;
+    else begin WriteLn(T('Abgebrochen.','Cancelled.')); Exit end;
     FillChar(SrvTurn,SizeOf(SrvTurn),0); FillChar(SrvNoted,SizeOf(SrvNoted),0);
     FillChar(SrvMsg,SizeOf(SrvMsg),0); FillChar(SrvMsgNoted,SizeOf(SrvMsgNoted),0);
     LastCheck:=0;                       { the numbers have moved: ask again }
+  end;
+
+{ 0.29: [S] Statistik - with which players of the running planets.nu games
+  one has played before, and how it ended (c2nu 0.4.33 'players': Together,
+  T1.. in VPA64PLAYERS.INI) }
+function NuRaceName (r:integer) : string;
+  const N : array [1..12] of string = ('Feds','Lizards','Bird Men','Fury','Privateers','Cyborg',
+                                       'Crystals','Empire','Robots','Rebels','Colonies','Horwasp');
+  begin
+    if (r>=1) and (r<=12) then NuRaceName:=N[r] else NuRaceName:=T('Rasse ','Race ')+IntToStr(r);
+  end;
+
+procedure Statistics;
+  var i, k, j, cnt, myr, myk, hisr, hisk, slots, better, worse : integer;
+      g : TGame;
+      ini : TIniFile;
+      sec, name, t, fn, st, line : string;
+      names, info, games, F, outl, never : TStringList;
+      idx : integer;
+      nodata : boolean;
+  begin
+    if IsYes(Ask(SuiteLang.T('Spielerprofile aller planets.nu-Spiele vorher neu holen? (j/N) ','Fetch the player profiles of all planets.nu games first? (y/N) '))) then
+      for i:=1 to Count do
+      begin
+        LoadGame(i,g);
+        if g.Host='NU' then FetchPlayers(g,True);
+      end;
+    names:=TStringList.Create; names.Sorted:=True; names.Duplicates:=dupIgnore; names.CaseSensitive:=False;
+    info:=TStringList.Create;          { name=... where he plays now }
+    games:=TStringList.Create;         { name|gameid=T line }
+    F:=TStringList.Create;
+    outl:=TStringList.Create; never:=TStringList.Create;
+    nodata:=False;
+    try
+      for i:=1 to Count do
+      begin
+        LoadGame(i,g);
+        if g.Host<>'NU' then Continue;
+        fn:=IncludeTrailingPathDelimiter(GamePath(g))+'VPA64PLAYERS.INI';
+        if not FileExists(fn) then begin nodata:=True; Continue end;
+        ini:=TIniFile.Create(fn);
+        try
+          for k:=1 to 30 do
+          begin
+            sec:=IntToStr(k);
+            name:=ini.ReadString(sec,'Name','');
+            if (name='') or (k=g.Player) or (ini.ReadString(sec,'Error','')<>'') then Continue;
+            names.Add(name);
+            idx:=info.IndexOfName(LowerCase(name));
+            t:=g.Dir+SuiteLang.T(' als ',' as ')+NuRaceName(ini.ReadInteger(sec,'Race',0));
+            if idx<0 then info.Add(LowerCase(name)+'='+t)
+            else info.ValueFromIndex[idx]:=info.ValueFromIndex[idx]+', '+t;
+            if not ini.ValueExists(sec,'Together') then
+            begin
+              if games.IndexOfName(LowerCase(name)+'|?')<0 then games.Add(LowerCase(name)+'|?=');
+              Continue;
+            end;
+            cnt:=ini.ReadInteger(sec,'Together',0);
+            for j:=1 to cnt do
+            begin
+              line:=ini.ReadString(sec,'T'+IntToStr(j),'');
+              F.Clear; F.Delimiter:=','; F.StrictDelimiter:=True; F.DelimitedText:=line;
+              if F.Count<9 then Continue;
+              if games.IndexOfName(LowerCase(name)+'|'+F[0])<0 then games.Add(LowerCase(name)+'|'+F[0]+'='+line);
+            end;
+          end;
+        finally
+          ini.Free;
+        end;
+      end;
+      WriteLn;
+      WriteLn(SuiteLang.T('STATISTIK - mit wem aus den laufenden Spielen du schon gespielt hast','STATISTICS - who in your running games you have played with before'));
+      WriteLn(StringOfChar('-',78));
+      if names.Count=0 then WriteLn(SuiteLang.T('Keine Spielerprofile vorhanden - im Spiel [I] oder hier neu holen.','No player profiles there - fetch them in the game with [I] or here.'));
+      for i:=0 to names.Count-1 do
+      begin
+        name:=names[i];
+        outl.Clear;
+        if games.IndexOfName(LowerCase(name)+'|?')>=0 then
+        begin
+          WriteLn;
+          WriteLn(name,SuiteLang.T('  (jetzt: ','  (now: '),info.Values[LowerCase(name)],')');
+          WriteLn(SuiteLang.T('    keine Daten - Profile neu holen ([S] mit J oder im Spiel [I])','    no data - fetch the profiles again ([S] with J or [I] in the game)'));
+          Continue;
+        end;
+        better:=0; worse:=0; cnt:=0;
+        for j:=0 to games.Count-1 do
+        begin
+          if Copy(games.Names[j],1,Length(name)+1)<>LowerCase(name)+'|' then Continue;
+          F.Clear; F.Delimiter:=','; F.StrictDelimiter:=True; F.DelimitedText:=games.ValueFromIndex[j];
+          if F.Count<9 then Continue;
+          inc(cnt);
+          myr:=StrToIntDef(F[3],0); myk:=StrToIntDef(F[4],0);
+          hisr:=StrToIntDef(F[5],0); hisk:=StrToIntDef(F[6],0);
+          slots:=StrToIntDef(F[7],0);
+          t:=F[8]; for k:=9 to F.Count-1 do t:=t+','+F[k];
+          { 0.30: the places decide when both have one; leaving is only a note }
+          if F[2]='running' then st:=SuiteLang.T('laeuft noch','still running')
+          else if (myk>0) and (hisk>0) then
+          begin
+            if myk<hisk then begin st:=SuiteLang.T('du vorn','you ahead'); inc(better) end
+            else if myk>hisk then begin st:=SuiteLang.T('er vorn','he ahead'); inc(worse) end
+            else st:=SuiteLang.T('gleich (Team)','equal (team)');
+            if F[2]='idropped' then st:=st+SuiteLang.T(' (du ausgestiegen)',' (you dropped)')
+            else if F[2]='hedropped' then st:=st+SuiteLang.T(' (er ausgestiegen)',' (he dropped)');
+          end
+          else if F[2]='idropped' then st:=SuiteLang.T('du ausgestiegen','you dropped')
+          else if F[2]='hedropped' then st:=SuiteLang.T('er ausgestiegen','he dropped')
+          else st:=SuiteLang.T('beendet','finished');
+          line:='    '+F[1]+' '+Copy(t,1,26)+' ('+IntToStr(slots)+SuiteLang.T('): du ','): you ')+NuRaceName(myr);
+          if myk>0 then line:=line+' '+IntToStr(myk)+'.';
+          line:=line+SuiteLang.T(', er ',', he ')+NuRaceName(hisr);
+          if hisk>0 then line:=line+' '+IntToStr(hisk)+'.';
+          outl.Add(line+' - '+st);
+        end;
+        if cnt=0 then never.Add(name+' ('+info.Values[LowerCase(name)]+')')
+        else begin
+          WriteLn;
+          WriteLn(name,SuiteLang.T('  (jetzt: ','  (now: '),info.Values[LowerCase(name)],')');
+          for k:=0 to outl.Count-1 do WriteLn(outl[k]);
+          WriteLn(SuiteLang.T('    zusammen ','    together '),cnt,SuiteLang.T(' Spiel(e): du vorn ',' game(s): you ahead '),better,SuiteLang.T(', er vorn ',', he ahead '),worse);
+        end;
+      end;
+      if never.Count>0 then
+      begin
+        WriteLn;
+        WriteLn(SuiteLang.T('Noch nie zusammen gespielt:','Never played together:'));
+        for k:=0 to never.Count-1 do WriteLn('    ',never[k]);
+      end;
+      if nodata then
+      begin
+        WriteLn;
+        WriteLn(SuiteLang.T('Fuer manche Spiele fehlen die Profile - mit J am Anfang neu holen.','Profiles are missing for some games - answer J at the start to fetch them.'));
+      end;
+    finally
+      F.Free; games.Free; info.Free; names.Free; outl.Free; never.Free;
+    end;
   end;
 
 procedure GameMenu (n:integer);
@@ -1640,34 +2044,51 @@ procedure GameMenu (n:integer);
     repeat
       LoadGame(n,g);
       ClearScreen;
-      WriteLn('VPA64 Suite ',SuiteVersion,IfThen(DryRun,'   (Probelauf: Befehle werden nur angezeigt)',''));
+      WriteLn('VPA64 Suite ',SuiteVersion,IfThen(DryRun,T('   (Probelauf: Befehle werden nur angezeigt)','   (dry run: commands are only shown)'),''));
       WriteLn;
-      WriteLn('Spiel ',n,': ',g.Title,'   Host: ',g.Host,' ',g.HostId,'   Spieler: ',g.Player,
-              '   Zug: ',GameTurn(g),'   Status: ',g.Status);
-      if (Length(NextHost(g))>=7) and (Pos('T ',NextHost(g))>0) and (NextHost(g)[1] in ['0'..'9']) then
+      WriteLn(T('Spiel ','Game '),n,': ',g.Title,'   Host: ',g.Host,' ',g.HostId,T('   Spieler: ','   Player: '),g.Player,
+              T('   Zug: ','   Turn: '),GameTurn(g),'   Status: ',StatusText(g.Status));
+      if (Length(NextHost(g))>=7) and (Pos(T('T ','d '),NextHost(g))>0) and (NextHost(g)[1] in ['0'..'9']) then
       begin
-        Write('Naechster Hostlauf in ',NextHost(g),' (Tage Std:Min)');
-        if (g.NextHostAt<>'') and (g.NextHostAt[1] in ['0'..'9']) then Write(', am ',g.NextHostAt,' laut planets.nu beim letzten Holen');
+        Write(T('Naechster Hostlauf in ','Next host run in '),NextHost(g),T(' (Tage Std:Min)',' (days hrs:min)'));
+        if (g.NextHostAt<>'') and (g.NextHostAt[1] in ['0'..'9']) then Write(T(', am ',', on '),g.NextHostAt,T(' laut planets.nu beim letzten Holen',' according to planets.nu at the last fetch'));
         WriteLn;
       end
-      else if NextHost(g)<>'' then WriteLn('Naechster Hostlauf: ',NextHost(g));
-      WriteLn('Verzeichnis: ',GamePath(g));
-      if NewTurnThere(n,g) then WriteLn('Auf planets.nu liegt Zug ',SrvTurn[n],' bereit - mit [G] holen und spielen.');   { 0.15 }
-      if NewMsgThere(n,g) then WriteLn('Ein Mitspieler hat geschrieben - mit [M] lesen.');   { 0.19, 0.20 }
+      else if NextHost(g)<>'' then WriteLn(T('Naechster Hostlauf: ','Next host run: '),NextHost(g));
+      WriteLn(T('Verzeichnis: ','Folder: '),GamePath(g));
+      if NewTurnThere(n,g) then WriteLn(T('Auf planets.nu liegt Zug ','Turn '),SrvTurn[n],T(' bereit - mit [G] holen und spielen.',' is ready on planets.nu - fetch and play it with [G].'));   { 0.15 }
+      if NewMsgThere(n,g) then WriteLn(T('Ein Mitspieler hat geschrieben - mit [M] lesen.','A player has written - read it with [M].'));   { 0.19, 0.20 }
       WriteLn;
-      WriteLn('[G] Holen',IfThen(g.Randmax,IfThen(g.Randgen,', Randgen64, Randmax64',', Randmax64'),''),', spielen, hochladen (alles nacheinander)');
-      WriteLn('[T] Zug fertig melden (planets.nu; startet den Host, wo man das darf)');
+      if IsEN then
+        WriteLn('[G] Go: fetch',IfThen(g.Randmax,IfThen(g.Randgen,', Randgen64, Randmax64',', Randmax64'),''),', play, upload (all in a row)')
+      else
+        WriteLn('[G] Holen',IfThen(g.Randmax,IfThen(g.Randgen,', Randgen64, Randmax64',', Randmax64'),''),', spielen, hochladen (alles nacheinander)');
+      WriteLn(T('[T] Zug fertig melden (planets.nu; startet den Host, wo man das darf)',
+                '[T] Turn done (planets.nu; starts the host where allowed)'));
       WriteLn;
-      WriteLn('[H] Zug holen               [R] ',IfThen(g.Randgen,'Randgen64 + Randmax64','Randmax64 laufen lassen'));
-      WriteLn('[V] VPA64 starten           [U] Zug hochladen');
+      WriteLn(T('[H] Zug holen               [R] ','[H] Fetch turn (holen)      [R] '),IfThen(g.Randgen,'Randgen64 + Randmax64',T('Randmax64 laufen lassen','Run Randmax64')));
+      WriteLn(T('[V] VPA64 + hochladen       [U] Zug hochladen',
+                '[V] VPA64 + upload          [U] Upload turn'));
       WriteLn;
-      WriteLn('[L] Anmelden am Server      [S] Spieleliste vom Server');
-      WriteLn('[B] Sicherung jetzt         [E] randmax.ini bearbeiten');
-      WriteLn('[M] Nachrichten lesen',IfThen(NewMsgThere(n,g),' (NEU) ','       '),
-              IfThen(FileExists(VcrSim),'[K] Kampfsimulator (Kaempfe des Zugs)',''));
-      WriteLn('[P] Spielparameter in ',IniName,' bearbeiten');
+      WriteLn(T('[L] Anmelden am Server      [S] Spieleliste vom Server',
+                '[L] Log in to the server    [S] Server game list'));
+      WriteLn(T('[B] Sicherung jetzt         [E] randmax.ini bearbeiten',
+                '[B] Backup now              [E] Edit randmax.ini'));
+      WriteLn(T('[M] Nachrichten lesen','[M] Read messages    '),IfThen(NewMsgThere(n,g),T(' (NEU) ',' (NEW) '),'       '),
+              IfThen(FileExists(VcrSim),T('[K] Kampfsimulator (Kaempfe des Zugs)','[K] Combat simulator (battles of the turn)'),''));
+      WriteLn(T('[P] Spielparameter in ','[P] Edit game parameters in '),IniName,T(' bearbeiten',''));
+      WriteLn(T('[O] Einstellungen von VPA64 bearbeiten (VPA64.INI, Zusaetze, Fehlerliste)',
+                '[O] Options of VPA64 (VPA64.INI, add-ons, mistake list)'));
+      if g.Host='NU' then
+      begin
+        WriteLn(T('[I] Spielerprofile der Mitspieler neu holen (in VPA64: Alt-D, dann P)',
+                  '[I] Fetch the player profiles again (in VPA64: Alt-D, then P)'));   { 0.24 }
+        WriteLn(T('[#] Fehlende Zuege nachholen (gehostet, aber nie geholt)',
+                  '[#] Catch up on missing turns (hosted but never fetched)'));                 { 0.25 }
+      end;
       WriteLn;
-      WriteLn('[Z] Zurueck zur Spieleliste [Q] Ende');
+      WriteLn(T('[?] Anleitung','[?] Guide'));
+      WriteLn(T('[Z] Zurueck zur Spieleliste [Q] Ende','[Z] Back to the game list   [Q] Quit'));
       c:=UpperCase(Ask('? '));
       if c='' then Continue;                     { 0.9: empty input just shows the menu again }
       if c='G' then
@@ -1681,11 +2102,11 @@ procedure GameMenu (n:integer);
           begin
             Upload(n,g);                 { 0.20: says itself what comes next }
           end
-          else WriteLn('Nicht hochgeladen.');
+          else WriteLn(T('Nicht hochgeladen.','Not uploaded.'));
         end;
       end
       else if c='H' then Fetch(n,g)
-      else if c='V' then begin if Play(n,g) then PlayHint(g) end
+      else if c='V' then begin if Play(n,g) then Upload(n,g) end   { 0.37: after VPA64 always upload }
       else if c='R' then RunRandmax(g)
       else if c='U' then Upload(n,g)
       else if c='L' then Login(g)
@@ -1694,17 +2115,23 @@ procedure GameMenu (n:integer);
       else if c='T' then RunHost(n,g)
       else if c='M' then ShowMessages(n,g)          { 0.20 }
       else if (c='K') and FileExists(VcrSim) then StartVcrSim(g)   { 0.20 }
-      else if c='E' then Run('',ExePath(Editor),[IncludeTrailingPathDelimiter(GamePath(g))+'randmax.ini'])
-      else if c='P' then
-      begin
-        Run('',ExePath(Editor),[BaseDir+IniName]);
-        Ini.Free; Ini:=TIniFile.Create(BaseDir+IniName); Ini.CacheUpdates:=True; LoadGlobal;
+      else if c='E' then
+      begin                                       { 0.31: the settings editor }
+        InitRandmaxIni(g);
+        EditFile(IncludeTrailingPathDelimiter(GamePath(g))+'randmax.ini','randmax.ini.cat','');
       end
-      else if (c<>'Z') and (c<>'Q') then WriteLn('Unbekannte Eingabe: ',c);
+      else if c='?' then ShowGuide                { 0.31 }
+      else if c='O' then EditVpaIni(g)            { 0.21 }
+      else if c='I' then FetchPlayers(g,True)     { 0.24 }
+      else if c='#' then CatchUp(n,g)             { 0.25 }
+      else if c='P' then EditFile(BaseDir+IniName,'VPA64SUITE.INI.cat',GameSection(n))   { 0.31 }
+      else if (c<>'Z') and (c<>'Q') then WriteLn(T('Unbekannte Eingabe: ','Unknown input: '),c);
       if c='Q' then QuitAll:=True;
       { the next menu clears the screen: wait, so that the output can be read.
         0.11: not after VPA64 and the editor - there is nothing to read then }
-      if (c<>'Z') and (c<>'Q') and (c<>'E') and (c<>'P') and not ((c='V') and LastPlayOk and not (g.Status='geaendert') and not (g.Status='geaendert-fertig')) and (c<>'K') then Pause;
+      if (c<>'Z') and (c<>'Q') and (c<>'E') and (c<>'P') and (c<>'K') and (c<>'O') and (c<>'?') then Pause;
+      { 0.21: after the turn is marked done there is nothing left here: back to the list }
+      if (c='T') and (g.Status='fertig') then c:='Z';
     until (c='Z') or (c='Q');
   end;
 
@@ -1717,26 +2144,30 @@ procedure MainMenu;
       { 0.15: ask the server when the time has come (and once at the start) }
       if (AutoCheckMin>0) and ((LastCheck=0) or (SecondsBetween(Now,LastCheck)>=AutoCheckMin*60)) then
       begin
-        if LastCheck=0 then WriteLn('Frage planets.nu nach neuen Zuegen ...');
+        if LastCheck=0 then Write(T('Frage planets.nu nach neuen Zuegen ','Asking planets.nu for new turns '));
         CheckAllGames(False);
       end;
       ClearScreen;
-      WriteLn('VPA64 Suite ',SuiteVersion,IfThen(DryRun,'   (Probelauf: Befehle werden nur angezeigt)',''));
+      WriteLn('VPA64 Suite ',SuiteVersion,IfThen(DryRun,T('   (Probelauf: Befehle werden nur angezeigt)','   (dry run: commands are only shown)'),''));
       WriteLn('VPA (c) Alex V. Ivlev, VPA Team   Randmax (c) S. Pietsch, T. Voigt');
-      WriteLn('64-Bit-Neufassung 2026: Steffen Frey und Claude.ai');
+      WriteLn(T('64-Bit-Neufassung 2026: Steffen Frey und Claude.ai','64-bit rewrite 2026: Steffen Frey and Claude.ai'));
       WriteLn;
       ShowGames;
       WriteLn;
       if LastCheck>0 then
       begin
-        Write('planets.nu zuletzt gefragt um ',FormatDateTime('hh:nn',LastCheck));
-        if AutoCheckMin>0 then Write(', wieder in ',AutoCheckMin,' Min.');
-        WriteLn('   [A] jetzt fragen');
+        Write(T('planets.nu zuletzt gefragt um ','planets.nu last asked at '),FormatDateTime('hh:nn',LastCheck));
+        if AutoCheckMin>0 then Write(T(', wieder in ',', again in '),AutoCheckMin,' min.');
+        WriteLn(T('   [A] jetzt fragen','   [A] ask now'));
         WriteLn;
       end;
-      WriteLn('[Nr] Spiel waehlen   [N] Neues Spiel   [D] Spiel loeschen');
-      WriteLn('[I] VGAPSUIT.INI uebernehmen   [C] Einstellungen pruefen');
-      WriteLn('[P] ',IniName,' bearbeiten   [Q] Ende');
+      WriteLn(T('[Nr] Spiel waehlen   [N] Neues Spiel   [D] Spiel loeschen',
+                '[Nr] Choose a game (number)   [N] New game   [D] Delete game'));
+      WriteLn(T('[C] Einstellungen pruefen','[C] Check the settings'));   { 0.36: [I] VGAPSUIT.INI is gone }
+      WriteLn(T('[P] Einstellungen der Suite   [S] Statistik (Mitspieler)',
+                '[P] Settings of the suite   [S] Statistics (players)'));
+      WriteLn(T('[H] Anleitung   [L] Language: English   [Q] Ende',
+                '[H] Guide   [L] Sprache: Deutsch   [Q] Quit'));
       wait:=0;
       if AutoCheckMin>0 then
       begin
@@ -1751,40 +2182,71 @@ procedure MainMenu;
       else if c='N' then begin NewGame; Pause end
       else if c='D' then begin DeleteGame; Pause end
       else if c='A' then begin CheckAllGames(True) end
-      else if c='I' then begin ImportVgapSuit; Pause end
       else if c='C' then begin CheckSetup; Pause end
-      else if c='P' then
-      begin
-        Run('',ExePath(Editor),[BaseDir+IniName]);
-        Ini.Free; Ini:=TIniFile.Create(BaseDir+IniName); Ini.CacheUpdates:=True; LoadGlobal;
+      else if c='S' then begin Statistics; Pause end      { 0.29 }
+      else if c='P' then EditFile(BaseDir+IniName,'VPA64SUITE.INI.cat','')     { 0.31 }
+      else if (c='H') or (c='?') then ShowGuide                                 { 0.31 }
+      else if c='L' then
+      begin                                                                     { 0.31 }
+        if IsEN then Lang:='DE' else Lang:='EN';
+        PutStr('Global','Language',Lang);
       end
-      else if c<>'Q' then begin WriteLn('Unbekannte Eingabe: ',c); Pause end;
+      else if c<>'Q' then begin WriteLn(T('Unbekannte Eingabe: ','Unknown input: '),c); Pause end;
     until (c='Q') or QuitAll;
   end;
 
 var i : integer;
+    first : boolean;
+    c : string;
 begin
   BaseDir:=ExtractFilePath(ParamStr(0));
   for i:=1 to ParamCount do
     if UpperCase(ParamStr(i))='/DRY' then DryRun:=True;
   SaveConsole;
   SetConsoleIcon(True);
+  ConNormalWindow;              { 0.32: menus in a normal window, the views make it large }
   Ini:=TIniFile.Create(BaseDir+IniName);
   Ini.CacheUpdates:=True;
   LoadGlobal;
+  { 0.31: the very first start (no language yet) asks for the language and
+    shows the guide afterwards }
+  first:=Trim(Ini.ReadString('Global','Language',''))='';
+  if first then
+  begin
+    WriteLn('VPA64 Suite ',SuiteVersion);
+    repeat
+      WriteLn;
+      WriteLn('Sprache / Language:   [D] Deutsch   [E] English');
+      c:=UpperCase(Ask('? '));
+    until (c='D') or (c='E') or (c='Q') or Eof(Input);
+    if c='E' then Lang:='EN' else Lang:='DE';
+  end;
   if not FileExists(BaseDir+IniName) then
   begin
-    if FileExists(BaseDir+IniName+'.beispiel') then
+    if IsEN and FileExists(BaseDir+IniName+'.example') then
+    begin                       { 0.31: the English template }
+      CopyFileSimple(BaseDir+IniName+'.example',BaseDir+IniName);
+      Ini.Free; Ini:=TIniFile.Create(BaseDir+IniName); Ini.CacheUpdates:=True;
+      LoadGlobal; Lang:='EN';
+      WriteLn(IniName,' created from ',IniName,'.example.');
+    end
+    else if FileExists(BaseDir+IniName+'.beispiel') then
     begin                       { the template of the distribution, with remarks }
       CopyFileSimple(BaseDir+IniName+'.beispiel',BaseDir+IniName);
       Ini.Free; Ini:=TIniFile.Create(BaseDir+IniName); Ini.CacheUpdates:=True;
       LoadGlobal;
-      WriteLn(IniName,' aus ',IniName,'.beispiel angelegt.');
+      if first and (c='E') then Lang:='EN';
+      WriteLn(IniName,T(' aus ',' created from '),IniName,T('.beispiel angelegt.','.beispiel.'));
     end
     else begin
       SaveGlobalDefaults;
-      WriteLn(IniName,' mit Vorgaben angelegt.');
+      WriteLn(IniName,T(' mit Vorgaben angelegt.',' created with defaults.'));
     end;
+  end;
+  if first then
+  begin
+    PutStr('Global','Language',Lang);
+    if not DryRun then ShowGuide;
   end;
   MainMenu;
   SetConsoleIcon(False);

@@ -313,6 +313,7 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
         s1:=PlanName^[pn];
         Trim(s1);
         if s=s1 then Break;
+        if (Length(s1)>=19) and (Copy(s,1,Length(s1))=s1) then Break;   {4.1.30: name cut to 20 characters}
         inc(pn);
       end;
       if pn>NUM_PLANETS then Warning('Actual planet name ("'+LeftWord(s)+'") is unknown',Yes);

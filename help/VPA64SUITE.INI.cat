@@ -1,0 +1,293 @@
+# VPA64SUITE.INI.cat - settings of the VPA64 Suite (format: help/FORMAT.txt)
+# Defaults are the values of LoadGlobal / LoadGame in src/suite/vpa64suite.pas.
+
+@file      VPA64SUITE.INI
+@format    ini
+@title.de  Einstellungen der VPA64 Suite
+@title.en  VPA64 Suite settings
+
+@intro.de  VPA64SUITE.INI liegt neben vpa64suite.exe und gehört nur der Suite. Im Abschnitt [Global] stehen die Programme und Ordner, die für alle Spiele gelten; jedes Spiel hat einen eigenen Abschnitt [Game1], [Game2] … mit Server, Spielnummer, Spielernummer und den Schritten vor dem Spielen.
+@intro.de  Neue Spiele legt man am besten mit [N] in der Spieleliste an, dann stimmen die Abschnitte von selbst. Hier im Editor lässt sich danach alles anpassen. Werte, die die Suite selbst pflegt (Status, nächster Hostlauf, Anzahl der Spiele), sind nur zum Ansehen da.
+@intro.de  Die Suite ändert in der Datei immer nur einzelne Werte. Eigene Bemerkungen (Zeilen mit ";") bleiben stehen.
+@intro.en  VPA64SUITE.INI sits next to vpa64suite.exe and belongs to the suite alone. The [Global] section holds the programs and folders used for all games; each game has a section of its own, [Game1], [Game2] …, with the server, the game number, the player number and the steps before playing.
+@intro.en  New games are best created with [N] in the game list, so the sections come out right by themselves. Everything can be adjusted here afterwards. Values the suite keeps itself (status, next host run, number of games) are shown only.
+@intro.en  The suite only ever changes single values in the file. Your own remarks (lines with ";") stay.
+
+@group Allgemein | General
+
+== Global/Language
+type:      choice DE|EN
+default:   DE
+short.de:  Sprache der Suite (DE = Deutsch, EN = Englisch)
+short.en:  Language of the suite (DE = German, EN = English)
+de:        Sprache aller Menüs, Meldungen, der Anleitung (LIESMICH.md oder README.md) und dieses Editors. Beim allerersten Start fragt die Suite danach; in der Spieleliste wechselt [L] jederzeit.
+de:        VPA64 selbst ist immer englisch, wie das Original.
+en:        Language of all menus, messages, the guide (README.md or LIESMICH.md) and this editor. The suite asks for it on the very first start; [L] in the game list changes it at any time.
+en:        VPA64 itself is always in English, like the original.
+effect.de: Wirkt sofort nach dem Schließen des Editors.
+effect.en: Takes effect as soon as the editor is closed.
+
+== Global/FontSize
+type:      int 0 72
+default:   0
+short.de:  Schriftgröße von Anleitung und Editor (0 = wie die Konsole)
+short.en:  Text size of the guide and the editor (0 = as the console)
+de:        Höhe der Schrift in Bildpunkten, wenn die Anleitung oder dieser Editor das Fenster bildschirmgroß machen. Mit + und - lässt sie sich dort direkt ändern; die Suite merkt sich den Wert hier. 0 = die Schrift der Konsole bleibt, wie sie ist.
+de:        Gilt für die klassische Konsole. Im Windows Terminal ändert man die Schrift mit Strg + Plus / Minus, Vollbild mit F11.
+en:        Height of the font in pixels when the guide or this editor make the window as large as the screen. + and - change it right there; the suite keeps the value here. 0 = the console's font stays as it is.
+en:        Applies to the classic console. In Windows Terminal change the text size with Ctrl + Plus / Minus, full screen with F11.
+effect.de: Größere Zahl = größere Buchstaben, dafür weniger Zeilen auf dem Bildschirm.
+effect.en: Larger number = larger letters, but fewer lines on the screen.
+example:   20
+
+== Global/GuiFontSize
+type:      int 11 40
+default:   17
+short.de:  Schriftgröße der Fenster-Suite (vpa64suite-gui.exe)
+short.en:  Text size of the window suite (vpa64suite-gui.exe)
+de:        Größe der Schrift in der Fenster-Suite, ihrer Anleitung und diesem Editor. Strg + Plus / Minus (oder Strg + Mausrad) ändert sie direkt; die Suite merkt sich den Wert hier.
+en:        Size of the text in the window suite, its guide and this editor. Ctrl + Plus / Minus (or Ctrl + mouse wheel) changes it right there; the suite keeps the value here.
+effect.de: Größere Zahl = größere Buchstaben.
+effect.en: Larger number = larger letters.
+
+== Global/GamesDir
+type:      path
+default:   games
+short.de:  Ordner, in dem die Spielverzeichnisse liegen
+short.en:  Folder holding the game folders
+de:        Jedes Spiel hat ein eigenes Verzeichnis mit seinen Zug- und Ergebnisdateien. Diese Verzeichnisse liegen unter diesem Ordner. Ein Name ohne Laufwerk gilt relativ zum Ordner der Suite (Vorgabe: der Unterordner "games").
+de:        Wer schon einen VGA-Planets-Ordner mit Spielen hat, trägt ihn hier ein, z. B. D:\VGAP.
+en:        Every game has a folder of its own with its turn and result files. These folders live under this one. A name without a drive is relative to the suite's folder (default: the subfolder "games").
+en:        If you already have a VGA Planets folder with games, enter it here, e.g. D:\VGAP.
+effect.de: Die Suite sucht die Spiele danach dort. Vorhandene Spielverzeichnisse werden nicht verschoben.
+effect.en: The suite then looks for the games there. Existing game folders are not moved.
+example:   games
+example:   D:\VGAP
+
+== Global/VpaOptions
+type:      text
+default:   /FI
+short.de:  Wie VPA64 startet: Fenster oder Vollbild
+short.en:  How VPA64 starts: window or full screen
+de:        Leer = großes Fenster, /W = kleines Fenster 640×480, /FF = Vollbild ohne Ränder (Bild in die Breite gezogen), /FS = Vollbild 4:3 mit schwarzen Rändern, /FI = Vollbild 4:3, ganzzahlig vergrößert (schärfstes Bild). Mehrere Schalter mit Leerzeichen trennen.
+de:        Im Spiel wechselt Alt+Enter jederzeit zwischen Fenster und Vollbild.
+en:        Empty = large window, /W = small window 640×480, /FF = full screen without borders (picture stretched to the width), /FS = full screen 4:3 with black borders, /FI = full screen 4:3, scaled by whole numbers (sharpest picture). Separate several switches with spaces.
+en:        In the game Alt+Enter switches between window and full screen at any time.
+effect.de: Gilt beim nächsten Start von VPA64 aus der Suite.
+effect.en: Applies the next time the suite starts VPA64.
+example:   /FI
+
+== Global/AutoCheckMinutes
+type:      int 0 1440
+default:   10
+short.de:  Alle wie viele Minuten bei planets.nu nachfragen
+short.en:  How often (minutes) to ask planets.nu
+de:        Die Spieleliste fragt planets.nu so oft, ob bei einem Spiel ein neuer Zug bereitliegt oder ein Mitspieler geschrieben hat. Die Zeile des Spiels wird dann grün, und ein Ton erklingt. 0 = nie fragen (dann nur mit [A]). Kleinster Wert 2.
+en:        The game list asks planets.nu this often whether a new turn is ready in one of the games or a player has written. The game's line turns green and a sound plays. 0 = never ask (then only with [A]). Smallest value 2.
+effect.de: Gilt sofort.
+effect.en: Applies at once.
+
+== Global/BackupBeforeFetch
+type:      yesno
+default:   1
+short.de:  Vor jedem Holen eine Sicherung anlegen
+short.en:  Make a backup before every fetch
+de:        Vor jedem Holen eines Zugs packt die Suite das Spielverzeichnis als ZIP nach <Spiel>\ARCH. Damit lässt sich ein Zug wiederherstellen, wenn etwas schiefgeht.
+en:        Before fetching a turn the suite packs the game folder as a ZIP into <game>\ARCH, so a turn can be restored if something goes wrong.
+effect.de: 0 spart Platz, aber es gibt keine Sicherung mehr.
+effect.en: 0 saves space, but there is no backup any more.
+
+== Global/BackupKeyFiles
+type:      yesno
+default:   1
+short.de:  Zugangsdateien mit sichern (Sicherung nicht weitergeben)
+short.en:  Include the access files in the backup (do not share it)
+de:        Mit 1 kommen auch c2nu.ini und c2connect.ini in die Sicherung. Darin steht der Zugangsschlüssel zum Server; eine solche Sicherung darf man niemandem geben. Mit 0 fehlen sie, dann muss man sich nach einem Wiederherstellen mit [L] neu anmelden.
+en:        With 1, c2nu.ini and c2connect.ini go into the backup as well. They hold the access key to the server; such a backup must not be given to anyone. With 0 they are left out; after a restore you log in again with [L].
+
+@group Programme | Programs
+
+== Global/Vpa64
+type:      path
+default:   vpa64\vpa64.exe
+short.de:  Das Spielprogramm VPA64
+short.en:  The game program VPA64
+de:        Pfad zu vpa64.exe. Nur ändern, wenn VPA64 woanders liegt.
+en:        Path of vpa64.exe. Change it only if VPA64 lives somewhere else.
+
+== Global/Randmax64
+type:      path
+default:   randmax64\randmax64.exe
+short.de:  Randmax64 (setzt Steuern und Gebäude)
+short.en:  Randmax64 (sets taxes and structures)
+de:        Pfad zu randmax64.exe. Randmax64 läuft vor dem Spielen, wenn es beim Spiel eingeschaltet ist (Randmax=1).
+en:        Path of randmax64.exe. Randmax64 runs before playing when it is switched on for the game (Randmax=1).
+
+== Global/Randgen64
+type:      path
+default:   randgen64\randgen64.exe
+short.de:  Randgen64 (schreibt die Planetenzeilen für Randmax64)
+short.en:  Randgen64 (writes the planet lines for Randmax64)
+de:        Pfad zu randgen64.exe. Randgen64 läuft vor jedem Randmax64, wenn es beim Spiel eingeschaltet ist (Randgen=1).
+en:        Path of randgen64.exe. Randgen64 runs before every Randmax64 when it is switched on for the game (Randgen=1).
+
+== Global/Perl
+type:      path
+default:   perl.exe
+short.de:  Perl für c2nu.pl und c2connect.pl
+short.en:  Perl for c2nu.pl and c2connect.pl
+de:        perl.exe = das mitgelieferte Perl im Ordner perl\ (sonst das aus dem Suchpfad). Ein eigenes Perl mit vollem Pfad angeben, z. B. C:\Strawberry\perl\bin\perl.exe.
+en:        perl.exe = the Perl that comes with the suite in the perl\ folder (otherwise the one on the search path). Give your own Perl with its full path, e.g. C:\Strawberry\perl\bin\perl.exe.
+
+== Global/C2nu
+type:      path
+default:   c2nu\c2nu.pl
+short.de:  Skript für planets.nu
+short.en:  Script for planets.nu
+de:        Holt Züge von planets.nu, lädt sie hoch und meldet sie fertig.
+en:        Fetches turns from planets.nu, uploads them and marks them ready.
+
+== Global/C2connect
+type:      path
+default:   c2nu\c2connect.pl
+short.de:  Skript für PlanetsCentral
+short.en:  Script for PlanetsCentral
+de:        Holt und sendet Züge bei PlanetsCentral.
+en:        Fetches and sends turns at PlanetsCentral.
+
+== Global/Editor
+type:      path
+default:   notepad.exe
+short.de:  Texteditor für Taste X und alte Dateien
+short.en:  Text editor for key X and other files
+de:        Wird benutzt, wenn man im Einstellungs-Editor X drückt oder eine Datei ohne Beschreibung öffnet. Beispiele: notepad.exe, notepad++.exe oder ein voller Pfad.
+en:        Used when you press X in the settings editor or open a file without a description. Examples: notepad.exe, notepad++.exe or a full path.
+
+== Global/Count
+type:      readonly
+default:   0
+short.de:  Anzahl der Spiele (pflegt die Suite)
+short.en:  Number of games (kept by the suite)
+de:        Es gelten die Abschnitte [Game1] bis [Game<Count>]. [N] zählt hoch, [D] in der Spieleliste nimmt ein Spiel heraus und zählt herunter.
+en:        The sections [Game1] to [Game<Count>] are used. [N] counts up; [D] in the game list removes a game and counts down.
+
+# ----------------------------------------------------------------- games
+
+== Game*/Title
+type:      text
+short.de:  Name des Spiels in der Liste
+short.en:  Name of the game in the list
+de:        Frei wählbar, nur für die Anzeige.
+en:        Free to choose, only for display.
+
+== Game*/Host
+type:      choice NU|PCC|FILE
+default:   NU
+short.de:  Server: NU = planets.nu, PCC = PlanetsCentral, FILE = Dateien
+short.en:  Server: NU = planets.nu, PCC = PlanetsCentral, FILE = files
+de:        NU = planets.nu (über c2nu.pl), PCC = PlanetsCentral (über c2connect.pl), FILE = Ergebnis- und Zugdatei über Ordner (Mail, anderer Host).
+en:        NU = planets.nu (through c2nu.pl), PCC = PlanetsCentral (through c2connect.pl), FILE = result and turn file through folders (mail, another host).
+
+== Game*/HostId
+type:      text
+short.de:  Spielnummer bzw. Pfad auf dem Server
+short.en:  Game number or path on the server
+de:        NU: die Spielnummer, wie sie in der Adresse des Spiels auf planets.nu steht (z. B. 541612). PCC: der Pfad auf dem Server, z. B. u/benutzer/games/1-name. FILE: leer.
+en:        NU: the game number as it appears in the game's address on planets.nu (e.g. 541612). PCC: the path on the server, e.g. u/user/games/1-name. FILE: empty.
+example:   541612
+
+== Game*/Player
+type:      int 1 11
+short.de:  Eigene Spielernummer (Slot) 1–11
+short.en:  Your own player number (slot) 1–11
+de:        Die Nummer des eigenen Volks im Spiel. Bei planets.nu ist das der Slot, den man beim Beitritt bekommen hat (steht im Webclient unter den Spielern).
+en:        The number of your race in the game. On planets.nu this is the slot you got when you joined (shown among the players in the web client).
+
+== Game*/Dir
+type:      path
+short.de:  Spielverzeichnis (unter GamesDir oder voller Pfad)
+short.en:  Game folder (under GamesDir or a full path)
+de:        Name des Verzeichnisses, in dem die Dateien dieses Spiels liegen.
+en:        Name of the folder holding this game's files.
+
+== Game*/Randmax
+type:      yesno
+default:   0
+short.de:  Randmax64 vor dem Spielen laufen lassen
+short.en:  Run Randmax64 before playing
+de:        1 = vor jedem Spielen setzt Randmax64 Steuern, Gebäude und Friendly Codes nach den Regeln in randmax.ini (im Spielmenü mit [E] bearbeiten).
+en:        1 = before every game session Randmax64 sets taxes, structures and friendly codes by the rules in randmax.ini (edit with [E] in the game menu).
+effect.de: Die Routinearbeit auf allen Planeten ist erledigt, wenn VPA64 startet.
+effect.en: The routine work on all planets is done when VPA64 starts.
+
+== Game*/RandmaxOptions
+type:      text
+short.de:  Zusätzliche Schalter für Randmax64 (meist leer)
+short.en:  Extra switches for Randmax64 (mostly empty)
+de:        Siehe randmax64\randmax.htm.
+en:        See randmax64\randmax.htm.
+
+== Game*/Randgen
+type:      yesno
+default:   1
+short.de:  Randgen64 vor jedem Randmax64 laufen lassen
+short.en:  Run Randgen64 before every Randmax64
+de:        Randgen64 schreibt für jeden Planeten eine Zeile in randmax.ini (was gebaut und wie besteuert wird).
+en:        Randgen64 writes a line per planet into randmax.ini (what to build and how to tax).
+
+== Game*/RandgenOptions
+type:      text
+default:   -d21
+short.de:  Schalter für Randgen64
+short.en:  Switches for Randgen64
+de:        Siehe randgen64\LIESMICH.txt. Die Suite setzt -p<Spieler> selbst davor und hängt -s5 an, wenn hier kein -s steht.
+en:        See randgen64\README.txt. The suite puts -p<player> in front itself and adds -s5 if there is no -s here.
+example:   -d21 -o15 -s1
+
+== Game*/HostDays
+type:      days7
+short.de:  Hosttage, 7 Zeichen für So Mo Di Mi Do Fr Sa
+short.en:  Host days, 7 characters for Sun Mon Tue Wed Thu Fri Sat
+de:        Ein Buchstabe = an diesem Tag läuft der Host, "_" = kein Hostlauf. SMTWTFS = täglich, _M_W_F_ = Mo/Mi/Fr. Leer = keine Restzeit-Anzeige. Bei planets.nu trägt die Suite den nächsten Hostlauf ohnehin selbst ein (NextHost).
+en:        A letter = the host runs on that day, "_" = no host. SMTWTFS = daily, _M_W_F_ = Mon/Wed/Fri. Empty = no remaining-time display. For planets.nu the suite enters the next host run itself anyway (NextHost).
+example:   SMTWTFS
+
+== Game*/HostTime
+type:      time
+short.de:  Uhrzeit des Hostlaufs (Ortszeit)
+short.en:  Time of the host run (local time)
+de:        hh:mm, z. B. 03:45.
+en:        hh:mm, e.g. 03:45.
+
+== Game*/Inbox
+type:      path
+short.de:  Nur FILE: Ordner, in dem die Ergebnisdatei ankommt
+short.en:  FILE only: folder where the result file arrives
+de:        Zum Beispiel der Ordner, in den das Mailprogramm Anhänge legt.
+en:        For example the folder your mail program saves attachments to.
+
+== Game*/RstFile
+type:      text
+short.de:  Nur FILE: Name der Ergebnisdatei, z. B. player4.rst
+short.en:  FILE only: name of the result file, e.g. player4.rst
+
+== Game*/Outbox
+type:      path
+short.de:  Nur FILE: Ordner für die fertige Zugdatei
+short.en:  FILE only: folder for the finished turn file
+de:        [U] kopiert die TRN-Datei hierher.
+en:        [U] copies the TRN file here.
+
+== Game*/Status
+type:      readonly
+short.de:  Stand des Zugs (pflegt die Suite)
+short.en:  State of the turn (kept by the suite)
+de:        neu, übernommen, geholt, gespielt, gesendet, überarbeitet, hostlauf, fertig.
+en:        new, imported, fetched, played, sent, revised, host run, done (written in German in the file).
+
+== Game*/NextHost
+type:      readonly
+short.de:  Nächster Hostlauf laut planets.nu (pflegt die Suite)
+short.en:  Next host run according to planets.nu (kept by the suite)
+de:        Trägt die Suite nach jedem Holen ein. Gilt vor HostDays/HostTime, solange er in der Zukunft liegt.
+en:        Entered by the suite after every fetch. It takes precedence over HostDays/HostTime while it lies in the future.

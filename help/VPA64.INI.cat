@@ -1,0 +1,945 @@
+# VPA64 Suite - Einstellungskatalog fuer VPA64.INI
+# Quelle: VPA64-Quellcode (vpa/config.pas ReadConfigFile, vpa/extfeat.pas
+# ExtFeatReadConfigFileHook, vpa/screen.pas, vpa/rst_trn.pas, vpa/messages.pas,
+# vpa/vpainit.pas). Vorgaben (default) sind die Werte im Code, wenn die Zeile
+# fehlt - die mitgelieferte VPA64.INI setzt einige davon anders.
+#
+# Hinweise fuer den Editor:
+# - VPA64 liest die Datei nur beim Start (StartVPA -> ReadConfig1); VPA64
+#   schreibt sie nie selbst.
+# - Ein/Aus: VPA64 versteht Yes/On/True (bei ShowMapBorder, ShowCheckMark,
+#   ShowScoreValue, AutoDisapprove, ConfirmNotes, ShowColonistPrediction nur
+#   Yes/On); alles andere ist Aus. "1" ist also AUS.
+# - Schluessel mit "/" bzw. "*" im Namen: Colors/HighLight/, HighLight_ und
+#   HighLight* sind drei feste Schluessel. Der Schluessel "HighLight*" ist
+#   KEIN Platzhalter; er steht deshalb hinter den beiden anderen.
+#   Abschnitt und Schluessel bei "==" am ERSTEN "/" trennen.
+# - VPA64 nimmt in VPA64.INI auch die Abschnitte [HConfig], [PHost], [Races],
+#   [Data] und [Map] an (gleicher Leser wie HCONFIG.INI usw.). Das sind
+#   Spielregeln, die VPA64 aus den Spieldateien holt; sie gehoeren nicht in
+#   VPA64.INI und sind hier nicht beschrieben.
+
+@file      VPA64.INI
+@format    ini
+@title.de  Einstellungen von VPA64
+@title.en  VPA64 settings
+@intro.de  VPA64.INI legt fest, wie VPA64 aussieht und sich bedienen lässt: Farben, Karte, Maus, Anzeigen im Planeten- und Schiffsfenster, Hilfsfunktionen beim Kurssetzen.
+@intro.de  Die Datei liegt im Ordner von VPA64 und gilt für alle Spiele. Liegt im Spielordner zusätzlich eine VPA64.INI, liest VPA64 sie danach; ihre Werte gelten dann nur für dieses Spiel.
+@intro.de  VPA64 liest die Datei nur beim Start. Eine Änderung wirkt deshalb erst beim nächsten Start von VPA64 – ein laufendes VPA64 vorher beenden.
+@intro.de  Fehlt eine Zeile, nimmt VPA64 den hier genannten Vorgabewert. Farben sind Nummern von 0 bis 15 (die alte 16-Farben-Palette).
+@intro.en  VPA64.INI controls how VPA64 looks and behaves: colours, the map, the mouse, what the planet and ship panels show, and helpers for setting courses.
+@intro.en  The file lives in the VPA64 folder and applies to all games. If the game folder holds a VPA64.INI as well, VPA64 reads it afterwards; its values then apply to that game only.
+@intro.en  VPA64 reads the file only at start-up, so a change takes effect the next time VPA64 starts – close a running VPA64 first.
+@intro.en  If a line is missing, VPA64 uses the default named here. Colours are numbers from 0 to 15 (the classic 16-colour palette).
+
+# ---------------------------------------------------------------------------
+@group Farben: Infofeld rechts | Colours: info panel on the right
+# ---------------------------------------------------------------------------
+
+== Colors/PlanetInfo
+type:      color
+default:   10
+short.de:  Text im Planetenfenster (aktuelle Daten)
+short.en:  Planet panel text (current data)
+de:        Farbe der Planetendaten im Infofeld rechts neben der Karte, wenn die Daten aus diesem Zug stammen.
+en:        Colour of the planet data in the info panel to the right of the map when the data is from this turn.
+effect.de: Planetenwerte von diesem Zug erscheinen in dieser Farbe (Vorgabe hellgrün).
+effect.en: Planet values from this turn appear in this colour (default light green).
+
+== Colors/OldPlanetInfo
+type:      color
+default:   2
+short.de:  Text im Planetenfenster (alte Daten)
+short.en:  Planet panel text (old data)
+de:        Farbe der Planetendaten, wenn sie aus einem früheren Zug stammen (z. B. ein fremder Planet, den man vor Zügen gesehen hat).
+en:        Colour of planet data that is from an earlier turn (for example an enemy planet seen some turns ago).
+effect.de: So erkennt man auf einen Blick, ob die angezeigten Werte veraltet sind (Vorgabe grün).
+effect.en: Lets you see at a glance that the values shown are out of date (default green).
+
+== Colors/BaseInfo
+type:      color
+default:   9
+short.de:  Text im Sternenbasis-Fenster
+short.en:  Starbase panel text
+de:        Farbe der Angaben zur Sternenbasis im Infofeld und in den Basis-Menüs.
+en:        Colour of starbase information in the info panel and in the starbase menus.
+effect.de: Ändert die Schriftfarbe aller Basis-Angaben (Vorgabe hellblau).
+effect.en: Changes the text colour of all starbase information (default light blue).
+
+== Colors/ShipInfo
+type:      color
+default:   3
+short.de:  Text im Schiffsfenster
+short.en:  Ship panel text
+de:        Farbe der Schiffsdaten im Infofeld (Name, Ladung, Treibstoff, Ziel …).
+en:        Colour of the ship data in the info panel (name, cargo, fuel, destination …).
+effect.de: Ändert die Schriftfarbe im Schiffsfenster (Vorgabe cyan).
+effect.en: Changes the text colour of the ship panel (default cyan).
+
+== Colors/StormInfo
+type:      color
+default:   2
+short.de:  Text bei Ionenstürmen
+short.en:  Ion storm panel text
+de:        Farbe der Angaben im Infofeld, wenn ein Ionensturm gewählt ist.
+en:        Colour of the info panel text when an ion storm is selected.
+effect.de: Nur die Schrift im Infofeld; die Sturmkreise auf der Karte stellen WeakStorm, ModerateStorm und DangerousStorm ein.
+effect.en: Only the info panel text; the storm circles on the map are set by WeakStorm, ModerateStorm and DangerousStorm.
+
+== Colors/WormInfo
+type:      color
+default:   5
+short.de:  Text bei Wurmlöchern
+short.en:  Wormhole panel text
+de:        Farbe der Angaben im Infofeld, wenn ein Wurmloch gewählt ist (Mittelpunkt, Masse, Radius, Stabilität).
+en:        Colour of the info panel text when a wormhole is selected (centre, mass, radius, stability).
+effect.de: Nur die Schrift im Infofeld; das Wurmloch auf der Karte färbt der Schlüssel Wormhole.
+effect.en: Only the info panel text; the wormhole on the map is coloured by the key Wormhole.
+
+== Colors/UfoInfo
+type:      color
+default:   5
+short.de:  Text bei UFOs und Sternhaufen
+short.en:  UFO and star cluster panel text
+de:        Farbe der Angaben im Infofeld für UFOs und – bei planets.nu – für Sternhaufen, Nebel und ähnliche Objekte.
+en:        Colour of the info panel text for UFOs and – on planets.nu – for star clusters, nebulas and similar objects.
+effect.de: Ändert die Schrift dieser Angaben (Vorgabe magenta).
+effect.en: Changes the text of that information (default magenta).
+
+# ---------------------------------------------------------------------------
+@group Farben: Karte | Colours: map
+# ---------------------------------------------------------------------------
+
+== Colors/NeutralPlanet
+type:      color
+default:   15
+short.de:  Planeten ohne Besitzer
+short.en:  Unowned planets
+de:        Farbe der Planeten auf der Karte, die niemandem gehören (oder deren Besitzer unbekannt ist).
+en:        Map colour of planets that belong to nobody (or whose owner is unknown).
+effect.de: Freie Planeten erscheinen auf der Karte in dieser Farbe (Vorgabe weiß).
+effect.en: Free planets appear on the map in this colour (default white).
+
+== Colors/WeakStorm
+type:      color
+default:   2
+short.de:  Schwacher Ionensturm (unter 50 MeV)
+short.en:  Weak ion storm (below 50 MeV)
+de:        Farbe eines Ionensturms mit weniger als 50 MeV auf der Karte.
+en:        Map colour of an ion storm below 50 MeV.
+effect.de: Schwache, harmlose Stürme sind an dieser Farbe zu erkennen (Vorgabe grün).
+effect.en: Weak, harmless storms are shown in this colour (default green).
+
+== Colors/ModerateStorm
+type:      color
+default:   14
+short.de:  Mittlerer Ionensturm (50–149 MeV)
+short.en:  Moderate ion storm (50–149 MeV)
+de:        Farbe eines Ionensturms von 50 bis 149 MeV auf der Karte.
+en:        Map colour of an ion storm of 50 to 149 MeV.
+effect.de: Mittlere Stürme erscheinen in dieser Farbe (Vorgabe gelb).
+effect.en: Moderate storms appear in this colour (default yellow).
+
+== Colors/DangerousStorm
+type:      color
+default:   4
+short.de:  Gefährlicher Ionensturm (ab 150 MeV)
+short.en:  Dangerous ion storm (150 MeV and more)
+de:        Farbe eines Ionensturms ab 150 MeV auf der Karte. Solche Stürme können Schiffe beschädigen oder ihre Tarnung aufheben.
+en:        Map colour of an ion storm of 150 MeV or more. Such storms can damage ships or break their cloak.
+effect.de: Gefährliche Stürme erscheinen in dieser Farbe (Vorgabe rot).
+effect.en: Dangerous storms appear in this colour (default red).
+
+== Colors/Wormhole
+type:      color
+default:   12
+short.de:  Wurmlöcher auf der Karte
+short.en:  Wormholes on the map
+de:        Farbe der Wurmlöcher und der gestrichelten Verbindungslinie zwischen den beiden Enden eines Wurmlochs.
+en:        Colour of wormholes and of the dashed line joining the two ends of a wormhole.
+effect.de: Wurmlöcher und ihre Verbindungen erscheinen in dieser Farbe (Vorgabe hellrot).
+effect.en: Wormholes and their links appear in this colour (default light red).
+
+== Colors/FlyPath
+type:      color
+default:   5
+short.de:  Kurslinien der Schiffe
+short.en:  Ship course lines
+de:        Farbe der Linie vom Schiff zu seinem Ziel (der Wegpunkt, den man im planets.nu-Client als Flugbahn sieht).
+en:        Colour of the line from a ship to its destination (the waypoint you see as the flight path in the planets.nu client).
+effect.de: Alle Kurslinien auf der Karte erscheinen in dieser Farbe (Vorgabe magenta).
+effect.en: All course lines on the map appear in this colour (default magenta).
+
+== Colors/TowPath
+type:      color
+default:   14
+short.de:  Kurslinien beim Schleppen
+short.en:  Course lines when towing
+de:        Farbe der Kurslinie eines Schiffs, das ein anderes schleppt.
+en:        Colour of the course line of a ship that tows another ship.
+effect.de: Schlepp-Kurse heben sich von normalen Kursen ab (Vorgabe gelb).
+effect.en: Towing courses stand out from normal courses (default yellow).
+
+== Colors/Trace
+type:      color
+default:   5
+short.de:  Spur der letzten Züge
+short.en:  Trail of the last turns
+de:        Farbe der Spur, die zeigt, wo ein Schiff in den letzten Zügen war (Umschalt-T schaltet die Spuren ein und aus).
+en:        Colour of the trail that shows where a ship was in the last turns (Shift-T switches trails on and off).
+effect.de: Die Spur der Schiffe erscheint in dieser Farbe (Vorgabe magenta).
+effect.en: Ship trails appear in this colour (default magenta).
+
+== Colors/DistLine
+type:      color
+default:   6
+short.de:  Linie zum Entfernung messen
+short.en:  Distance measuring line
+de:        Farbe der gestrichelten Linie, mit der VPA64 eine Entfernung auf der Karte misst.
+en:        Colour of the dashed line VPA64 uses to measure a distance on the map.
+effect.de: Die Messlinie erscheint in dieser Farbe (Vorgabe braun).
+effect.en: The measuring line appears in this colour (default brown).
+
+== Colors/Connection
+type:      color
+default:   8
+short.de:  Verbindungslinien zwischen Planeten
+short.en:  Connection lines between planets
+de:        Farbe der Linien zwischen Planeten, die näher als ConnectionDist beieinander liegen (Umschalt-L schaltet sie ein und aus).
+en:        Colour of the lines between planets that are closer than ConnectionDist (Shift-L switches them on and off).
+effect.de: Die Planetenverbindungen erscheinen in dieser Farbe (Vorgabe dunkelgrau).
+effect.en: The planet connections appear in this colour (default dark grey).
+
+# ---------------------------------------------------------------------------
+@group Farben: Nachrichten | Colours: messages
+# ---------------------------------------------------------------------------
+
+== Colors/Message
+type:      color
+default:   3
+short.de:  Nachrichtenfenster
+short.en:  Message window
+de:        Grundfarbe des Nachrichtenfensters (Kopfzeilen, Tasten-Hinweise, Fragen wie „Save? Y/N“).
+en:        Base colour of the message window (headers, key hints, questions such as “Save? Y/N”).
+effect.de: Ändert die Farbe dieser Texte (Vorgabe cyan).
+effect.en: Changes the colour of these texts (default cyan).
+
+== Colors/HighLight/
+type:      color
+default:   14
+short.de:  Hervorhebung /so/ in Nachrichten
+short.en:  Highlight /like this/ in messages
+de:        Text in Nachrichten, der zwischen zwei Schrägstrichen steht (/so/), zeigt VPA64 in dieser Farbe.
+en:        Message text between two slashes (/like this/) is shown by VPA64 in this colour.
+effect.de: Hervorhebungen mit / / werden farbig (Vorgabe gelb).
+effect.en: Highlights with / / are coloured (default yellow).
+
+== Colors/HighLight_
+type:      color
+default:   15
+short.de:  Hervorhebung _so_ in Nachrichten
+short.en:  Highlight _like this_ in messages
+de:        Text in Nachrichten, der zwischen zwei Unterstrichen steht (_so_), zeigt VPA64 in dieser Farbe.
+en:        Message text between two underscores (_like this_) is shown by VPA64 in this colour.
+effect.de: Hervorhebungen mit _ _ werden farbig (Vorgabe weiß).
+effect.en: Highlights with _ _ are coloured (default white).
+
+# Fester Schluessel "HighLight*" (Stern gehoert zum Namen, kein Platzhalter).
+== Colors/HighLight*
+type:      color
+default:   13
+short.de:  Hervorhebung *so* in Nachrichten
+short.en:  Highlight *like this* in messages
+de:        Text in Nachrichten, der zwischen zwei Sternchen steht (*so*), zeigt VPA64 in dieser Farbe.
+en:        Message text between two asterisks (*like this*) is shown by VPA64 in this colour.
+effect.de: Hervorhebungen mit * * werden farbig (Vorgabe hellmagenta).
+effect.en: Highlights with * * are coloured (default light magenta).
+
+# ---------------------------------------------------------------------------
+@group Farben: eigene, verbündete, feindliche Rassen | Colours: own, allied, enemy races
+# ---------------------------------------------------------------------------
+
+== Colors/Profile
+type:      text
+default:   Own,9,11,2,3
+short.de:  Farbprofil: Name,Planet,Basis,Schiff,Minen
+short.en:  Colour profile: name,planet,base,ship,mines
+de:        Ein Farbprofil legt vier Farben fest: für Planeten, Sternenbasen, Schiffe und Minenfelder einer Rasse. Form: Name,Planetenfarbe,Basisfarbe,Schiffsfarbe,Minenfarbe. Die Zeile darf mehrmals vorkommen, je Profil eine.
+de:        Fest eingebaut sind Own (eigene Rasse: 9,11,2,3), Enemy (Gegner: 14,12,12,5) und Ally (Verbündete, deren Daten man bekommt: 5,13,7,3). Eine Zeile mit demselben Namen ersetzt das eingebaute Profil; neue Namen kann man mit RaceColor1…11 einer Rasse zuweisen.
+en:        A colour profile sets four colours: for the planets, starbases, ships and minefields of a race. Form: name,planet colour,base colour,ship colour,mine colour. The line may appear several times, one per profile.
+en:        Built in are Own (your race: 9,11,2,3), Enemy (opponents: 14,12,12,5) and Ally (allies whose data you receive: 5,13,7,3). A line with the same name replaces the built-in profile; new names can be given to a race with RaceColor1…11.
+effect.de: Bestimmt, in welchen Farben eigene, verbündete und gegnerische Objekte auf der Karte erscheinen.
+effect.en: Decides the colours in which your own, allied and enemy objects appear on the map.
+example:   Ally,4,10,3,11
+
+# unsicher: VPA64 liest RaceColor auch aus VPA64.INI, die Datei
+# VPA64CLR<Spieler>.INI im Spielordner wird aber danach gelesen und beim ersten
+# Start (Schreibmodus) mit Own/Ally/Enemy fuer alle Rassen angelegt - sie
+# ueberschreibt dann die Werte aus VPA64.INI.
+== Colors/RaceColor*
+type:      text
+default:
+short.de:  Farbprofil für Rasse 1…11 (Own, Ally, Enemy …)
+short.en:  Colour profile for race 1…11 (Own, Ally, Enemy …)
+de:        RaceColor1 bis RaceColor11 weisen einer Rassennummer (Spielerplatz) ein Farbprofil aus Profile zu, z. B. RaceColor5 = Ally.
+de:        Ohne Eintrag bekommt die eigene Rasse Own, Rassen mit Datenaustausch Ally und alle anderen Enemy. Für jedes Spiel legt VPA64 dafür die Datei VPA64CLR<Spieler>.INI im Spielordner an; deren Einträge gelten vor denen hier.
+en:        RaceColor1 to RaceColor11 give a race number (player slot) a colour profile from Profile, e.g. RaceColor5 = Ally.
+en:        Without an entry your own race gets Own, races you exchange data with get Ally and all others Enemy. For each game VPA64 creates the file VPA64CLR<player>.INI in the game folder for this; its entries take priority over the ones here.
+effect.de: Färbt die Objekte einer bestimmten Rasse anders, etwa einen Bündnispartner, mit dem man keine Daten tauscht.
+effect.en: Colours the objects of a particular race differently, e.g. an ally you do not exchange data with.
+example:   Ally
+
+# ---------------------------------------------------------------------------
+@group Karte und Maus | Map and mouse
+# ---------------------------------------------------------------------------
+
+== Interface/AutoScroll
+type:      onoff
+default:   On
+short.de:  Karte verschiebt sich am Kartenrand
+short.en:  Map scrolls at the map edge
+de:        Bewegt man die Maus an den Rand der Karte, verschiebt VPA64 die Karte in diese Richtung (wie ein Rechtsklick dort).
+en:        Moving the mouse to the edge of the map makes VPA64 scroll the map in that direction (like a right click there).
+effect.de: An: Karte wandert mit, sobald die Maus den Rand berührt. Aus: Verschieben nur mit Rechtsklick oder Tasten – angenehmer, wenn die Karte ungewollt „wegläuft“.
+effect.en: On: the map follows as soon as the mouse touches the edge. Off: scroll only with a right click or keys – nicer if the map keeps “running away”.
+
+== Interface/StickyMouse
+type:      onoff
+default:   On
+short.de:  Mauszeiger bleibt am gewählten Objekt haften
+short.en:  Mouse pointer sticks to the selected object
+de:        Ist ein Objekt gewählt, bleibt der Mauszeiger bei kleinen Bewegungen (unter 2 Bildpunkten) auf diesem Objekt stehen.
+en:        When an object is selected, the mouse pointer stays on it during small movements (less than 2 pixels).
+effect.de: An: ein leichtes Zittern der Maus wählt nicht gleich ein anderes Objekt. Aus: der Zeiger folgt jeder Bewegung.
+effect.en: On: a slight wobble of the mouse does not select another object. Off: the pointer follows every movement.
+
+== Interface/LargePlanets
+type:      onoff
+default:   On
+short.de:  Planeten beim Vergrößern als kleines Kreuz
+short.en:  Planets as a small cross when zoomed in
+de:        Zeichnet Planeten in vergrößerter Kartenansicht als kleines Kreuz aus fünf Punkten statt als einzelnen Punkt. Planeten mit Sternenbasis sind immer groß.
+en:        Draws planets as a small cross of five dots instead of a single dot when the map is zoomed in. Planets with a starbase are always large.
+effect.de: An: Planeten sind beim Zoomen besser zu sehen und anzuklicken. In der Gesamtansicht ändert sich nichts.
+effect.en: On: planets are easier to see and click when zoomed. Nothing changes in the full-map view.
+
+== Interface/PlanetNames
+type:      onoff
+default:   On
+short.de:  Planetennamen statt Nummern
+short.en:  Planet names instead of numbers
+de:        Zeigt in Listen, Menüs und Texten den Namen eines Planeten. Aus: VPA64 nennt nur die Nummer („Planet 123“).
+en:        Shows the planet name in lists, menus and texts. Off: VPA64 only gives the number (“Planet 123”).
+effect.de: Aus ist praktisch, wenn man mit Planetennummern arbeitet, wie sie auch der planets.nu-Client neben dem Namen zeigt.
+effect.en: Off is handy if you work with planet numbers, as the planets.nu client also shows them next to the name.
+
+== Interface/SmallFont
+type:      onoff
+default:   On
+short.de:  Kleine Schrift für Beschriftungen auf der Karte
+short.en:  Small font for labels on the map
+de:        Beschriftet die Karte (Planetennamen, Marker, Texte im Baubildschirm-Plan) mit einer kleinen Schrift statt mit der normalen Bildschirmschrift.
+en:        Labels the map (planet names, markers, texts on the build-screen map) with a small font instead of the normal screen font.
+effect.de: An: mehr Platz auf der Karte, Namen überdecken sich seltener. Aus: größere, leichter lesbare Beschriftung.
+effect.en: On: more room on the map, names overlap less. Off: larger, easier-to-read labels.
+
+== Interface/ShowMapBorder
+type:      onoff
+default:   On
+short.de:  Nahtlinie auf runden (Wrap-)Karten
+short.en:  Seam line on wrap-around maps
+de:        Zeichnet auf Karten, die an den Rändern zusammenhängen (planets.nu: „sphere“/Wrap), eine dunkelgraue gestrichelte Linie dort, wo der Kartenrand liegt.
+en:        On maps whose edges join (planets.nu: “sphere”/wrap), draws a dark grey dashed line where the map edge lies.
+effect.de: Man sieht, wo die Karte „umklappt“. Auf normalen Karten ohne Wrap ändert sich nichts.
+effect.en: Shows where the map “wraps”. Nothing changes on normal maps without wrap.
+
+== Interface/ConnectionDist
+type:      int 1 1000
+default:   9
+short.de:  Reichweite der Planetenverbindungen (Umschalt-L)
+short.en:  Range of planet connections (Shift-L)
+de:        Umschalt-L verbindet alle Planeten, die höchstens so weit auseinander liegen, mit einer Linie. Werte unter 10 sind ein Warpfaktor (Warp × Warp Lichtjahre, 9 = 81 Lj = ein Zug mit Warp 9), ab 10 sind es Lichtjahre.
+de:        Mit Strg-L kann man im Spiel vorübergehend eine andere Reichweite wählen.
+en:        Shift-L joins all planets that are at most this far apart with a line. Values below 10 are a warp factor (warp × warp light years, 9 = 81 ly = one turn at warp 9), 10 and above are light years.
+en:        Ctrl-L chooses another range for the moment while playing.
+effect.de: Zeigt auf einen Blick, welche Planeten in einem Zug erreichbar sind – hilfreich zum Planen von Versorgungswegen.
+effect.en: Shows at a glance which planets can be reached in one turn – helpful for planning supply routes.
+example:   9
+
+== Interface/AltWormholes
+type:      onoff
+default:   Off
+short.de:  Mehr Angaben zu Wurmlöchern
+short.en:  More wormhole information
+de:        Zeigt im Wurmloch-Fenster zusätzlich Stabilität im Klartext, Erkennungsradius und Länge des Wurmlochs (bei PHost auch die Reisezeit) und zeichnet die Verbindung der beiden Enden anders.
+de:        Aus: VPA64 prüft beim neuen Zug außerdem selbst, welche Wurmlöcher Schiffe benutzt haben könnten (alte Rechenweise).
+en:        Shows stability in words, detection radius and length of the wormhole (on PHost also the travel time) in the wormhole panel, and draws the link between both ends differently.
+en:        Off: VPA64 also checks on a new turn which wormholes ships might have used (old method).
+effect.de: An: ausführlichere Wurmloch-Anzeige. Die mitgelieferte VPA64.INI schaltet es ein.
+effect.en: On: more detailed wormhole display. The VPA64.INI in the package switches it on.
+
+== Interface/ScreenSaverTime
+type:      int 0 120
+default:   5
+short.de:  Bildschirmschoner nach … Minuten (0 = aus)
+short.en:  Screen saver after … minutes (0 = off)
+de:        Nach so vielen Minuten ohne Taste und Mausbewegung startet VPA64 seinen eigenen Bildschirmschoner. 0 schaltet ihn ab.
+en:        After this many minutes without a key press or mouse movement VPA64 starts its own screen saver. 0 switches it off.
+effect.de: Eine Taste oder die Maus beendet den Schoner; der Zug bleibt unverändert.
+effect.en: A key or the mouse ends the screen saver; the turn is unchanged.
+
+# ---------------------------------------------------------------------------
+@group Schiffe und Kurs | Ships and courses
+# ---------------------------------------------------------------------------
+
+== Interface/KeepWayPoints
+type:      onoff
+default:   Off
+short.de:  Ziel eigener Schiffe im neuen Zug festhalten
+short.en:  Keep own ships’ destinations in the new turn
+de:        Ist ein eigenes Schiff noch unterwegs, rechnet VPA64 beim Einlesen eines neuen Zuges den Wegpunkt so um, dass das Schiff weiter genau auf das alte Ziel zufliegt. Schiffe mit Mission Intercept bleiben unberührt.
+en:        If one of your ships is still under way, VPA64 recalculates its waypoint when reading a new turn so that the ship keeps heading for exactly the same destination. Ships on an Intercept mission are left alone.
+effect.de: An: lange Flüge muss man nicht jeden Zug neu setzen; VPA64 kann dabei auch den Warp für Hyperspringer anpassen. Wirkt nur, wenn VPA64 den Zug zum ersten Mal einliest.
+effect.en: On: long flights need not be set again every turn; VPA64 may also adjust the warp of hyperjumpers. Works only when VPA64 reads the turn for the first time.
+
+== Interface/AutoUseGravity
+type:      onoff
+default:   Off
+short.de:  Ziel automatisch in den Schwerkraftbrunnen legen
+short.en:  Put the destination into the gravity well automatically
+de:        Setzt man mit der Maus ein Ziel nahe einem Planeten, legt VPA64 den Wegpunkt so, dass der Schwerkraftbrunnen des Planeten das Schiff hineinzieht – das spart Weg. Gilt nur, wenn das Spiel Schwerkraftbrunnen hat, nicht bei Warp 1 und nicht für Hypersprünge.
+en:        When you set a destination near a planet with the mouse, VPA64 places the waypoint so that the planet’s gravity well pulls the ship in – this saves distance. Only if the game has gravity wells, not at warp 1 and not for hyperjumps.
+effect.de: An: Schiffe kommen oft einen Zug früher an. Die mitgelieferte VPA64.INI schaltet es ein.
+effect.en: On: ships often arrive one turn earlier. The VPA64.INI in the package switches it on.
+
+== Interface/OptimizeFuel
+type:      onoff
+default:   Off
+short.de:  Beim Kurssetzen sparsamsten Warp wählen
+short.en:  Choose the most economical warp when setting a course
+de:        Beim Setzen eines Ziels auf einem Planeten wählt VPA64 den niedrigsten Warp, mit dem das Schiff gleich schnell (gleiche Zahl an Zügen) ankommt, aber weniger Treibstoff braucht. Bei Zielen im freien Raum und bei Intercept nimmt es den „sicheren“ Warp des Antriebs.
+de:        Aus: VPA64 setzt den Warp nur, wenn er vorher 0 war (dann den sicheren Warp).
+en:        When setting a destination on a planet, VPA64 chooses the lowest warp that gets the ship there just as fast (same number of turns) but with less fuel. For destinations in open space and for Intercept it uses the engine’s “safe” warp.
+en:        Off: VPA64 sets the warp only if it was 0 before (to the safe warp).
+effect.de: An: VPA64 ändert bei jedem neuen Ziel den Warp – weniger Treibstoffverbrauch, aber man sollte den Warp danach kurz prüfen.
+effect.en: On: VPA64 changes the warp with every new destination – less fuel used, but check the warp afterwards.
+
+== Interface/AutoAdjustWarp
+type:      onoff
+default:   Off
+short.de:  Warp aller Schiffe beim neuen Zug anpassen
+short.en:  Adjust the warp of all ships on a new turn
+de:        Beim Einlesen eines neuen Zuges setzt VPA64 den Warp aller eigenen Schiffe (und der Schiffe von Verbündeten mit Datenaustausch), die schneller als Warp 1 fliegen, auf den sicheren Warp – mit OptimizeFuel auf den sparsamsten.
+en:        When reading a new turn, VPA64 sets the warp of all your ships (and those of allies you exchange data with) that fly faster than warp 1 to the safe warp – with OptimizeFuel to the most economical one.
+effect.de: An: VPA64 verändert selbständig Befehle im Zug. Wer Schiffe absichtlich langsamer fliegen lässt, sollte es aus lassen.
+effect.en: On: VPA64 changes orders in the turn by itself. Leave it off if you fly ships slower on purpose.
+
+# ---------------------------------------------------------------------------
+@group Planetenfenster | Planet panel
+# ---------------------------------------------------------------------------
+
+== Interface/ShowFinalHappy
+type:      onoff
+default:   Off
+short.de:  Zufriedenheit nach dem Zug statt Änderung
+short.en:  Happiness after the turn instead of the change
+de:        Zeigt im Planetenfenster neben der Zufriedenheit der Kolonisten und Eingeborenen den Wert, der nach dem Zug erreicht wird, in geschweiften Klammern {…}: grün ab 70, gelb ab 40, rot darunter.
+de:        Aus: VPA64 zeigt nur die Änderung in eckigen Klammern, z. B. [+3]. Umschalt-H wechselt im Spiel zwischen beiden.
+en:        Shows, next to the happiness of colonists and natives in the planet panel, the value reached after the turn in curly brackets {…}: green from 70, yellow from 40, red below.
+en:        Off: VPA64 only shows the change in square brackets, e.g. [+3]. Shift-H switches between both while playing.
+effect.de: An: man sieht sofort, ob ein Steuersatz Unruhen auslöst. Die mitgelieferte VPA64.INI schaltet es ein.
+effect.en: On: you see at once whether a tax rate causes unrest. The VPA64.INI in the package switches it on.
+
+== Interface/ShowMaxPop
+type:      onoff
+default:   Off
+short.de:  Höchstbevölkerung und Wachstum im Planetenfenster
+short.en:  Maximum population and growth in the planet panel
+de:        Zeigt im Planetenfenster, wie viele Kolonisten und Eingeborene der Planet höchstens tragen kann und wie stark sie wachsen; außerdem die Regierungsform der Eingeborenen.
+en:        Shows in the planet panel how many colonists and natives the planet can hold at most and how fast they grow; also the natives’ government.
+effect.de: Hilft beim Besiedeln: man sieht, ob mehr Kolonisten sich lohnen. Umschalt-J wechselt im Spiel zwischen dieser Anzeige, ShowColonistPrediction und keiner.
+effect.en: Helps with colonising: you see whether more colonists pay off. Shift-J cycles between this display, ShowColonistPrediction and none while playing.
+
+== Interface/ShowColonistPrediction
+type:      onoff
+default:   Off
+short.de:  Kolonisten im nächsten Zug anzeigen
+short.en:  Show colonists for the next turn
+de:        Zeigt im Planetenfenster eigener Planeten eine Zeile „Next:“ mit der Zahl der Kolonisten nach dem Zug (grün, wenn noch Kolonisten da sind, rot, wenn sie aussterben).
+de:        Ist ShowMaxPop ebenfalls eingeschaltet, bleibt diese Anzeige aus – es gibt nur eine von beiden.
+en:        Shows a line “Next:” in the planet panel of your planets with the number of colonists after the turn (green while colonists remain, red if they die out).
+en:        If ShowMaxPop is also on, this display stays off – only one of the two is shown.
+effect.de: Warnt rechtzeitig, wenn Kolonisten auf einem heißen oder kalten Planeten sterben.
+effect.en: Warns in time when colonists die on a hot or cold planet.
+
+== Interface/ShowCombatStrength
+type:      onoff
+default:   Off
+short.de:  Kampfkraft eines Planeten anzeigen
+short.en:  Show a planet’s combat strength
+de:        Zeigt im Planetenfenster, wie stark der Planet samt Sternenbasis im Kampf ist: Kampfmasse in kt, Zahl der Strahlenwaffen und weitere Werte, die sich aus den Verteidigungsposten ergeben.
+en:        Shows in the planet panel how strong the planet and its starbase are in combat: combat mass in kt, number of beams and further values derived from the defence posts.
+effect.de: Hilft abzuschätzen, ob ein Angriff auf einen Planeten gelingt. Umschalt-D (bei gewähltem Planeten) schaltet es im Spiel um.
+effect.en: Helps to judge whether an attack on a planet will succeed. Shift-D (with a planet selected) toggles it while playing.
+
+# ---------------------------------------------------------------------------
+@group Menüs und Nachrichten | Menus and messages
+# ---------------------------------------------------------------------------
+
+== Interface/DullMissions
+type:      onoff
+default:   Off
+short.de:  Alle Missionen anbieten, nicht nur mögliche
+short.en:  Offer all missions, not only possible ones
+de:        Aus: Das Missions- und Basisbefehl-Menü bietet nur an, was das Schiff oder die Basis wirklich ausführen kann (bei planets.nu nach den Regeln des Spiels, z. B. Rasse und Vorteile).
+de:        An: VPA64 prüft nichts und bietet alle Missionen an, bei planets.nu zusätzlich die Eingabe einer Missions- oder Befehlsnummer.
+en:        Off: the mission and starbase order menus only offer what the ship or base can really do (on planets.nu according to the game rules, e.g. race and advantages).
+en:        On: VPA64 checks nothing and offers all missions, on planets.nu also entering a mission or order number.
+effect.de: Aus ist für Einsteiger sicherer. An braucht man nur, wenn VPA64 eine Mission fälschlich nicht anbietet.
+effect.en: Off is safer for beginners. On is only needed if VPA64 wrongly does not offer a mission.
+
+== Interface/DullMessages
+type:      onoff
+default:   Off
+short.de:  Ausgeschiedene Rassen als Empfänger zeigen
+short.en:  Show eliminated races as recipients
+de:        Aus: Beim Schreiben einer Nachricht zeigt VPA64 Rassen, die nichts mehr besitzen (Punktestand 0), als ausgeschieden. An: alle Rassen erscheinen wie aktive Spieler.
+en:        Off: when writing a message, VPA64 shows races that own nothing any more (score 0) as eliminated. On: all races appear like active players.
+effect.de: Betrifft nur die Auswahl der Empfänger beim Schreiben einer Nachricht.
+effect.en: Affects only the choice of recipients when writing a message.
+
+# ---------------------------------------------------------------------------
+@group Erledigt-Liste und Notizen | Done list and notes
+# ---------------------------------------------------------------------------
+
+== Interface/ShowCheckMark
+type:      onoff
+default:   On
+short.de:  Häkchen an erledigten Objekten
+short.en:  Check mark on objects marked done
+de:        Objekte, die man in der Qualitätskontrolle (Taste #) oder mit Strg-A als erledigt markiert hat, bekommen im Infofeld ein Häkchen.
+en:        Objects you marked as done in the quality assurance list (key #) or with Ctrl-A get a check mark in the info panel.
+effect.de: Man sieht beim Durchgehen aller Planeten und Schiffe, was man in diesem Zug schon bearbeitet hat.
+effect.en: When going through all planets and ships you see what you have already dealt with this turn.
+
+== Interface/AutoDisapprove
+type:      onoff
+default:   Off
+short.de:  Änderung hebt „erledigt“ wieder auf
+short.en:  A change removes “done” again
+de:        Ändert man an einem Schiff, Planeten oder einer Sternenbasis etwas, nimmt VPA64 die Markierung „erledigt“ automatisch wieder weg.
+en:        If you change anything on a ship, planet or starbase, VPA64 automatically removes its “done” mark.
+effect.de: An: die Erledigt-Liste zeigt sicher, was seit der letzten Durchsicht verändert wurde.
+effect.en: On: the done list reliably shows what was changed since the last review.
+
+== Interface/ConfirmNotes
+type:      onoff
+default:   Off
+short.de:  Nachfrage beim Speichern/Löschen von Notizen
+short.en:  Ask before saving/clearing notes
+de:        Notizen zu Planeten und Schiffen (Strg-N): An fragt beim Verlassen „Save? Y/N“ und beim Löschen „Clear note? Y/N“. Aus speichert und löscht ohne Frage.
+en:        Notes on planets and ships (Ctrl-N): On asks “Save? Y/N” when leaving and “Clear note? Y/N” when clearing. Off saves and clears without asking.
+effect.de: Schützt vor versehentlich gelöschten Notizen.
+effect.en: Protects against accidentally cleared notes.
+
+# ---------------------------------------------------------------------------
+@group Punktwertung | Scoring
+# ---------------------------------------------------------------------------
+
+== Interface/ShowScoreValue
+type:      onoff
+default:   Off
+short.de:  Punktwert eigener Schiffe zeigen
+short.en:  Show the score value of own ships
+de:        Zeigt im Schiffsfenster eigener Schiffe den Punktwert nach ScoringMethod (dunkelgrau). An seiner Stelle steht sonst die Plünder-Vorschau (Pillage/Beam-up-Missionen).
+en:        Shows the score value according to ScoringMethod (dark grey) in the ship panel of your ships. Otherwise that line shows the pillage preview (pillage/beam-up missions).
+effect.de: An: Punktwert sichtbar, dafür entfällt die Plünder-Vorschau in diesem Fenster.
+effect.en: On: score value visible, but the pillage preview disappears from this panel.
+
+== Interface/ScoringMethod
+type:      choice AutoScore|PTScore
+default:   AutoScore
+short.de:  Rechenweise für Schiffs-Punktwerte
+short.en:  Method for ship score values
+de:        Wie VPA64 den Punktwert eines Schiffs berechnet (für ShowScoreValue und den Flottenbericht). AutoScore zählt nur Kriegsschiffe: Mineralien × 5 + Geld, dazu die Ladung (Torpedos/Jäger). PTScore zählt alle Schiffe: Mineralien × 3 + Geld.
+en:        How VPA64 calculates a ship’s score value (for ShowScoreValue and the fleet report). AutoScore counts warships only: minerals × 5 + money, plus the cargo (torpedoes/fighters). PTScore counts all ships: minerals × 3 + money.
+effect.de: Ändert nur VPA64-eigene Anzeigen, nicht die Punkte bei planets.nu.
+effect.en: Changes only VPA64’s own displays, not the score on planets.nu.
+
+# ---------------------------------------------------------------------------
+@group Zugdateien | Turn files
+# ---------------------------------------------------------------------------
+
+== Interface/DeleteRST
+type:      onoff
+default:   On
+short.de:  RST-Datei nach dem Entpacken löschen
+short.en:  Delete the RST file after unpacking
+de:        Hat VPA64 eine Ergebnisdatei PLAYER<n>.RST selbst entpackt, löscht es sie danach. Bei planets.nu holt die Suite (c2nu) den Zug und entpackt ihn selbst; dort gibt es meist keine RST, die VPA64 entpackt.
+en:        After unpacking a result file PLAYER<n>.RST itself, VPA64 deletes it. With planets.nu the suite (c2nu) fetches and unpacks the turn itself; there is usually no RST for VPA64 to unpack.
+effect.de: An: der Spielordner bleibt aufgeräumt und die RST wird nicht zweimal eingelesen. Aus: die RST bleibt für andere Programme liegen.
+effect.en: On: the game folder stays tidy and the RST is not read twice. Off: the RST is kept for other programs.
+
+# unsicher: Ob die vertauschten Namen bei planets.nu ankommen, haengt davon ab,
+# wie c2nu die TRN-Datei uebertraegt - im Code von VPA64 nicht pruefbar.
+== Interface/ScrambleShipNames
+type:      onoff
+default:   Off
+short.de:  Schiffsnamen im Zug durch Zufallsnamen ersetzen
+short.en:  Replace ship names in the turn with random names
+de:        Beim Schreiben der Zugdatei ersetzt VPA64 die Namen der eigenen Schiffe durch zufällige Tarnnamen, damit Gegner aus den Namen nichts ablesen können. Die echten Namen merkt sich VPA64 in VPA64SNM<n>.DAT und setzt sie beim Entpacken wieder ein.
+en:        When writing the turn file, VPA64 replaces the names of your ships with random cover names so opponents cannot learn anything from them. VPA64 keeps the real names in VPA64SNM<n>.DAT and restores them when unpacking.
+effect.de: Gedacht für klassische Hosts (THost/PHost). Ob es bei planets.nu wirkt, ist nicht geprüft.
+effect.en: Meant for classic hosts (THost/PHost). Whether it works with planets.nu has not been checked.
+
+# ---------------------------------------------------------------------------
+@group System | System
+# ---------------------------------------------------------------------------
+
+== System/HelpFile
+type:      path
+default:   VPA64.HLP
+short.de:  Hilfedatei (F1)
+short.en:  Help file (F1)
+de:        Name der Hilfedatei, die VPA64 mit F1 zeigt. Ein alter Name wie VPA.HLP wird zu VPA64.HLP umgedeutet.
+en:        Name of the help file VPA64 shows with F1. An old name such as VPA.HLP is taken as VPA64.HLP.
+effect.de: Nur ändern, wenn eine andere (z. B. übersetzte) Hilfedatei benutzt werden soll.
+effect.en: Change only to use another (e.g. translated) help file.
+
+== System/ResourceFile
+type:      path
+default:   RESOURCE.PLN
+short.de:  Bilddatei (Planeten, Schiffe)
+short.en:  Picture file (planets, ships)
+de:        Datei mit den Bildern von Planeten und Schiffen aus dem Original-VGA-Planets. Ohne diese Datei startet VPA64 nicht.
+en:        File with the planet and ship pictures from the original VGA Planets. VPA64 does not start without it.
+effect.de: Nur ändern, wenn die Datei anders heißt oder woanders liegt.
+effect.en: Change only if the file has another name or lives elsewhere.
+
+== System/Font
+type:      path
+default:
+short.de:  Andere Bildschirmschrift (leer = eingebaut)
+short.en:  Other screen font (empty = built-in)
+de:        Datei mit einer anderen Bildschirmschrift. Leer: die eingebaute Schrift mit deutschen Umlauten. Wer die kyrillische Schrift braucht, trägt VPA64RUS.FNT ein.
+en:        File with another screen font. Empty: the built-in font with German umlauts. If you need the Cyrillic font, enter VPA64RUS.FNT.
+effect.de: Ändert alle Texte in VPA64. Ist die Datei zu kurz, bricht VPA64 beim Start ab.
+effect.en: Changes all texts in VPA64. If the file is too short, VPA64 stops at start-up.
+example:   VPA64RUS.FNT
+
+# Wirkungslos laut Code: PortRestoreCrtMode ist in VPA64 leer.
+== System/BadVideoOrMouse
+type:      onoff
+default:   Off
+short.de:  Alter DOS-Behelf für Grafik/Maus (ohne Wirkung)
+short.en:  Old DOS workaround for video/mouse (no effect)
+de:        Stammt aus der DOS-Zeit: schaltete vor manchen Fenstern kurz in den Textmodus zurück, wenn Grafikkarte oder Maustreiber Probleme machten. In VPA64 für Windows bewirkt die Einstellung nichts mehr.
+en:        Dates from the DOS days: switched briefly back to text mode before some screens when the graphics card or mouse driver caused trouble. In VPA64 for Windows the setting no longer does anything.
+effect.de: Keine.
+effect.en: None.
+
+# Wirkungslos laut Code: VPA64 liest den Wert, benutzt ihn aber nirgends.
+== Interface/ShowMineTrack
+type:      onoff
+default:   Off
+short.de:  Frühere Minenfeldgröße zeigen (ohne Wirkung)
+short.en:  Show previous minefield size (no effect)
+de:        Für eine geplante Anzeige der früheren Größe von Minenfeldern vorgesehen. VPA64 liest den Wert, benutzt ihn aber noch nicht.
+en:        Meant for a planned display of the earlier size of minefields. VPA64 reads the value but does not use it yet.
+effect.de: Keine.
+effect.en: None.
+
+# ---------------------------------------------------------------------------
+@group Kartenmarker-Filter (Alt-A) | Map marker filter (Alt-A)
+# ---------------------------------------------------------------------------
+# Abschnitt [Markers]: fuer jede Markerart eine Zeichenkette mit 15 Zeichen,
+# eines je Markerfarbe 1..15; das Zeichen ist die "Gruppe" dieser Farbe.
+# Ist die Kette kuerzer, wird das letzte Zeichen wiederholt.
+# Masks = Liste von Gruppen-Zeichenketten, durch Komma getrennt; Alt-A
+# schaltet reihum: alle Marker -> Maske 1 -> Maske 2 ... -> alle.
+
+== Markers/Masks
+type:      text
+default:
+short.de:  Filter für Alt-A, durch Komma getrennt
+short.en:  Filters for Alt-A, separated by commas
+de:        Liste von Filtern für die Kartenmarker. Jeder Filter ist eine Folge von Gruppenzeichen; Alt-A schaltet reihum durch „alle Marker“ und die Filter. Bei einem Filter sieht man nur Marker, deren Gruppe (siehe die Markerarten unten) im Filter vorkommt.
+de:        Ohne eigene Gruppen ist die Gruppe einer Markerfarbe ihre Nummer in Hex (1–9, A–F). Beispiel: „C,9AB“ = erst nur hellrote Marker, dann nur hellblaue, hellgrüne und hellcyane.
+en:        List of filters for the map markers. Each filter is a sequence of group characters; Alt-A cycles through “all markers” and the filters. With a filter you only see markers whose group (see the marker types below) appears in it.
+en:        Without own groups, the group of a marker colour is its number in hex (1–9, A–F). Example: “C,9AB” = first only light red markers, then only light blue, light green and light cyan ones.
+effect.de: Bei vielen Markern (z. B. für verschiedene Gegner oder Pläne) kann man mit Alt-A nur eine Sorte zeigen.
+effect.en: With many markers (e.g. for different enemies or plans) Alt-A can show just one kind.
+example:   C,9AB
+
+# Markerarten (Schluessel = Name der Markerart in VPA64, config.pas KeyNames).
+
+== Markers/Flag
+type:      text
+default:   123456789ABCDEF
+short.de:  Gruppen der Farben 1–15 für Marker „Fahne“
+short.en:  Groups of colours 1–15 for “flag” markers
+de:        15 Zeichen, eines je Markerfarbe 1 bis 15: das Zeichen ist die Gruppe, zu der ein Marker der Art „Fahne“ in dieser Farbe gehört. Die Filter in Masks wählen nach diesen Gruppen aus. Ist die Kette kürzer, gilt ihr letztes Zeichen für die restlichen Farben.
+en:        15 characters, one per marker colour 1 to 15: the character is the group that a “flag” marker of this colour belongs to. The filters in Masks select by these groups. If the string is shorter, its last character applies to the remaining colours.
+effect.de: Nur zusammen mit Masks und Alt-A von Bedeutung; ohne Eintrag ist die Gruppe die Farbnummer in Hex.
+effect.en: Only matters together with Masks and Alt-A; without an entry the group is the colour number in hex.
+example:   XXXXXXXXXXXXXXX
+
+== Markers/Circle
+type:      text
+default:   123456789ABCDEF
+short.de:  Gruppen der Farben 1–15 für Marker „Kreis“
+short.en:  Groups of colours 1–15 for “circle” markers
+de:        15 Zeichen, eines je Markerfarbe 1 bis 15: das Zeichen ist die Gruppe, zu der ein Marker der Art „Kreis“ in dieser Farbe gehört. Die Filter in Masks wählen nach diesen Gruppen aus. Ist die Kette kürzer, gilt ihr letztes Zeichen für die restlichen Farben.
+en:        15 characters, one per marker colour 1 to 15: the character is the group that a “circle” marker of this colour belongs to. The filters in Masks select by these groups. If the string is shorter, its last character applies to the remaining colours.
+effect.de: Nur zusammen mit Masks und Alt-A von Bedeutung; ohne Eintrag ist die Gruppe die Farbnummer in Hex.
+effect.en: Only matters together with Masks and Alt-A; without an entry the group is the colour number in hex.
+
+== Markers/Cross
+type:      text
+default:   123456789ABCDEF
+short.de:  Gruppen der Farben 1–15 für Marker „Kreuz“
+short.en:  Groups of colours 1–15 for “cross” markers
+de:        15 Zeichen, eines je Markerfarbe 1 bis 15: das Zeichen ist die Gruppe, zu der ein Marker der Art „Kreuz“ in dieser Farbe gehört. Die Filter in Masks wählen nach diesen Gruppen aus. Ist die Kette kürzer, gilt ihr letztes Zeichen für die restlichen Farben.
+en:        15 characters, one per marker colour 1 to 15: the character is the group that a “cross” marker of this colour belongs to. The filters in Masks select by these groups. If the string is shorter, its last character applies to the remaining colours.
+effect.de: Nur zusammen mit Masks und Alt-A von Bedeutung; ohne Eintrag ist die Gruppe die Farbnummer in Hex.
+effect.en: Only matters together with Masks and Alt-A; without an entry the group is the colour number in hex.
+
+== Markers/Square
+type:      text
+default:   123456789ABCDEF
+short.de:  Gruppen der Farben 1–15 für Marker „Quadrat“
+short.en:  Groups of colours 1–15 for “square” markers
+de:        15 Zeichen, eines je Markerfarbe 1 bis 15: das Zeichen ist die Gruppe, zu der ein Marker der Art „Quadrat“ in dieser Farbe gehört. Die Filter in Masks wählen nach diesen Gruppen aus. Ist die Kette kürzer, gilt ihr letztes Zeichen für die restlichen Farben.
+en:        15 characters, one per marker colour 1 to 15: the character is the group that a “square” marker of this colour belongs to. The filters in Masks select by these groups. If the string is shorter, its last character applies to the remaining colours.
+effect.de: Nur zusammen mit Masks und Alt-A von Bedeutung; ohne Eintrag ist die Gruppe die Farbnummer in Hex.
+effect.en: Only matters together with Masks and Alt-A; without an entry the group is the colour number in hex.
+
+== Markers/Rhombe
+type:      text
+default:   123456789ABCDEF
+short.de:  Gruppen der Farben 1–15 für Marker „Raute“
+short.en:  Groups of colours 1–15 for “diamond” markers
+de:        15 Zeichen, eines je Markerfarbe 1 bis 15: das Zeichen ist die Gruppe, zu der ein Marker der Art „Raute“ in dieser Farbe gehört. Die Filter in Masks wählen nach diesen Gruppen aus. Ist die Kette kürzer, gilt ihr letztes Zeichen für die restlichen Farben.
+en:        15 characters, one per marker colour 1 to 15: the character is the group that a “diamond” marker of this colour belongs to. The filters in Masks select by these groups. If the string is shorter, its last character applies to the remaining colours.
+effect.de: Nur zusammen mit Masks und Alt-A von Bedeutung; ohne Eintrag ist die Gruppe die Farbnummer in Hex.
+effect.en: Only matters together with Masks and Alt-A; without an entry the group is the colour number in hex.
+
+== Markers/Point
+type:      text
+default:   123456789ABCDEF
+short.de:  Gruppen der Farben 1–15 für Marker „Punkt“
+short.en:  Groups of colours 1–15 for “point” markers
+de:        15 Zeichen, eines je Markerfarbe 1 bis 15: das Zeichen ist die Gruppe, zu der ein Marker der Art „Punkt“ in dieser Farbe gehört. Die Filter in Masks wählen nach diesen Gruppen aus. Ist die Kette kürzer, gilt ihr letztes Zeichen für die restlichen Farben.
+en:        15 characters, one per marker colour 1 to 15: the character is the group that a “point” marker of this colour belongs to. The filters in Masks select by these groups. If the string is shorter, its last character applies to the remaining colours.
+effect.de: Nur zusammen mit Masks und Alt-A von Bedeutung; ohne Eintrag ist die Gruppe die Farbnummer in Hex.
+effect.en: Only matters together with Masks and Alt-A; without an entry the group is the colour number in hex.
+
+== Markers/RCircle
+type:      text
+default:   123456789ABCDEF
+short.de:  Gruppen der Farben 1–15 für Marker „Radius-Kreis“
+short.en:  Groups of colours 1–15 for “radius circle” markers
+de:        15 Zeichen, eines je Markerfarbe 1 bis 15: das Zeichen ist die Gruppe, zu der ein Marker der Art „Radius-Kreis“ in dieser Farbe gehört. Die Filter in Masks wählen nach diesen Gruppen aus. Ist die Kette kürzer, gilt ihr letztes Zeichen für die restlichen Farben.
+en:        15 characters, one per marker colour 1 to 15: the character is the group that a “radius circle” marker of this colour belongs to. The filters in Masks select by these groups. If the string is shorter, its last character applies to the remaining colours.
+effect.de: Nur zusammen mit Masks und Alt-A von Bedeutung; ohne Eintrag ist die Gruppe die Farbnummer in Hex.
+effect.en: Only matters together with Masks and Alt-A; without an entry the group is the colour number in hex.
+
+== Markers/Line
+type:      text
+default:   123456789ABCDEF
+short.de:  Gruppen der Farben 1–15 für Marker „Linie“
+short.en:  Groups of colours 1–15 for “line” markers
+de:        15 Zeichen, eines je Markerfarbe 1 bis 15: das Zeichen ist die Gruppe, zu der ein Marker der Art „Linie“ in dieser Farbe gehört. Die Filter in Masks wählen nach diesen Gruppen aus. Ist die Kette kürzer, gilt ihr letztes Zeichen für die restlichen Farben.
+en:        15 characters, one per marker colour 1 to 15: the character is the group that a “line” marker of this colour belongs to. The filters in Masks select by these groups. If the string is shorter, its last character applies to the remaining colours.
+effect.de: Nur zusammen mit Masks und Alt-A von Bedeutung; ohne Eintrag ist die Gruppe die Farbnummer in Hex.
+effect.en: Only matters together with Masks and Alt-A; without an entry the group is the colour number in hex.
+
+== Markers/DLine
+type:      text
+default:   123456789ABCDEF
+short.de:  Gruppen der Farben 1–15 für Marker „gestr. Linie“
+short.en:  Groups of colours 1–15 for “dashed line” markers
+de:        15 Zeichen, eines je Markerfarbe 1 bis 15: das Zeichen ist die Gruppe, zu der ein Marker der Art „gestrichelte Linie“ in dieser Farbe gehört. Die Filter in Masks wählen nach diesen Gruppen aus. Ist die Kette kürzer, gilt ihr letztes Zeichen für die restlichen Farben.
+en:        15 characters, one per marker colour 1 to 15: the character is the group that a “dashed line” marker of this colour belongs to. The filters in Masks select by these groups. If the string is shorter, its last character applies to the remaining colours.
+effect.de: Nur zusammen mit Masks und Alt-A von Bedeutung; ohne Eintrag ist die Gruppe die Farbnummer in Hex.
+effect.en: Only matters together with Masks and Alt-A; without an entry the group is the colour number in hex.
+
+== Markers/Grave
+type:      text
+default:   123456789ABCDEF
+short.de:  Gruppen der Farben 1–15 für Marker „Grab“
+short.en:  Groups of colours 1–15 for “grave” markers
+de:        15 Zeichen, eines je Markerfarbe 1 bis 15: das Zeichen ist die Gruppe, zu der ein Marker der Art „Grab“ in dieser Farbe gehört. Die Filter in Masks wählen nach diesen Gruppen aus. Ist die Kette kürzer, gilt ihr letztes Zeichen für die restlichen Farben.
+en:        15 characters, one per marker colour 1 to 15: the character is the group that a “grave” marker of this colour belongs to. The filters in Masks select by these groups. If the string is shorter, its last character applies to the remaining colours.
+effect.de: Nur zusammen mit Masks und Alt-A von Bedeutung; ohne Eintrag ist die Gruppe die Farbnummer in Hex.
+effect.en: Only matters together with Masks and Alt-A; without an entry the group is the colour number in hex.
+
+== Markers/Cactus
+type:      text
+default:   123456789ABCDEF
+short.de:  Gruppen der Farben 1–15 für Marker „Kaktus“
+short.en:  Groups of colours 1–15 for “cactus” markers
+de:        15 Zeichen, eines je Markerfarbe 1 bis 15: das Zeichen ist die Gruppe, zu der ein Marker der Art „Kaktus“ in dieser Farbe gehört. Die Filter in Masks wählen nach diesen Gruppen aus. Ist die Kette kürzer, gilt ihr letztes Zeichen für die restlichen Farben.
+en:        15 characters, one per marker colour 1 to 15: the character is the group that a “cactus” marker of this colour belongs to. The filters in Masks select by these groups. If the string is shorter, its last character applies to the remaining colours.
+effect.de: Nur zusammen mit Masks und Alt-A von Bedeutung; ohne Eintrag ist die Gruppe die Farbnummer in Hex.
+effect.en: Only matters together with Masks and Alt-A; without an entry the group is the colour number in hex.
+
+== Markers/Flag1
+type:      text
+default:   123456789ABCDEF
+short.de:  Gruppen der Farben 1–15 für Marker „Fahne 1“
+short.en:  Groups of colours 1–15 for “flag 1” markers
+de:        15 Zeichen, eines je Markerfarbe 1 bis 15: das Zeichen ist die Gruppe, zu der ein Marker der Art „Fahne 1“ in dieser Farbe gehört. Die Filter in Masks wählen nach diesen Gruppen aus. Ist die Kette kürzer, gilt ihr letztes Zeichen für die restlichen Farben.
+en:        15 characters, one per marker colour 1 to 15: the character is the group that a “flag 1” marker of this colour belongs to. The filters in Masks select by these groups. If the string is shorter, its last character applies to the remaining colours.
+effect.de: Nur zusammen mit Masks und Alt-A von Bedeutung; ohne Eintrag ist die Gruppe die Farbnummer in Hex.
+effect.en: Only matters together with Masks and Alt-A; without an entry the group is the colour number in hex.
+
+== Markers/Flag2
+type:      text
+default:   123456789ABCDEF
+short.de:  Gruppen der Farben 1–15 für Marker „Fahne 2“
+short.en:  Groups of colours 1–15 for “flag 2” markers
+de:        15 Zeichen, eines je Markerfarbe 1 bis 15: das Zeichen ist die Gruppe, zu der ein Marker der Art „Fahne 2“ in dieser Farbe gehört. Die Filter in Masks wählen nach diesen Gruppen aus. Ist die Kette kürzer, gilt ihr letztes Zeichen für die restlichen Farben.
+en:        15 characters, one per marker colour 1 to 15: the character is the group that a “flag 2” marker of this colour belongs to. The filters in Masks select by these groups. If the string is shorter, its last character applies to the remaining colours.
+effect.de: Nur zusammen mit Masks und Alt-A von Bedeutung; ohne Eintrag ist die Gruppe die Farbnummer in Hex.
+effect.en: Only matters together with Masks and Alt-A; without an entry the group is the colour number in hex.
+
+== Markers/Flag3
+type:      text
+default:   123456789ABCDEF
+short.de:  Gruppen der Farben 1–15 für Marker „Fahne 3“
+short.en:  Groups of colours 1–15 for “flag 3” markers
+de:        15 Zeichen, eines je Markerfarbe 1 bis 15: das Zeichen ist die Gruppe, zu der ein Marker der Art „Fahne 3“ in dieser Farbe gehört. Die Filter in Masks wählen nach diesen Gruppen aus. Ist die Kette kürzer, gilt ihr letztes Zeichen für die restlichen Farben.
+en:        15 characters, one per marker colour 1 to 15: the character is the group that a “flag 3” marker of this colour belongs to. The filters in Masks select by these groups. If the string is shorter, its last character applies to the remaining colours.
+effect.de: Nur zusammen mit Masks und Alt-A von Bedeutung; ohne Eintrag ist die Gruppe die Farbnummer in Hex.
+effect.en: Only matters together with Masks and Alt-A; without an entry the group is the colour number in hex.
+
+== Markers/Arrow1
+type:      text
+default:   123456789ABCDEF
+short.de:  Gruppen der Farben 1–15 für Marker „Pfeil 1“
+short.en:  Groups of colours 1–15 for “arrow 1” markers
+de:        15 Zeichen, eines je Markerfarbe 1 bis 15: das Zeichen ist die Gruppe, zu der ein Marker der Art „Pfeil 1“ in dieser Farbe gehört. Die Filter in Masks wählen nach diesen Gruppen aus. Ist die Kette kürzer, gilt ihr letztes Zeichen für die restlichen Farben.
+en:        15 characters, one per marker colour 1 to 15: the character is the group that a “arrow 1” marker of this colour belongs to. The filters in Masks select by these groups. If the string is shorter, its last character applies to the remaining colours.
+effect.de: Nur zusammen mit Masks und Alt-A von Bedeutung; ohne Eintrag ist die Gruppe die Farbnummer in Hex.
+effect.en: Only matters together with Masks and Alt-A; without an entry the group is the colour number in hex.
+
+== Markers/Arrow2
+type:      text
+default:   123456789ABCDEF
+short.de:  Gruppen der Farben 1–15 für Marker „Pfeil 2“
+short.en:  Groups of colours 1–15 for “arrow 2” markers
+de:        15 Zeichen, eines je Markerfarbe 1 bis 15: das Zeichen ist die Gruppe, zu der ein Marker der Art „Pfeil 2“ in dieser Farbe gehört. Die Filter in Masks wählen nach diesen Gruppen aus. Ist die Kette kürzer, gilt ihr letztes Zeichen für die restlichen Farben.
+en:        15 characters, one per marker colour 1 to 15: the character is the group that a “arrow 2” marker of this colour belongs to. The filters in Masks select by these groups. If the string is shorter, its last character applies to the remaining colours.
+effect.de: Nur zusammen mit Masks und Alt-A von Bedeutung; ohne Eintrag ist die Gruppe die Farbnummer in Hex.
+effect.en: Only matters together with Masks and Alt-A; without an entry the group is the colour number in hex.
+
+== Markers/Arrow3
+type:      text
+default:   123456789ABCDEF
+short.de:  Gruppen der Farben 1–15 für Marker „Pfeil 3“
+short.en:  Groups of colours 1–15 for “arrow 3” markers
+de:        15 Zeichen, eines je Markerfarbe 1 bis 15: das Zeichen ist die Gruppe, zu der ein Marker der Art „Pfeil 3“ in dieser Farbe gehört. Die Filter in Masks wählen nach diesen Gruppen aus. Ist die Kette kürzer, gilt ihr letztes Zeichen für die restlichen Farben.
+en:        15 characters, one per marker colour 1 to 15: the character is the group that a “arrow 3” marker of this colour belongs to. The filters in Masks select by these groups. If the string is shorter, its last character applies to the remaining colours.
+effect.de: Nur zusammen mit Masks und Alt-A von Bedeutung; ohne Eintrag ist die Gruppe die Farbnummer in Hex.
+effect.en: Only matters together with Masks and Alt-A; without an entry the group is the colour number in hex.
+
+== Markers/Arrow4
+type:      text
+default:   123456789ABCDEF
+short.de:  Gruppen der Farben 1–15 für Marker „Pfeil 4“
+short.en:  Groups of colours 1–15 for “arrow 4” markers
+de:        15 Zeichen, eines je Markerfarbe 1 bis 15: das Zeichen ist die Gruppe, zu der ein Marker der Art „Pfeil 4“ in dieser Farbe gehört. Die Filter in Masks wählen nach diesen Gruppen aus. Ist die Kette kürzer, gilt ihr letztes Zeichen für die restlichen Farben.
+en:        15 characters, one per marker colour 1 to 15: the character is the group that a “arrow 4” marker of this colour belongs to. The filters in Masks select by these groups. If the string is shorter, its last character applies to the remaining colours.
+effect.de: Nur zusammen mit Masks und Alt-A von Bedeutung; ohne Eintrag ist die Gruppe die Farbnummer in Hex.
+effect.en: Only matters together with Masks and Alt-A; without an entry the group is the colour number in hex.
+
+== Markers/Arrow5
+type:      text
+default:   123456789ABCDEF
+short.de:  Gruppen der Farben 1–15 für Marker „Pfeil 5“
+short.en:  Groups of colours 1–15 for “arrow 5” markers
+de:        15 Zeichen, eines je Markerfarbe 1 bis 15: das Zeichen ist die Gruppe, zu der ein Marker der Art „Pfeil 5“ in dieser Farbe gehört. Die Filter in Masks wählen nach diesen Gruppen aus. Ist die Kette kürzer, gilt ihr letztes Zeichen für die restlichen Farben.
+en:        15 characters, one per marker colour 1 to 15: the character is the group that a “arrow 5” marker of this colour belongs to. The filters in Masks select by these groups. If the string is shorter, its last character applies to the remaining colours.
+effect.de: Nur zusammen mit Masks und Alt-A von Bedeutung; ohne Eintrag ist die Gruppe die Farbnummer in Hex.
+effect.en: Only matters together with Masks and Alt-A; without an entry the group is the colour number in hex.
+
+== Markers/Arrow6
+type:      text
+default:   123456789ABCDEF
+short.de:  Gruppen der Farben 1–15 für Marker „Pfeil 6“
+short.en:  Groups of colours 1–15 for “arrow 6” markers
+de:        15 Zeichen, eines je Markerfarbe 1 bis 15: das Zeichen ist die Gruppe, zu der ein Marker der Art „Pfeil 6“ in dieser Farbe gehört. Die Filter in Masks wählen nach diesen Gruppen aus. Ist die Kette kürzer, gilt ihr letztes Zeichen für die restlichen Farben.
+en:        15 characters, one per marker colour 1 to 15: the character is the group that a “arrow 6” marker of this colour belongs to. The filters in Masks select by these groups. If the string is shorter, its last character applies to the remaining colours.
+effect.de: Nur zusammen mit Masks und Alt-A von Bedeutung; ohne Eintrag ist die Gruppe die Farbnummer in Hex.
+effect.en: Only matters together with Masks and Alt-A; without an entry the group is the colour number in hex.
+
+== Markers/Arrow7
+type:      text
+default:   123456789ABCDEF
+short.de:  Gruppen der Farben 1–15 für Marker „Pfeil 7“
+short.en:  Groups of colours 1–15 for “arrow 7” markers
+de:        15 Zeichen, eines je Markerfarbe 1 bis 15: das Zeichen ist die Gruppe, zu der ein Marker der Art „Pfeil 7“ in dieser Farbe gehört. Die Filter in Masks wählen nach diesen Gruppen aus. Ist die Kette kürzer, gilt ihr letztes Zeichen für die restlichen Farben.
+en:        15 characters, one per marker colour 1 to 15: the character is the group that a “arrow 7” marker of this colour belongs to. The filters in Masks select by these groups. If the string is shorter, its last character applies to the remaining colours.
+effect.de: Nur zusammen mit Masks und Alt-A von Bedeutung; ohne Eintrag ist die Gruppe die Farbnummer in Hex.
+effect.en: Only matters together with Masks and Alt-A; without an entry the group is the colour number in hex.
+
+== Markers/Arrow8
+type:      text
+default:   123456789ABCDEF
+short.de:  Gruppen der Farben 1–15 für Marker „Pfeil 8“
+short.en:  Groups of colours 1–15 for “arrow 8” markers
+de:        15 Zeichen, eines je Markerfarbe 1 bis 15: das Zeichen ist die Gruppe, zu der ein Marker der Art „Pfeil 8“ in dieser Farbe gehört. Die Filter in Masks wählen nach diesen Gruppen aus. Ist die Kette kürzer, gilt ihr letztes Zeichen für die restlichen Farben.
+en:        15 characters, one per marker colour 1 to 15: the character is the group that a “arrow 8” marker of this colour belongs to. The filters in Masks select by these groups. If the string is shorter, its last character applies to the remaining colours.
+effect.de: Nur zusammen mit Masks und Alt-A von Bedeutung; ohne Eintrag ist die Gruppe die Farbnummer in Hex.
+effect.en: Only matters together with Masks and Alt-A; without an entry the group is the colour number in hex.
+
+== Markers/Ne
+type:      text
+default:   123456789ABCDEF
+short.de:  Gruppen der Farben 1–15 für Marker „Symbol Ne“
+short.en:  Groups of colours 1–15 for “symbol Ne” markers
+de:        15 Zeichen, eines je Markerfarbe 1 bis 15: das Zeichen ist die Gruppe, zu der ein Marker der Art „Symbol Ne“ in dieser Farbe gehört. Die Filter in Masks wählen nach diesen Gruppen aus. Ist die Kette kürzer, gilt ihr letztes Zeichen für die restlichen Farben.
+en:        15 characters, one per marker colour 1 to 15: the character is the group that a “symbol Ne” marker of this colour belongs to. The filters in Masks select by these groups. If the string is shorter, its last character applies to the remaining colours.
+effect.de: Nur zusammen mit Masks und Alt-A von Bedeutung; ohne Eintrag ist die Gruppe die Farbnummer in Hex.
+effect.en: Only matters together with Masks and Alt-A; without an entry the group is the colour number in hex.
+
+== Markers/Tr
+type:      text
+default:   123456789ABCDEF
+short.de:  Gruppen der Farben 1–15 für Marker „Symbol Tr“
+short.en:  Groups of colours 1–15 for “symbol Tr” markers
+de:        15 Zeichen, eines je Markerfarbe 1 bis 15: das Zeichen ist die Gruppe, zu der ein Marker der Art „Symbol Tr“ in dieser Farbe gehört. Die Filter in Masks wählen nach diesen Gruppen aus. Ist die Kette kürzer, gilt ihr letztes Zeichen für die restlichen Farben.
+en:        15 characters, one per marker colour 1 to 15: the character is the group that a “symbol Tr” marker of this colour belongs to. The filters in Masks select by these groups. If the string is shorter, its last character applies to the remaining colours.
+effect.de: Nur zusammen mit Masks und Alt-A von Bedeutung; ohne Eintrag ist die Gruppe die Farbnummer in Hex.
+effect.en: Only matters together with Masks and Alt-A; without an entry the group is the colour number in hex.
+
+== Markers/Du
+type:      text
+default:   123456789ABCDEF
+short.de:  Gruppen der Farben 1–15 für Marker „Symbol Du“
+short.en:  Groups of colours 1–15 for “symbol Du” markers
+de:        15 Zeichen, eines je Markerfarbe 1 bis 15: das Zeichen ist die Gruppe, zu der ein Marker der Art „Symbol Du“ in dieser Farbe gehört. Die Filter in Masks wählen nach diesen Gruppen aus. Ist die Kette kürzer, gilt ihr letztes Zeichen für die restlichen Farben.
+en:        15 characters, one per marker colour 1 to 15: the character is the group that a “symbol Du” marker of this colour belongs to. The filters in Masks select by these groups. If the string is shorter, its last character applies to the remaining colours.
+effect.de: Nur zusammen mit Masks und Alt-A von Bedeutung; ohne Eintrag ist die Gruppe die Farbnummer in Hex.
+effect.en: Only matters together with Masks and Alt-A; without an entry the group is the colour number in hex.
+
+== Markers/Mo
+type:      text
+default:   123456789ABCDEF
+short.de:  Gruppen der Farben 1–15 für Marker „Symbol Mo“
+short.en:  Groups of colours 1–15 for “symbol Mo” markers
+de:        15 Zeichen, eines je Markerfarbe 1 bis 15: das Zeichen ist die Gruppe, zu der ein Marker der Art „Symbol Mo“ in dieser Farbe gehört. Die Filter in Masks wählen nach diesen Gruppen aus. Ist die Kette kürzer, gilt ihr letztes Zeichen für die restlichen Farben.
+en:        15 characters, one per marker colour 1 to 15: the character is the group that a “symbol Mo” marker of this colour belongs to. The filters in Masks select by these groups. If the string is shorter, its last character applies to the remaining colours.
+effect.de: Nur zusammen mit Masks und Alt-A von Bedeutung; ohne Eintrag ist die Gruppe die Farbnummer in Hex.
+effect.en: Only matters together with Masks and Alt-A; without an entry the group is the colour number in hex.
+
+== Markers/Skull
+type:      text
+default:   123456789ABCDEF
+short.de:  Gruppen der Farben 1–15 für Marker „Totenkopf“
+short.en:  Groups of colours 1–15 for “skull” markers
+de:        15 Zeichen, eines je Markerfarbe 1 bis 15: das Zeichen ist die Gruppe, zu der ein Marker der Art „Totenkopf“ in dieser Farbe gehört. Die Filter in Masks wählen nach diesen Gruppen aus. Ist die Kette kürzer, gilt ihr letztes Zeichen für die restlichen Farben.
+en:        15 characters, one per marker colour 1 to 15: the character is the group that a “skull” marker of this colour belongs to. The filters in Masks select by these groups. If the string is shorter, its last character applies to the remaining colours.
+effect.de: Nur zusammen mit Masks und Alt-A von Bedeutung; ohne Eintrag ist die Gruppe die Farbnummer in Hex.
+effect.en: Only matters together with Masks and Alt-A; without an entry the group is the colour number in hex.

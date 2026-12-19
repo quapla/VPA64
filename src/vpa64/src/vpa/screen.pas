@@ -198,6 +198,8 @@ procedure RestoreMenu (m:pointer);
 function  MenuSize (x,y,x2:word; h:byte; SaveScr:boolean) : long;
 procedure AddMenuItem (t:menutext; color:byte; sort:boolean);
 procedure ChooseMenu (x,y,x1,x2:word; h,c,c1,v0:byte; AskVal,SaveScr:boolean; hlp:int);
+type  TMenuQProc = procedure;
+var   MenuQHook : TMenuQProc;          {4.1.50: "?" in a menu, drawn over the map}
 procedure ArrowBlink (x,y:int);
 procedure WriteTurn (turn:word);
 procedure WriteShows;
@@ -225,6 +227,8 @@ procedure WritePlanCombatStrength(n:integer);
 procedure SayFuel;
 procedure DrawGravityWell(x,y:int);
 procedure DrawGravityWellEnv(x,y:int);
+function  WellHypShip : boolean;        {4.1.60: an own hyperjump ship chosen or measured from}
+var       WellHypDrawn : boolean;       {4.1.60: the wells were drawn for one}
 procedure LoadAlternateFont;
 procedure ShowClock;
 {$IFDEF VPACC}
@@ -709,6 +713,13 @@ procedure ChooseMenu (x,y,x1,x2:word; h,c,c1,v0:byte; AskVal,SaveScr:boolean; hl
 {_tab}  $0F00   : if (hlp=-2) then Zoom(255);
 {^tab}  $9400   : if (hlp=-2) then Zoom(0); 
 {space} ord(' '): if (hlp=-2) then CenterPlanetID(MenuValue);               
+{?}     ord('?'): if Assigned(MenuQHook) then          {4.1.50}
+                  begin
+                    ch_:=ch;
+                    MenuQHook;
+                    ch:=ch_;
+                    drawmap(yes);
+                  end;
 {f1}    $3B00   : begin   
                     if (hlp>=0) then begin
                       helpscr:=hlp; {MyMax - Most common mistakes}
@@ -940,10 +951,19 @@ procedure WriteTurn (turn:word);
     SetColor(LightGray);
     Str(turn,s);
     OutTextXY(MX0,40,'turn '+s);
+    Clear(MX0,50,639,57);               {4.1.48}
+    if SimActive then
+    begin
+      SetColor(LightRed);
+      OutTextXY(MX0,50,'SIMULATION T+'+NStr0(SimK));
+    end;
   end;
 
 procedure WriteShows;
   begin
+    SetTextJustify(LeftText,TopText);       {4.1.42: else B and K leave pieces}
+    Clear(568,0,639,15);
+    if Addon.NU then Clear(566,9,567,13);     {4.1.42: the line ends before the B}
     SetColor(IIF(showE,White,DarkGray));
     OutTextXY(568,0,'E');
     SetColor(IIF(showS,White,DarkGray));
@@ -980,6 +1000,8 @@ procedure WriteShows;
     if Addon.NU then begin              {4.1.1: stellar cartography}
       SetColor(IIF(NuShowK,White,DarkGray));
       OutTextXY(576,8,'K');
+      SetColor(IIF(NuShowB,White,DarkGray));      {4.1.40}
+      OutTextXY(568,8,'B');
     end;
     if Addon.teleport then begin 
       SetColor(IIF(showV,White,DarkGray));
@@ -1145,6 +1167,7 @@ procedure DrawRightScreen;
     else Line(482,11,638-(NShows-9)*8,11);
     Line(482,59,639,59);
     Line(MX0-13+10*8+1,0,MX0-13+10*8+1,10);
+    if Addon.NU then Clear(566,9,567,13);     {4.1.42: the line ends before the B}
     SetTextStyle(DefaultFont,HorizDir,1);
     SetTextJustify(LeftText,TopText);
     SetColor(Yellow);
@@ -1387,8 +1410,8 @@ procedure WriteMaxPop(cpos:integer;cdiff:longint);
         end;
        end;
       end else 
-			if cpos<=0 then         {4.1.28: only on the planet screen - there C chooses the race for the Ground Attack estimate}
 			begin
+			if cpos<=0 then begin   {4.1.28: only on the planet screen - there C chooses the race for the Ground Attack estimate; 4.1.46: the growth below on every screen again}
 				if iRace=0 then begin
 					SetColor(DarkGray);
 					OutTextXY(MX0+14*8,cline-4*8,'GA-');
@@ -1403,6 +1426,7 @@ procedure WriteMaxPop(cpos:integer;cdiff:longint);
 					if GAMin<10000 then OutTextXY(MX0+14*8,cline-2*8,Nstr0(GAMin))
 												else OutTextXY(MX0+14*8,cline-2*8,'>10');
 				end;
+			end;
 				SetColor(Lightgreen);
 				if (colo=-3) {and (lplan^.owner=6)} then begin              {All Borgs are Disassembled Quapla}
 					SetColor(Lightred); colo:=0;
@@ -1439,9 +1463,9 @@ procedure WriteMaxPop(cpos:integer;cdiff:longint);
 
       if (cpos>0) then begin
 		if (lplan^.Nrace>0) and (lplan^.natives>0) and ADDON.NU then begin   {4.1.28: cleared, was written over the line of the cargo screen}
-			Clear(MX0,cline+24,639,cline+31);
+			Clear(MX0,cline+16,639,cline+23);     {4.1.46: where "Unload to" was}
 			SetColor(Green);
-			OutTextXY(MX0,cline+24,'has '+NStr(lplan^.natives div 1000)+'K of '+NatRace[lplan^.Nrace]);
+			OutTextXY(MX0,cline+16,'has '+NStr(lplan^.natives div 1000)+'K of '+NatRace[lplan^.Nrace]);
 		end;
       { Show only Colonist-Info for unloading ships only for NU / az PHOST there is GIVE }
         Exit;
@@ -1556,23 +1580,84 @@ procedure DrawGravityWellEnv (x,y:int);
         putpixel(x+i*ratio2,y+j*ratio2,DarkGray);
   end;
 
+function WellHypShip : boolean;
+  var sh : sptr;
+      n  : int;
+  begin
+    WellHypShip:=No;
+    if not (ADDON.NU and HyperDrive) or (TTurn=nil) then Exit;
+    if ltype=LockS then n:=lock and LockLo
+    else if (distlock>0) and (distlock and LockHi=LockS) then n:=distlock and LockLo
+    else Exit;
+    if (n<1) or (n>NUM_SHIPS) then Exit;
+    sh:=TTurn^.data^.ship[n];
+    WellHypShip:=(sh<>nil) and (sh^.owner=player) and IsShipFunc(sh^,hfHyperDrive);
+  end;
+
 procedure DrawGravityWell (x,y:int);
   var   i,j,gr1 : int;
         gr2     : long;
+        hyp     : boolean;
   begin
     gr1 := GravityRange+1;
     gr2 := GravityRange*GravityRange;
+    { 4.1.47: planets.nu - with an own hyperjump ship chosen, the points that pull
+      a jumping ship to the planet light blue (all but those 3 ly away in line);
+      4.1.60: also for the ship of the distance line }
+    hyp:=WellHypShip;
     for i := -gr1 to gr1 do
      for j := -gr1 to gr1 do
        if (RoundWells and (Distance2(x,y,x+i,y+j)<=gr2)) or
           ((not RoundWells) and (Abs(i)<gr1) and (Abs(j)<gr1)) then
-         putpixel(x+i*ratio2,y+j*ratio2,Blue)
+         if hyp and (Abs(i)<>3) and (Abs(j)<>3) then putpixel(x+i*ratio2,y+j*ratio2,LightBlue)
+         else putpixel(x+i*ratio2,y+j*ratio2,Blue)
   end;
+
+{ VPA64 4.1.47: West-European letters of code page 437 for the message font,
+  made from its own letters plus accents (font/mkglyphs.py) }
+const Cp437N = 32;
+      Cp437Code : array [1..Cp437N] of byte = ($80,$81,$82,$83,$84,$85,$86,$87,$88,$89,$8A,$8B,$8C,$8D,$8E,$8F,$90,$93,$94,$95,$96,$97,$98,$99,$9A,$A0,$A1,$A2,$A3,$A4,$A5,$E1);
+      Cp437Glyph : array [1..Cp437N, 0..15] of byte = (
+        ($00,$00,$7C,$C6,$C6,$C6,$C0,$C0,$C0,$C6,$C6,$C6,$7C,$18,$30,$00),
+        ($00,$00,$6C,$6C,$00,$C6,$C6,$C6,$C6,$C6,$C6,$C6,$7C,$00,$00,$00),
+        ($00,$00,$0C,$18,$00,$7C,$C6,$C6,$C6,$FE,$C0,$C0,$7C,$00,$00,$00),
+        ($00,$00,$18,$66,$00,$7C,$06,$06,$7E,$C6,$C6,$C6,$7B,$00,$00,$00),
+        ($00,$00,$6C,$6C,$00,$7C,$06,$06,$7E,$C6,$C6,$C6,$7B,$00,$00,$00),
+        ($00,$00,$30,$18,$00,$7C,$06,$06,$7E,$C6,$C6,$C6,$7B,$00,$00,$00),
+        ($00,$38,$28,$38,$00,$7C,$06,$06,$7E,$C6,$C6,$C6,$7B,$00,$00,$00),
+        ($00,$00,$00,$00,$00,$7C,$C6,$C6,$C0,$C0,$C6,$C6,$7C,$18,$30,$00),
+        ($00,$00,$18,$66,$00,$7C,$C6,$C6,$C6,$FE,$C0,$C0,$7C,$00,$00,$00),
+        ($00,$00,$6C,$6C,$00,$7C,$C6,$C6,$C6,$FE,$C0,$C0,$7C,$00,$00,$00),
+        ($00,$00,$30,$18,$00,$7C,$C6,$C6,$C6,$FE,$C0,$C0,$7C,$00,$00,$00),
+        ($00,$00,$6C,$6C,$00,$38,$18,$18,$18,$18,$18,$18,$3C,$00,$00,$00),
+        ($00,$00,$18,$66,$00,$38,$18,$18,$18,$18,$18,$18,$3C,$00,$00,$00),
+        ($00,$00,$30,$18,$00,$38,$18,$18,$18,$18,$18,$18,$3C,$00,$00,$00),
+        ($6C,$00,$3E,$66,$C6,$C6,$C6,$C6,$C6,$C6,$FE,$C6,$C6,$00,$00,$00),
+        ($38,$28,$3E,$66,$C6,$C6,$C6,$C6,$C6,$C6,$FE,$C6,$C6,$00,$00,$00),
+        ($0C,$18,$FE,$C0,$C0,$C0,$F8,$C0,$C0,$C0,$C0,$C0,$FE,$00,$00,$00),
+        ($00,$00,$18,$66,$00,$7C,$C6,$C6,$C6,$C6,$C6,$C6,$7C,$00,$00,$00),
+        ($00,$00,$6C,$6C,$00,$7C,$C6,$C6,$C6,$C6,$C6,$C6,$7C,$00,$00,$00),
+        ($00,$00,$30,$18,$00,$7C,$C6,$C6,$C6,$C6,$C6,$C6,$7C,$00,$00,$00),
+        ($00,$00,$18,$66,$00,$C6,$C6,$C6,$C6,$C6,$C6,$C6,$7C,$00,$00,$00),
+        ($00,$00,$30,$18,$00,$C6,$C6,$C6,$C6,$C6,$C6,$C6,$7C,$00,$00,$00),
+        ($00,$00,$6C,$6C,$00,$C6,$C6,$C6,$C6,$C6,$C6,$7E,$06,$06,$7C,$00),
+        ($6C,$00,$7C,$C6,$C6,$C6,$C6,$C6,$C6,$C6,$C6,$C6,$7C,$00,$00,$00),
+        ($6C,$00,$C6,$C6,$C6,$C6,$C6,$C6,$C6,$C6,$C6,$C6,$7C,$00,$00,$00),
+        ($00,$00,$0C,$18,$00,$7C,$06,$06,$7E,$C6,$C6,$C6,$7B,$00,$00,$00),
+        ($00,$00,$0C,$18,$00,$38,$18,$18,$18,$18,$18,$18,$3C,$00,$00,$00),
+        ($00,$00,$0C,$18,$00,$7C,$C6,$C6,$C6,$C6,$C6,$C6,$7C,$00,$00,$00),
+        ($00,$00,$0C,$18,$00,$C6,$C6,$C6,$C6,$C6,$C6,$C6,$7C,$00,$00,$00),
+        ($00,$00,$76,$DC,$00,$FC,$C6,$C6,$C6,$C6,$C6,$C6,$C6,$00,$00,$00),
+        ($76,$DC,$C6,$C6,$E6,$E6,$F6,$D6,$DE,$CE,$CE,$C6,$C6,$00,$00,$00),
+        ($00,$00,$3C,$66,$66,$6C,$78,$6C,$66,$66,$66,$6C,$60,$60,$00,$00)
+      );
 
 procedure LoadAlternateFont;
   var f:file;
       r:word;
+      i:int;
   begin
+    for i:=1 to Cp437N do Move(Cp437Glyph[i],StandardFont[Cp437Code[i]*16],16);   {4.1.47}
     if FontName='' then Exit;
     OpenFile(f,FontName,0,Yes);
     BlockRead(f, StandardFont, Sizeof(StandardFont), R);

@@ -1,6 +1,104 @@
-c2nu.pl 0.4.27 und c2connect.pl 0.3.7-vpa64.1 fuer VPA64
+c2nu.pl 0.4.37 und c2connect.pl 0.3.7-vpa64.1 fuer VPA64
 =========================================================
-Stand: 16.12.2026
+Stand: 17.12.2026
+
+Neu in c2nu.pl 0.4.37
+---------------------
+- VPA64NU.INI bekommt den Abschnitt [HULLSPECIALTEXT]: der ganze Text von
+  planets.nu zu den Sonderfaehigkeiten jedes Rumpfs (VPA64 4.1.52 zeigt ihn
+  im Bauschirm mit dem weissen Buchstaben der Faehigkeit).
+
+Neu in c2nu.pl 0.4.36
+---------------------
+- Umlaute: planets.nu liefert und erwartet UTF-8, VPA64 arbeitet mit dem
+  DOS-Zeichensatz (Codepage 437). c2nu.pl wandelt jetzt an genau dieser
+  Grenze: alle Texte vom Server (Nachrichten, Chat, Namen) werden beim
+  Entpacken in Codepage 437 geschrieben, ausgehende Nachrichten und
+  Spielernamen beim Hochladen nach UTF-8 umgesetzt. Typografische Zeichen
+  (Anfuehrungszeichen, Gedankenstriche) werden zu ASCII; Zeichen, die es in
+  Codepage 437 nicht gibt, werden "?".
+- Beim Entpacken entsteht VPA64CP437.FLG im Spielverzeichnis. Daran erkennt
+  c2nu.pl, dass die Spieldateien schon in Codepage 437 sind (aeltere
+  Spielstaende in Latin-1 werden beim Hochladen weiter richtig umgesetzt).
+- Fehler behoben: Zeichen ab Codepage-Position 243 (z. B. Grad-Zeichen,
+  hochgestellte 2) verdarben beim Schreiben in den Posteingang die Datei.
+- Text als \u00fc (JSON) oder &#252; / &uuml; (HTML) wird ebenfalls in
+  Umlaute umgesetzt.
+
+Neu in c2nu.pl 0.4.35
+---------------------
+- Alle Spielernachrichten auch im Nachrichtenleser (F3): Nachrichten, die
+  Mitspieler schreiben, liefert planets.nu nur ueber die Aktivitaetsliste;
+  bisher standen sie deshalb nur im Chat (Alt-D). Jetzt kommen sie auch in den
+  VGAP-Posteingang mdata<n>.dat, als "<<< Subspace Message >>>" mit
+  Absender-Rasse (VPA bietet "Reply" an), Spielername, Runde und Uhrzeit.
+  - unpack: die Nachrichten der Vorrunde und der aktuellen Runde (wie bei
+    VGAP, wo eine in Runde N geschriebene Nachricht mit Runde N+1 ankommt).
+  - activity (die Suite fragt damit nach neuen Nachrichten): neue Nachrichten
+    der laufenden Runde werden ergaenzt.
+  - Jede endet mit "NU message #<nummer>"; keine kommt doppelt in dieselbe
+    Runde. Lange Nachrichten werden in Teile (1/2), (2/2) ... geteilt, weil
+    VPA je Nachricht hoechstens 20 Zeilen zu 40 Zeichen zeigt.
+  - Danach wird VPAs Zwischenspeicher VPA64MSG.DAT geloescht, damit VPA64 die
+    Nachrichten neu zaehlt (sonst setzt es die alte Zahl zurueck).
+- Typografische Anfuehrungszeichen, Apostrophe, Gedankenstriche und "..."
+  erscheinen nicht mehr als "?" (Chat und Posteingang).
+
+Neu in c2nu.pl 0.4.34
+---------------------
+- Ausgehende VPA-Nachrichten (MESSn.DAT, auch die aus dem Alt-D-Chat):
+  die 40-Zeichen-Zeilen werden zu Fliesstext zusammengesetzt. Eine volle
+  Zeile (das naechste Wort haette nicht mehr gepasst) geht in der naechsten
+  weiter, eine kurze oder leere Zeile beendet den Absatz.
+
+Neu in c2nu.pl 0.4.33
+---------------------
+- players: zu jedem Mitspieler die Spiele, die man schon zusammen gespielt
+  hat (Together, T1..: Spiel, Jahr, Rassen, Plaetze) - fuer [S] der Suite.
+- activity zaehlt die eigenen Nachrichten nicht mehr als neue (die Suite
+  meldete sonst die eigene Antwort als NEUE NACHRICHT).
+- maketurn schickt jetzt auch die Nachrichten aus dem Postausgang von
+  VPA64 (F3, MESSn.DAT) an die Mitspieler; vorher blieben sie liegen und
+  gingen beim naechsten Holen verloren. Gesendete stehen danach in
+  VPA64CHAT.SNT (Diplomatie-Schirm), nicht gesendete bleiben im Postausgang,
+  und unpack leert einen Postausgang mit ungesendeten Nachrichten nicht mehr.
+- Wird ein alter Zug verlangt und planets.nu schickt einen anderen, bricht
+  c2nu ab (Code 3), ohne etwas zu ueberschreiben; mit --anyturn vor dem
+  Befehl nimmt es ihn trotzdem.
+- Warnung, wenn planets.nu einen anderen Zug liefert, als die Spieleliste
+  des Servers nennt (dann fehlen oft Teile, z. B. die eigenen Schiffe -
+  spaeter noch einmal holen). In VPA64NU.INI: ServerTurn.
+- VPA64CHAT.TXT: eigene Nachrichten, die als Spielnachricht zurueckkommen,
+  stehen als "von uns an ..." beim Empfaenger statt bei uns selbst.
+- Nachrichten aus der eigenen Zeile in VPA64 gehen an alle Mitspieler.
+
+Neu in c2nu.pl 0.4.32
+---------------------
+Befehl "players": holt die oeffentlichen Profile und Spielgeschichten der
+Mitspieler (/account/loadprofile, /account/history, ohne Schluessel) und
+schreibt VPA64PLAYERS.INI mit Erfahrung, Zuverlaessigkeit, Platzierungen,
+Spielen mit der jetzigen Rasse und einer Einschaetzung (1-5 Sterne).
+Das Land kommt aus der Flagge im Profil.
+
+Neu in c2nu.pl 0.4.31
+---------------------
+[HULLSPECIAL] nennt "Cloak", wenn ein Rumpf tarnen kann (planets.nu schreibt
+das nicht in 'special'); [GAME] NuIniFormat = 31. Fuer VPA64 4.1.32 und neuer.
+
+Neu in c2nu.pl 0.4.30
+---------------------
+In VPA64NU.INI: [RACEHULLS] alle Ruempfe, die jede Rasse bauen darf (als Platz
+in HULLSPEC.DAT), und [PLAYERS] die Namen der Spieler, fuer VPA64 4.1.32.
+
+Neu in c2nu.pl 0.4.29
+---------------------
+[HULLSPECIAL] in VPA64NU.INI: die Namen der Sonderfaehigkeiten jedes Rumpfs
+(der Teil von 'special' vor " - "), fuer VPA64 4.1.30.
+
+Neu in c2nu.pl 0.4.28
+---------------------
+In VPA64NU.INI kennzeichnet [HULLFLAGS] den Aggregator Class Interdictor mit
+"I" (aus dem Sonderfaehigkeiten-Text des Rumpfs), fuer VPA64 4.1.29.
 
 Neu in c2nu.pl 0.4.27
 ---------------------

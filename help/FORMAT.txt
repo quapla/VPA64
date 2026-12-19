@@ -1,0 +1,76 @@
+VPA64 Suite - settings catalogue format (help/*.cat)
+====================================================
+
+German summary: Jede .cat-Datei beschreibt die Einstellungen EINER Datei
+(VPA64SUITE.INI, VPA64.INI, randmax.ini ...) zweisprachig. Der Editor der
+Suite ([P], [E], [O]) zeigt daraus Liste, Hilfe und Auswahlwerte. Eine
+spaetere Windows-App soll dieselben Dateien lesen.
+
+The settings editor of the suite reads one catalogue per kind of file.
+The same files are meant for a later Windows application, so they hold
+everything a user needs to know about a setting, in German and English.
+
+Encoding UTF-8, LF or CRLF.  Lines starting with "#" are remarks.  Empty
+lines are ignored.  A value that does not fit one line is continued by
+repeating the field: two "de:" lines are two paragraphs.
+
+Header (once, at the top)
+-------------------------
+@file      VPA64.INI          name of the file the catalogue is for
+@format    ini                ini      = [Section] and Key = Value lines
+                              randmax  = randmax.ini: three parts separated
+                                         by "***"; part 3 holds settings as
+                                         "code [value]  # remark", a
+                                         disabled setting is "# code ..."
+@title.de  Einstellungen von VPA64
+@title.en  VPA64 settings
+@intro.de  Text shown above the list (repeatable)
+@intro.en  ...
+
+Groups
+------
+@group Anzeige | Display      German | English.  Applies to the entries that
+                              follow.  Without groups the editor groups by
+                              the [Section] of the file.
+
+Entries
+-------
+== Section/Key                ini: section and key as written in the file
+                              (case does not matter).  "Game*" as section
+                              matches [Game1], [Game2] ...  A key that ends
+                              in "*" matches every key starting like that.
+                              A key that appears several times in a section
+                              (VPA64.INI: Profile = ...) is one entry; the
+                              editor shows each line.
+== code                       randmax: the three-letter code of part 3, or
+                              "part1" / "part2" for the first two parts.
+
+type:      onoff              On / Off
+           yesno              1 / 0
+           int MIN MAX        whole number in the range
+           text               free text
+           path               file or folder name
+           choice A|B|C       one of the values (shown as given)
+           color              0..15 (the editor shows the colour names)
+           days7              7 characters for Sun..Sat, "_" = no host
+           time               hh:mm
+           flag               randmax: setting without a value (on = line
+                              present, off = line commented out)
+           flagint MIN MAX    randmax: setting with a number
+           flagtext           randmax: setting with free text
+           lines              randmax part 1/2: edited as lines of text
+           secret             never shown, never edited (keys, passwords)
+           readonly           shown, not edited (the suite or VPA64 sets it)
+default:   value used when the line is missing
+short.de:  one line for the list, max. 60 characters
+short.en:  ...
+de:        help, what the setting does (repeatable = paragraphs)
+en:        ...
+effect.de: what changes in the game / in the program when it is changed
+effect.en: ...
+example:   an example value (optional)
+
+The editor never rewrites a file as a whole: a changed value replaces only
+the value part of its own line; remarks, blank lines, spacing in front of
+the "=" and the order stay as they are.  A new key goes to the end of its
+section.

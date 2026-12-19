@@ -1,6 +1,7 @@
 # Spieldaten und Zugangsschluessel gehoeren nicht ins Repository
 /games/*
 !/games/LIESMICH.txt
+!/games/README.txt
 c2nu.ini
 c2nu.bak
 c2connect.ini
@@ -10,3 +11,10 @@ out/
 *.o
 *.ppu
 *.s
+.godot/
+*suite-bak
+c2rst.txt
+c2trn.txt
+c2nu.gz
+*.exe
+/perl/perl/

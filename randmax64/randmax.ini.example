@@ -1,0 +1,44 @@
+# German version: randmax.ini.beispiel
+#
+# randmax.ini - suggestion for a new planets.nu game (VPA64 Suite)
+# Copy into the game directory and rename to randmax.ini BEFORE
+# Randgen64 runs for the first time. Randgen64 then maintains only the second
+# section (planet lines); the first and the third stay as they are.
+#
+# Section 1: friendly codes that Randmax does not change.
+# "default" protects NUK, ATT, PB?, mf?, bum, dmp, con, noc and all numbers.
+default
+NTP
+HYP
+lfm
+gs?
+bd?
+***
+# Section 2: planet lines. 000 applies to planets without a line of their own:
+# first 15 factories, 20 mines, 15 defense (protection against sensor sweep),
+# then factories, mines and defense up to 21; tax natives and colonists
+# with the growth method.
+000 f15 m20 d15 f m d21 n c
+***
+# Section 3: settings.
+not        # natives may be pushed below 70 with the growth method
+cot        # the same for colonists
+ntx        # natives: growth method
+ctx 1000   # colonists: growth method, but tax only from 1000 clans on
+           #   (computed: brings the most money over 60-100 turns; "ctx 6"
+           #    = only from 6 million on gives away almost all colonist tax)
+nth 40     # natives at the population limit: keep happiness at 40
+cth 40     # colonists likewise (once about 10 % more than at 70)
+gst 90     # from 90 % of the maximum population switch from growth to fixed tax
+nt% 50     # last tax percent only if it brings at least half
+mmc 5000   # maximum income per planet at planets.nu
+mnt 100    # maximum tax natives;  CYBORG: mnt 20
+mct 100    # maximum tax colonists
+# ctr 200  # FEDERATION: colonist tax counts double
+# ntr 200  # FEDERATION: native tax counts double
+# bag      # CYBORG: only growth tax during assimilation
+cda        # Crystals: desert advantage (does not harm the other races)
+# unu      # structure limits as in planets.nu - Randmax64 sets this itself when it
+#            finds VPA64NU.INI in the game directory
+# nus      # game without supplies ("nosupplies"): everything is paid with MC -
+#            Randmax64 sets this itself from 3.6 on (NU-NoSupplies in VPA64ADDON.ini)

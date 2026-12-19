@@ -108,7 +108,7 @@ procedure ShowHelp (var f:file; pageid:int);
       ch:=ReadKey;
       pageid:=-1;
       for k:=1 to nkeys do
-	if ch=keys[k,1] then begin pageid:=keys[k,2]; Break end;
+	if ch=word(keys[k,1]) then begin pageid:=keys[k,2]; Break end;   {4.1.30: Shift-F11 is $8700}
     until ch=27;
   end;
 

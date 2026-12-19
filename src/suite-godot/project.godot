@@ -1,0 +1,30 @@
+; Engine configuration file.
+config_version=5
+
+[application]
+
+config/name="VPA64 Suite"
+config/description="VGA Planets games with VPA64 - planets.nu, PlanetsCentral, result files"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.3", "GL Compatibility")
+config/icon="res://icon.png"
+config/windows_native_icon="res://vpa64.ico"
+
+[autoload]
+
+L="*res://scripts/lang.gd"
+Suite="*res://scripts/suite.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=800
+window/size/resizable=true
+window/stretch/mode="disabled"
+window/dpi/allow_hidpi=true
+
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"

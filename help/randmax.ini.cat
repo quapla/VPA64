@@ -1,0 +1,548 @@
+# randmax.ini.cat - Einstellungskatalog fuer randmax.ini (Randmax64 3.7)
+# Quellen: randmax64/randmax.htm (Original V3.0), randmax64/LIESMICH.txt,
+# randmax64/randmax.ini.beispiel, randgen64/LIESMICH.txt und der Quellcode
+# src/randmax64/src/randmax.pas (HandleS3Command, rm_InitRandmax,
+# rm_ProcessBuildOrders) und rnd_util.pas.
+# Vorgabewerte ("default") sind die Werte aus rm_InitRandmax im Quellcode.
+# Wo die Originalanleitung davon abweicht, gilt hier der Quellcode; die
+# Abweichung ist im Hilfetext genannt.
+
+@file      randmax.ini
+@format    randmax
+@title.de  Einstellungen von Randmax64 (randmax.ini)
+@title.en  Randmax64 settings (randmax.ini)
+
+@intro.de  Die Datei randmax.ini liegt im Spielverzeichnis (dort, wo auch die Spieldaten des Zuges liegen). Randmax64 liest sie und erledigt danach die Routinearbeit auf deinen Planeten automatisch: Es setzt die Steuern für Kolonisten und Eingeborene, baut Fabriken, Minen und Verteidigungsposten und würfelt die Friendly Codes deiner Planeten neu aus.
+@intro.de  Die VPA64 Suite lässt vor dem Spielen zuerst Randgen64 und dann Randmax64 laufen. Randgen64 schreibt für jeden deiner Planeten eine Zeile in den zweiten Teil dieser Datei (was gebaut und wie besteuert wird). Randmax64 führt das dann aus und ändert die Spieldaten (es legt vorher *.bak-Kopien an). Wenn du danach VPA64 startest, siehst du das Ergebnis bereits auf deinen Planeten.
+@intro.de  Die Datei hat drei Teile, getrennt durch Zeilen, die mit "***" beginnen: 1. Friendly Codes, die Randmax nicht ändern darf; 2. Planetenzeilen (Bauaufträge und Steuern je Planet); 3. allgemeine Einstellungen, die für alle Planeten gelten. Alles hinter einem "#" ist eine Bemerkung und wird nicht gelesen.
+@intro.de  Wenn du bisher nur den Webclient von planets.nu kennst: Dort stellst du Steuern und Gebäude auf jedem Planeten einzeln von Hand ein. Hier legst du einmal Regeln fest, und Randmax64 wendet sie jeden Zug auf alle Planeten an. Du kannst die Ergebnisse in VPA64 trotzdem jederzeit von Hand ändern.
+@intro.de  Wichtig beim Ein- und Ausschalten: Viele Einstellungen sind ohne Zeile bereits eingeschaltet (zum Beispiel ntx, ctx, not, cot, cda, bag). Eine solche Zeile nur auszukommentieren ("# cda") schaltet sie NICHT aus - dann gilt die Vorgabe. Zum Ausschalten schreibt man den Code mit "no", zum Beispiel "cda no".
+@intro.de  Die Reihenfolge zählt: Steht derselbe Code zweimal da oder beeinflussen zwei Codes denselben Wert (z. B. ctx und mcc), gilt die untere Zeile. Schalter auf der Kommandozeile von Randmax64 gehen vor Teil 3, Planetenzeilen aus Teil 2 gehen vor beidem.
+@intro.en  The file randmax.ini lives in the game folder (where the turn data of the game is stored). Randmax64 reads it and then does the routine work on your planets automatically: it sets the colonist and native taxes, builds factories, mines and defense posts, and re-rolls the friendly codes of your planets.
+@intro.en  The VPA64 Suite runs Randgen64 and then Randmax64 before you play. Randgen64 writes one line per planet of yours into the second part of this file (what to build and how to tax). Randmax64 then carries this out and changes the game data (it makes *.bak copies first). When you start VPA64 afterwards, you already see the result on your planets.
+@intro.en  The file has three parts, separated by lines that start with "***": 1. friendly codes Randmax must not change; 2. planet lines (build and tax orders per planet); 3. general settings that apply to all planets. Everything after a "#" is a remark and is not read.
+@intro.en  If you only know the planets.nu web client: there you set taxes and structures by hand on each planet. Here you define rules once, and Randmax64 applies them to all planets every turn. You can still change the results by hand in VPA64 at any time.
+@intro.en  Important when switching settings on and off: many settings are already on without a line (for example ntx, ctx, not, cot, cda, bag). Merely commenting such a line out ("# cda") does NOT switch it off - the default applies then. To switch it off, write the code with "no", for example "cda no".
+@intro.en  Order matters: if the same code appears twice, or two codes affect the same value (e.g. ctx and mcc), the lower line wins. Switches on the Randmax64 command line override part 3; planet lines from part 2 override both.
+
+# ======================================================================
+@group Friendly Codes und Planetenzeilen | Friendly codes and planet lines
+# ======================================================================
+
+== part1
+type:      lines
+default:   (leer - nur Codes, die mit "mf" beginnen, sind immer geschützt)
+short.de:  Teil 1: Friendly Codes, die Randmax nicht ändert
+short.en:  Part 1: friendly codes Randmax leaves alone
+de:        Der erste Teil der Datei (bis zur ersten Zeile "***") ist eine Liste von Friendly Codes, die Randmax64 auf deinen Planeten nicht verändern darf. Jeden anderen Friendly Code eines Planeten ersetzt Randmax64 durch drei zufällige Buchstaben (groß und klein gemischt), damit Gegner deine Codes nicht erraten können.
+de:        Ein Code pro Zeile; gelesen werden nur die ersten drei Zeichen. Zeilen, die mit "#" beginnen, sind Bemerkungen. Platzhalter: "?" passt auf ein beliebiges Zeichen, "*" passt auf den ganzen Rest, und die Ziffer "0" passt auf jede Ziffer 0-9. "000" schützt also alle rein numerischen Codes wie "042", "PB0" schützt PB1 bis PB9 und PB0.
+de:        Das Wort "default" in einer eigenen Zeile fügt die üblichen Sondercodes hinzu: con, noc, bum, mf?, ATT, NUK, dmp, PB0 (alle PBx) und 000 (alle Zahlencodes). Codes, die mit "mf" beginnen, schützt Randmax64 zusätzlich immer, auch ohne Eintrag.
+de:        Achtung: Steht "???" oder "*" in der Liste, ist jeder Code geschützt; Randmax64 findet dann keinen freien Zufallscode und meldet das. Wer gar keine Codes würfeln lassen will, nimmt dafür besser "rno" im dritten Teil.
+de:        Für planets.nu-Spiele schlägt die Suite in randmax.ini.beispiel zusätzlich NTP, HYP, lfm, gs? und bd? vor. Prüfe, welche Sondercodes du in deinem Spiel benutzt, und trage sie hier ein - sonst überschreibt Randmax64 sie beim nächsten Lauf.
+de:        Eine Planetenzeile im zweiten Teil wird hiervon nicht berührt; der erste Teil betrifft nur das Würfeln der Friendly Codes.
+en:        The first part of the file (up to the first "***" line) is a list of friendly codes that Randmax64 must not change on your planets. Any other friendly code of a planet is replaced by three random letters (mixed upper and lower case), so opponents cannot guess your codes.
+en:        One code per line; only the first three characters are read. Lines starting with "#" are remarks. Wildcards: "?" matches any one character, "*" matches all the rest, and the digit "0" matches any digit 0-9. So "000" protects all purely numeric codes such as "042", and "PB0" protects PB1 to PB9 and PB0.
+en:        The word "default" on a line of its own adds the usual special codes: con, noc, bum, mf?, ATT, NUK, dmp, PB0 (all PBx) and 000 (all numeric codes). Codes starting with "mf" are always protected by Randmax64, even without an entry.
+en:        Caution: if "???" or "*" is in the list, every code is protected; Randmax64 then finds no free random code and says so. If you do not want any codes to be re-rolled, use "rno" in the third part instead.
+en:        For planets.nu games the suite's randmax.ini.beispiel also suggests NTP, HYP, lfm, gs? and bd?. Check which special codes you use in your game and enter them here - otherwise Randmax64 overwrites them on its next run.
+en:        This part only concerns the re-rolling of friendly codes; it does not affect the planet lines of the second part.
+effect.de: Ein hier eingetragener Code bleibt auf dem Planeten stehen. Alle anderen Friendly Codes deiner Planeten werden bei jedem Lauf zufällig neu gesetzt.
+effect.en: A code listed here stays on the planet. All other friendly codes of your planets are set to random values on every run.
+example:   default
+example:   NTP
+example:   gs?
+
+== part2
+type:      lines
+default:   (leer - keine Bauaufträge; Steuern nach Teil 3)
+short.de:  Teil 2: Planetenzeilen (Bauen und Steuern je Planet)
+short.en:  Part 2: planet lines (build and tax per planet)
+de:        Der zweite Teil (zwischen der ersten und der zweiten Zeile "***") enthält die Aufträge je Planet. Jede Zeile beginnt mit der Planetennummer, danach folgen beliebig viele Befehle, getrennt durch Leerzeichen. Randmax64 führt sie von links nach rechts aus. Führende Nullen sind erlaubt ("042" = "42"). Hinter "#" steht eine Bemerkung.
+de:        Die Zeile mit der Nummer 000 ist die Vorgabe: Sie gilt für jeden eigenen Planeten, der keine eigene Zeile hat. Hat ein Planet eine eigene Zeile, gilt nur diese.
+de:        Bauen (Zahl = Obergrenze, ohne Zahl = so viele wie möglich): f = Fabriken, m = Minen, d = Verteidigungsposten, sd = Verteidigung der Sternenbasis (höchstens 200, braucht Molybdän), sf = Jäger der Sternenbasis (höchstens 60, braucht Tritanium und Molybdän). Beispiel: "f50" baut, bis 50 Fabriken stehen; "f" baut so viele Fabriken wie Geld, Vorräte und die Bevölkerung zulassen. Hinweis: Die Originalanleitung nennt für die Sternenbasis "bd" und "bf"; Randmax64 liest laut Quellcode aber "sd" und "sf".
+de:        Steuern der Eingeborenen: n[N] = Wachstumsmethode (sie wachsen, bis die Bevölkerung fast voll ist; danach wird auf Zufriedenheit N besteuert, ohne Zahl gilt der Wert aus nth); t[N] = feste Steuer, so dass die Zufriedenheit bei N bleibt (ohne Zahl Wert aus nth); mnN = Eingeborene erst ab N Clans besteuern; xnN = höchstens N % Steuer auf diesem Planeten (neu in Randmax64 3.7, wird von Randgen64 2.4 für die frühe Besteuerung geschrieben, z. B. "t70 xn1"); ntn = Eingeborene hier gar nicht besteuern.
+de:        Steuern der Kolonisten: c[N] = Wachstumsmethode (wie n); a[N] = feste Steuer auf Zufriedenheit N (wie t); mcN = erst ab N Clans besteuern; ntc = Kolonisten hier gar nicht besteuern.
+de:        Vorräte: s[N] = Vorräte über N auf diesem Planeten verkaufen (ohne Zahl: alle); l = auf diesem Planeten keine Vorräte verkaufen (hebt ssp bzw. -s auf). In Spielen ohne Vorräte (nus) wird nichts verkauft.
+de:        Randmax64 prüft nicht auf Widersprüche: Bei "t40 n" gilt der letzte Steuerbefehl. Unbekannte Befehle werden übergangen, damit andere Programme hier eigene Angaben ablegen können.
+de:        Ein Beispiel aus der Suite: "000 f15 m20 d15 f m d21 n c" heißt: zuerst bis 15 Fabriken, dann bis 20 Minen, dann bis 15 Verteidigungsposten (Schutz vor Sensorabtastung), danach so viele Fabriken und Minen wie möglich und Verteidigung bis 21; Eingeborene und Kolonisten nach der Wachstumsmethode besteuern.
+de:        Diesen Teil pflegt Randgen64: Es läuft vor Randmax64, schreibt für jeden eigenen Planeten eine passende Zeile und sichert die alte Datei als randmax.bak. Der erste und der dritte Teil bleiben dabei, wie sie sind. Willst du eine Zeile von Hand festlegen, beende sie mit der Bemerkung "#keep" (oder "#fest"), z. B. "140 f50 m10 d5 a70 #keep" - Randgen64 lässt sie dann stehen. In VPA64 setzt und entfernt die Taste K am Planeten diese Markierung.
+de:        Bemerkungen in Planetenzeilen mit "#" beginnen, nicht mit ";" - sonst meldet Randmax64 "Illegal numerical value".
+en:        The second part (between the first and the second "***" line) holds the orders per planet. Each line starts with the planet number, followed by any number of orders separated by spaces. Randmax64 carries them out from left to right. Leading zeros are allowed ("042" = "42"). A remark follows a "#".
+en:        The line with number 000 is the default: it applies to every planet of yours that has no line of its own. If a planet has its own line, only that line applies.
+en:        Building (number = upper limit, no number = as many as possible): f = factories, m = mines, d = defense posts, sd = starbase defense (at most 200, needs molybdenum), sf = starbase fighters (at most 60, needs tritanium and molybdenum). Example: "f50" builds until there are 50 factories; "f" builds as many factories as money, supplies and population allow. Note: the original manual names "bd" and "bf" for the starbase; according to the source code Randmax64 reads "sd" and "sf".
+en:        Native taxes: n[N] = growth method (they grow until the population is nearly full; then they are taxed to happiness N, without a number the nth value applies); t[N] = fixed tax that keeps happiness at N (without a number the nth value); mnN = tax natives only from N clans on; xnN = at most N % tax on this planet (new in Randmax64 3.7, written by Randgen64 2.4 for early taxation, e.g. "t70 xn1"); ntn = do not tax natives here at all.
+en:        Colonist taxes: c[N] = growth method (like n); a[N] = fixed tax to happiness N (like t); mcN = tax only from N clans on; ntc = do not tax colonists here at all.
+en:        Supplies: s[N] = sell supplies above N on this planet (no number: all); l = do not sell supplies on this planet (overrides ssp or -s). In games without supplies (nus) nothing is sold.
+en:        Randmax64 does not check for contradictions: with "t40 n" the last tax order wins. Unknown orders are skipped, so other programs can keep their own data here.
+en:        An example from the suite: "000 f15 m20 d15 f m d21 n c" means: first up to 15 factories, then up to 20 mines, then up to 15 defense posts (protection against sensor sweep), then as many factories and mines as possible and defense up to 21; tax natives and colonists with the growth method.
+en:        This part is maintained by Randgen64: it runs before Randmax64, writes a suitable line for each planet of yours and saves the old file as randmax.bak. The first and third parts are left as they are. If you want to fix a line by hand, end it with the remark "#keep" (or "#fest"), e.g. "140 f50 m10 d5 a70 #keep" - Randgen64 then leaves it alone. In VPA64 the K key on a planet sets and removes this mark.
+en:        Start remarks in planet lines with "#", not with ";" - otherwise Randmax64 reports "Illegal numerical value".
+effect.de: Bestimmt, was auf jedem Planeten gebaut wird (Fabriken, Minen, Verteidigung, Basisverteidigung, Jäger), wie hoch die Steuersätze für Eingeborene und Kolonisten sind und ob Vorräte verkauft werden. Planeten ohne eigene Zeile und ohne 000-Zeile bekommen keine Bauaufträge, werden aber nach den Einstellungen in Teil 3 besteuert.
+effect.en: Decides what is built on each planet (factories, mines, defense, base defense, fighters), how high the native and colonist tax rates are, and whether supplies are sold. Planets without their own line and without a 000 line get no build orders but are still taxed according to the settings in part 3.
+example:   000 f15 m20 d15 f m d21 n c
+example:   042 f50 m20 f n c1
+example:   140 f50 m10 d5 a70 #keep
+
+# ======================================================================
+@group Steuern Eingeborene | Native taxes
+# ======================================================================
+
+== ntx
+type:      flagint 0 200000
+default:   on
+short.de:  Eingeborene überall nach der Wachstumsmethode besteuern
+short.en:  Tax natives everywhere with the growth method
+de:        Schaltet für alle Planeten die Wachstumsmethode für Eingeborene ein. Sie gilt für jeden Planeten, dessen Planetenzeile keinen eigenen Steuerbefehl für Eingeborene hat. Ein Steuerbefehl in der Planetenzeile (n, t, ntn) geht vor.
+de:        Wachstumsmethode heißt: Solange die Eingeborenen noch wachsen können, nimmt Randmax64 nur so viel Steuer, dass sie nicht über 100 % Zufriedenheit "verschenken" - die Bevölkerung wächst so schnell wie möglich, und trotzdem kommt etwas Geld herein. Ab gst Prozent der Höchstbevölkerung wechselt Randmax64 auf eine feste Steuer mit Zufriedenheit 70, ist die Bevölkerung voll, auf die Zufriedenheit aus nth.
+de:        Ohne Zahl ab 1 Clan (oder dem Wert aus mnc). Mit Zahl N: N von 1 bis 10 = erst ab N Millionen Eingeborenen (N × 10.000 Clans); N über 10 = erst ab N Clans. "ntx no" schaltet die Eingeborenensteuer überall aus, wo die Planetenzeile nichts anderes sagt. Achtung: "ntx 0" wirkt laut Quellcode ebenfalls wie "ntx no".
+de:        Eingeborene werden nur besteuert, wenn auf dem Planeten auch Kolonisten leben. Amorphe Eingeborene werden nie besteuert.
+de:        Es gilt immer nur eine Methode: Steht ntx und nts in der Datei, gilt die untere Zeile.
+en:        Switches the growth method for natives on for all planets. It applies to every planet whose planet line has no tax order of its own for natives. A tax order in the planet line (n, t, ntn) takes precedence.
+en:        Growth method means: as long as the natives can still grow, Randmax64 takes just enough tax that they do not "waste" happiness above 100 % - the population grows as fast as possible and some money still comes in. From gst percent of the maximum population on Randmax64 switches to a fixed tax at happiness 70; once the population is full, to the happiness from nth.
+en:        Without a number from 1 clan on (or the mnc value). With a number N: N from 1 to 10 = only from N million natives (N × 10,000 clans); N above 10 = only from N clans. "ntx no" switches native taxes off wherever the planet line says nothing else. Caution: according to the source code "ntx 0" also works like "ntx no".
+en:        Natives are only taxed if colonists live on the planet too. Amorphous natives are never taxed.
+en:        Only one method applies: if both ntx and nts are in the file, the lower line wins.
+effect.de: Setzt den Steuersatz für Eingeborene auf jedem Planeten ohne eigenen Steuerbefehl. Niedrige Steuer während des Wachstums, später mehr Geld bei geringerer Zufriedenheit.
+effect.en: Sets the native tax rate on every planet without an own tax order. Low tax while growing, later more money at lower happiness.
+example:   ntx
+
+== nts
+type:      flagint 0 200000
+default:   off
+short.de:  Eingeborene überall mit fester Steuer (Ziel nth)
+short.en:  Tax natives everywhere with a fixed tax (target nth)
+de:        Wie ntx, aber mit fester Steuer statt Wachstumsmethode: Randmax64 wählt den Steuersatz so, dass die Zufriedenheit der Eingeborenen auf dem Wert aus nth bleibt (Vorgabe 40). Die Zahl N wirkt wie bei ntx (1-10 = Millionen, darüber = Clans).
+de:        Kann nicht zusammen mit ntx benutzt werden; die untere der beiden Zeilen gilt. "nts no" schaltet die Eingeborenensteuer aus.
+de:        Hinweis: Mit der Vorgabe nth 40 wird damit sofort recht hoch besteuert, auch wenn die Eingeborenen noch wachsen könnten. Wer wachsen lassen will, nimmt ntx.
+en:        Like ntx, but with a fixed tax instead of the growth method: Randmax64 chooses the rate so that the natives' happiness stays at the nth value (default 40). The number N works as with ntx (1-10 = millions, above = clans).
+en:        Cannot be used together with ntx; the lower of the two lines wins. "nts no" switches native taxes off.
+en:        Note: with the default nth 40 this taxes fairly high right away, even if the natives could still grow. To let them grow, use ntx.
+effect.de: Höhere Steuer von Anfang an, Zufriedenheit bleibt beim Zielwert; die Eingeborenen wachsen langsamer.
+effect.en: Higher tax from the start, happiness stays at the target; natives grow more slowly.
+example:   nts 1
+
+== nth
+type:      flagint 0 100
+default:   40
+short.de:  Ziel-Zufriedenheit der Eingeborenen bei voller Bevölkerung
+short.en:  Target happiness of natives at full population
+de:        Die Zufriedenheit, auf die Randmax64 die Eingeborenen besteuert, wenn die Bevölkerung ihr Maximum erreicht hat (Wachstumsmethode) bzw. immer (feste Steuer, nts oder t ohne Zahl). Je niedriger, desto höher die Steuer.
+de:        Zwischen gst und der Höchstbevölkerung besteuert die Wachstumsmethode mindestens auf 70, damit die Eingeborenen weiter wachsen; erst bei voller Bevölkerung gilt nth.
+de:        Die Suite schlägt 40 vor (einmalig rund 10 % mehr Einnahmen als bei 70). Unter 40 sollte man nicht gehen: Bei zu geringer Zufriedenheit drohen in VGA Planets Unruhen. Wer seine Eingeborenen bei 70 halten will, setzt nth 70.
+en:        The happiness to which Randmax64 taxes the natives once the population has reached its maximum (growth method), or always (fixed tax, nts or t without a number). The lower, the higher the tax.
+en:        Between gst and the maximum population the growth method taxes to at least 70 so the natives keep growing; nth only applies at full population.
+en:        The suite suggests 40 (about 10 % more income than at 70, once). Going below 40 is not advisable: at too low happiness VGA Planets brings unrest. If you want to keep your natives at 70, set nth 70.
+effect.de: Bestimmt den Steuersatz voll bevölkerter Planeten und damit Einnahmen und Zufriedenheit der Eingeborenen.
+effect.en: Decides the tax rate of fully populated planets and so the income and happiness of the natives.
+example:   nth 40
+
+== not
+type:      flag
+default:   on
+short.de:  Wachstumsmethode darf Eingeborene unter 70 drücken
+short.en:  Growth method may push natives below 70
+de:        "Overtax": Bei der Wachstumsmethode darf Randmax64 die Eingeborenen in diesem Zug höher besteuern, so dass die Zufriedenheit kurz unter 70 fällt (nicht unter 40) und im nächsten Zug durch den natürlichen Anstieg wieder 70 erreicht. Ohne diese Einstellung bleibt die Zufriedenheit nie unter 70.
+de:        Die Originalanleitung empfiehlt, es eingeschaltet zu lassen. Ausschalten mit "not no" (nur Auskommentieren lässt es an).
+en:        "Overtax": with the growth method Randmax64 may tax the natives higher this turn, so their happiness drops briefly below 70 (not below 40) and climbs back to 70 next turn by its natural rise. Without this setting happiness never stays below 70.
+en:        The original manual recommends keeping it on. Switch it off with "not no" (merely commenting it out leaves it on).
+effect.de: Etwas mehr Geld während der Wachstumsphase; die Zufriedenheit schwankt zwischen etwa 40 und 70.
+effect.en: Somewhat more money during the growth phase; happiness swings between about 40 and 70.
+example:   not
+
+== mnt
+type:      flagint 0 100
+default:   100
+short.de:  Höchster Steuersatz für Eingeborene (%)
+short.en:  Highest native tax rate (%)
+de:        Randmax64 setzt die Eingeborenensteuer nie höher als diesen Wert. Pro Planet lässt sich das mit "xnN" in der Planetenzeile weiter begrenzen.
+de:        Die Originalanleitung empfiehlt "mnt 20" für Cyborgs (Borg) unter THost, weil dort Eingeborene der Cyborgs höchstens 20 % zahlen. Das Beispiel der Suite übernimmt diesen Hinweis für planets.nu; ob die Grenze in deinem Spiel gilt, steht in dessen Einstellungen.
+en:        Randmax64 never sets the native tax higher than this value. Per planet it can be limited further with "xnN" in the planet line.
+en:        The original manual recommends "mnt 20" for the Cyborg (Borg) under THost, because natives of the Cyborg pay at most 20 % there. The suite's example carries this hint over to planets.nu; whether the limit applies in your game is shown in its settings.
+effect.de: Deckelt den Steuersatz der Eingeborenen auf allen Planeten.
+effect.en: Caps the native tax rate on all planets.
+example:   mnt 20
+
+== mnc
+type:      flagint 0 200000
+default:   1
+short.de:  Eingeborene erst ab so vielen Clans besteuern
+short.en:  Tax natives only from this many clans on
+de:        Mindestzahl an Eingeborenen-Clans (1 Clan = 100 Einwohner), ab der Randmax64 überhaupt Steuer erhebt. Darunter wird die Eingeborenensteuer auf 0 gesetzt.
+de:        Dieselbe Grenze setzen auch ntx N und nts N; es gilt die untere Zeile. In einer Planetenzeile geht "mnN" vor.
+en:        Minimum number of native clans (1 clan = 100 people) from which Randmax64 taxes at all. Below that the native tax is set to 0.
+en:        ntx N and nts N set the same limit; the lower line wins. In a planet line "mnN" takes precedence.
+effect.de: Kleine Eingeborenenvölker bleiben steuerfrei und wachsen ungestört.
+effect.en: Small native populations stay tax-free and grow undisturbed.
+example:   mnc 1000
+
+== mnm
+type:      flagint 0 100000
+default:   1
+short.de:  Eingeborene nur besteuern, wenn mind. so viele MC kommen
+short.en:  Tax natives only if at least this many MC come in
+de:        Mindesteinnahme aus der Eingeborenensteuer. Bringt der berechnete Steuersatz weniger Megacredits als dieser Wert, setzt Randmax64 die Steuer auf 0.
+de:        Hinweis: Bis Randmax64 3.6 wirkte diese Einstellung durch einen Fehler nie; seit 3.7 wirkt sie.
+en:        Minimum income from native taxes. If the computed tax rate brings fewer megacredits than this value, Randmax64 sets the tax to 0.
+en:        Note: up to Randmax64 3.6 this setting never worked because of a bug; since 3.7 it works.
+effect.de: Verhindert winzige Steuern, die nur Zufriedenheit kosten und kaum Geld bringen.
+effect.en: Avoids tiny taxes that cost happiness and bring hardly any money.
+example:   mnm 10
+
+== ntr
+type:      flagint 0 1000
+default:   100
+short.de:  Steuerrate der Eingeborenen laut Host (%)
+short.en:  Native tax rate as set by the host (%)
+de:        Teilt Randmax64 mit, mit wie viel Prozent der Host die Eingeborenensteuer auszahlt (Host-Einstellung "NativeTaxRate"). Randmax64 stellt damit nichts im Spiel ein, es rechnet nur die erwarteten Einnahmen richtig - wichtig für mmc, nt% und mnm.
+de:        Nur ändern, wenn dein Spiel für deine Rasse einen anderen Wert als 100 % hat. Das Beispiel der Suite nennt "ntr 200" für die Föderation; prüfe den Wert in den Einstellungen deines Spiels.
+en:        Tells Randmax64 at what percentage the host pays out native taxes (host setting "NativeTaxRate"). Randmax64 does not change anything in the game with this, it only computes the expected income correctly - important for mmc, nt% and mnm.
+en:        Only change it if your game has a value other than 100 % for your race. The suite's example names "ntr 200" for the Federation; check the value in your game's settings.
+effect.de: Ändert nur die Rechnung von Randmax64 (Höchsteinnahme, letztes Prozent); dadurch können die gesetzten Steuersätze leicht anders ausfallen.
+effect.en: Only changes Randmax64's calculation (maximum income, last percent); the tax rates it sets may come out slightly different.
+example:   ntr 200
+
+# unsicher: Bei "nco" ohne Zahl bleibt laut Quellcode die Grenze bei 10 (Clans), nicht 25 Millionen wie in der Originalanleitung.
+== nco
+type:      flagint 0 100
+default:   off
+short.de:  Eingeborene: Klima begrenzt die Bevölkerung nicht
+short.en:  Natives: climate does not limit population
+de:        Teilt Randmax64 mit, dass im Spiel der Schalter "Klima begrenzt die Bevölkerung" für Eingeborene ausgeschaltet ist. Dann gilt für jeden Planeten dieselbe Höchstbevölkerung von N Millionen (N × 10.000 Clans). Randmax64 braucht die Höchstbevölkerung, um zu wissen, wann die Wachstumsmethode endet.
+de:        Bitte immer mit Zahl angeben, z. B. "nco 25". Die Originalanleitung sagt, ohne Zahl gelte 25; im Quellcode bleibt ohne Zahl aber eine Grenze von nur 10 Clans stehen, was die Besteuerung stark verfälschen würde.
+de:        In üblichen Spielen (auch planets.nu) begrenzt das Klima die Bevölkerung; dann diese Zeile weglassen.
+en:        Tells Randmax64 that the game has the switch "climate limits population" turned off for natives. Then every planet has the same maximum population of N million (N × 10,000 clans). Randmax64 needs the maximum population to know when the growth method ends.
+en:        Always give a number, e.g. "nco 25". The original manual says 25 applies without a number; in the source code, however, a limit of only 10 clans remains without a number, which would distort taxation badly.
+en:        In usual games (including planets.nu) climate does limit population; then leave this line out.
+effect.de: Ändert die angenommene Höchstbevölkerung und damit, wann von Wachstum auf feste Steuer gewechselt wird.
+effect.en: Changes the assumed maximum population and so when growth tax switches to fixed tax.
+example:   nco 25
+
+# ======================================================================
+@group Steuern Kolonisten | Colonist taxes
+# ======================================================================
+
+== ctx
+type:      flagint 0 200000
+default:   on
+short.de:  Kolonisten überall nach der Wachstumsmethode besteuern
+short.en:  Tax colonists everywhere with the growth method
+de:        Schaltet für alle Planeten die Wachstumsmethode für Kolonisten ein (siehe ntx). Gilt für jeden Planeten, dessen Planetenzeile keinen eigenen Steuerbefehl für Kolonisten hat (c, a, ntc gehen vor).
+de:        Ohne Zahl ab 1 Clan (oder dem Wert aus mcc). Mit Zahl N: N von 1 bis 10 = erst ab N Millionen Kolonisten (N × 10.000 Clans); N über 10 = erst ab N Clans. "ctx no" schaltet die Kolonistensteuer aus. Achtung: "ctx 0" wirkt laut Quellcode wie "ctx no". Die Originalanleitung nennt ohne Zahl 3000 Clans; im Quellcode bleibt die Grenze ohne Zahl bei 1 Clan.
+de:        Die Suite schlägt "ctx 1000" vor: erst ab 1000 Clans (100.000 Kolonisten) besteuern. Laut Berechnung der Suite bringt das über 60-100 Züge das meiste Geld; "ctx 6" (erst ab 6 Millionen) verschenkt fast die ganze Kolonistensteuer.
+de:        Es gilt immer nur eine Methode: Steht ctx und cts in der Datei, gilt die untere Zeile.
+en:        Switches the growth method for colonists on for all planets (see ntx). Applies to every planet whose planet line has no tax order of its own for colonists (c, a, ntc take precedence).
+en:        Without a number from 1 clan on (or the mcc value). With a number N: N from 1 to 10 = only from N million colonists (N × 10,000 clans); N above 10 = only from N clans. "ctx no" switches colonist taxes off. Caution: according to the source code "ctx 0" works like "ctx no". The original manual names 3000 clans without a number; in the source code the limit without a number stays at 1 clan.
+en:        The suite suggests "ctx 1000": tax only from 1000 clans (100,000 colonists) on. According to the suite's calculation this brings the most money over 60-100 turns; "ctx 6" (only from 6 million) gives away almost all colonist tax.
+en:        Only one method applies: if both ctx and cts are in the file, the lower line wins.
+effect.de: Setzt den Steuersatz der Kolonisten auf jedem Planeten ohne eigenen Steuerbefehl; kleine Kolonien bleiben bis zur Grenze steuerfrei und wachsen schneller.
+effect.en: Sets the colonist tax rate on every planet without an own tax order; small colonies stay tax-free up to the limit and grow faster.
+example:   ctx 1000
+
+== cts
+type:      flagint 0 200000
+default:   off
+short.de:  Kolonisten überall mit fester Steuer (Ziel cth)
+short.en:  Tax colonists everywhere with a fixed tax (target cth)
+de:        Wie ctx, aber mit fester Steuer: Randmax64 wählt den Satz so, dass die Zufriedenheit der Kolonisten beim Wert aus cth bleibt (Vorgabe 40). Die Zahl N wirkt wie bei ctx. Frühere Randmax-Fassungen lasen N als Ziel-Zufriedenheit; das gilt nicht mehr.
+de:        Kann nicht zusammen mit ctx benutzt werden; die untere Zeile gilt. "cts no" schaltet die Kolonistensteuer aus.
+de:        Wer mit fester Steuer wachsen lassen will, setzt dazu cth 70.
+en:        Like ctx, but with a fixed tax: Randmax64 chooses the rate so that colonist happiness stays at the cth value (default 40). The number N works as with ctx. Earlier Randmax versions read N as the target happiness; that no longer applies.
+en:        Cannot be used together with ctx; the lower line wins. "cts no" switches colonist taxes off.
+en:        To let them grow with a fixed tax, also set cth 70.
+effect.de: Höhere Kolonistensteuer von Anfang an; die Kolonien wachsen langsamer.
+effect.en: Higher colonist tax from the start; colonies grow more slowly.
+example:   cts 1
+
+== cth
+type:      flagint 0 100
+default:   40
+short.de:  Ziel-Zufriedenheit der Kolonisten bei voller Bevölkerung
+short.en:  Target happiness of colonists at full population
+de:        Wie nth, für Kolonisten: die Zufriedenheit, auf die bei voller Bevölkerung (Wachstumsmethode) bzw. immer (feste Steuer, cts oder a ohne Zahl) besteuert wird.
+de:        Die Suite schlägt 40 vor (einmalig rund 10 % mehr als bei 70). Mit fester Steuer und Wachstum: cth 70. Für die meisten ist keine Änderung nötig.
+en:        Like nth, for colonists: the happiness to which they are taxed at full population (growth method), or always (fixed tax, cts or a without a number).
+en:        The suite suggests 40 (about 10 % more than at 70, once). For fixed tax with growth: cth 70. Most players need not change it.
+effect.de: Bestimmt Steuersatz und Zufriedenheit der Kolonisten auf voll bevölkerten Planeten.
+effect.en: Decides tax rate and happiness of colonists on fully populated planets.
+example:   cth 40
+
+== cot
+type:      flag
+default:   on
+short.de:  Wachstumsmethode darf Kolonisten unter 70 drücken
+short.en:  Growth method may push colonists below 70
+de:        Wie not, für Kolonisten: Bei der Wachstumsmethode darf die Zufriedenheit kurz unter 70 fallen (nicht unter 40), wenn sie im nächsten Zug wieder 70 erreicht. Ausschalten mit "cot no".
+en:        Like not, for colonists: with the growth method happiness may drop briefly below 70 (not below 40) if it gets back to 70 next turn. Switch off with "cot no".
+effect.de: Etwas mehr Kolonistensteuer während des Wachstums.
+effect.en: Somewhat more colonist tax during growth.
+example:   cot
+
+== mct
+type:      flagint 0 100
+default:   100
+short.de:  Höchster Steuersatz für Kolonisten (%)
+short.en:  Highest colonist tax rate (%)
+de:        Randmax64 setzt die Kolonistensteuer nie höher als diesen Wert.
+en:        Randmax64 never sets the colonist tax higher than this value.
+effect.de: Deckelt den Steuersatz der Kolonisten auf allen Planeten.
+effect.en: Caps the colonist tax rate on all planets.
+example:   mct 100
+
+== mcc
+type:      flagint 0 200000
+default:   1
+short.de:  Kolonisten erst ab so vielen Clans besteuern
+short.en:  Tax colonists only from this many clans on
+de:        Mindestzahl an Kolonisten-Clans, ab der Randmax64 Kolonisten besteuert. "mcc 3000" besteuert erst ab 300.000 Kolonisten. Darunter wird die Kolonistensteuer auf 0 gesetzt.
+de:        Dieselbe Grenze setzen ctx N und cts N; es gilt die untere Zeile. In einer Planetenzeile geht "mcN" vor.
+en:        Minimum number of colonist clans from which Randmax64 taxes colonists. "mcc 3000" only taxes from 300,000 colonists on. Below that the colonist tax is set to 0.
+en:        ctx N and cts N set the same limit; the lower line wins. In a planet line "mcN" takes precedence.
+effect.de: Junge Kolonien bleiben steuerfrei und wachsen schneller.
+effect.en: Young colonies stay tax-free and grow faster.
+example:   mcc 1000
+
+== mcm
+type:      flagint 0 100000
+default:   1
+short.de:  Kolonisten nur besteuern, wenn mind. so viele MC kommen
+short.en:  Tax colonists only if at least this many MC come in
+de:        Mindesteinnahme aus der Kolonistensteuer. Bringt der berechnete Satz weniger Megacredits, setzt Randmax64 die Steuer auf 0. Bis Randmax64 3.6 wirkte diese Einstellung durch einen Fehler nie; seit 3.7 wirkt sie.
+en:        Minimum income from colonist taxes. If the computed rate brings fewer megacredits, Randmax64 sets the tax to 0. Up to Randmax64 3.6 this setting never worked because of a bug; since 3.7 it works.
+effect.de: Keine Kleinststeuern bei kleinen Kolonien.
+effect.en: No tiny taxes on small colonies.
+example:   mcm 10
+
+== ctr
+type:      flagint 0 1000
+default:   100
+short.de:  Steuerrate der Kolonisten laut Host (%)
+short.en:  Colonist tax rate as set by the host (%)
+de:        Teilt Randmax64 mit, mit wie viel Prozent der Host die Kolonistensteuer auszahlt (Host-Einstellung "ColonistTaxRate"). Laut Originalanleitung ist das in der Standardeinstellung des Hosts 200 für die Föderation und 100 für alle anderen. Randmax64 stellt damit nichts im Spiel ein, es rechnet nur die Einnahmen richtig.
+de:        Das Beispiel der Suite nennt "ctr 200" für die Föderation. Ob das in deinem planets.nu-Spiel gilt, zeigen dessen Einstellungen.
+en:        Tells Randmax64 at what percentage the host pays out colonist taxes (host setting "ColonistTaxRate"). According to the original manual the host default is 200 for the Federation and 100 for all others. Randmax64 does not change anything in the game with this, it only computes the income correctly.
+en:        The suite's example names "ctr 200" for the Federation. Whether that applies in your planets.nu game is shown in its settings.
+effect.de: Ändert nur die Rechnung (Höchsteinnahme mmc, letztes Prozent nt%, Mindesteinnahme mcm).
+effect.en: Only changes the calculation (maximum income mmc, last percent nt%, minimum income mcm).
+example:   ctr 200
+
+# unsicher: Bei "cco" ohne Zahl bleibt laut Quellcode die Grenze bei 10 (Clans), nicht 25 Millionen wie in der Originalanleitung.
+== cco
+type:      flagint 0 100
+default:   off
+short.de:  Kolonisten: Klima begrenzt die Bevölkerung nicht
+short.en:  Colonists: climate does not limit population
+de:        Wie nco, für Kolonisten: Im Spiel ist "Klima begrenzt die Bevölkerung" für Kolonisten aus; jeder Planet fasst dann N Millionen (N × 10.000 Clans).
+de:        Bitte immer mit Zahl angeben, z. B. "cco 25". Ohne Zahl bleibt laut Quellcode eine Grenze von nur 10 Clans (die Originalanleitung nennt 25 Millionen). In üblichen Spielen weglassen.
+en:        Like nco, for colonists: the game has "climate limits population" turned off for colonists; every planet then holds N million (N × 10,000 clans).
+en:        Always give a number, e.g. "cco 25". Without a number the source code keeps a limit of only 10 clans (the original manual names 25 million). Leave it out in usual games.
+effect.de: Ändert die angenommene Höchstbevölkerung der Kolonisten und damit den Wechsel von Wachstum auf feste Steuer.
+effect.en: Changes the assumed maximum colonist population and so the switch from growth to fixed tax.
+example:   cco 25
+
+# ======================================================================
+@group Steuern allgemein | Taxes in general
+# ======================================================================
+
+== gst
+type:      flagint 0 100
+default:   90
+short.de:  Ab x % der Höchstbevölkerung feste Steuer statt Wachstum
+short.en:  From x % of max. population fixed tax instead of growth
+de:        Legt fest, wann die Wachstumsmethode (ntx, ctx, n, c) auf eine feste Steuer umschaltet: sobald die Bevölkerung N Prozent ihres Maximums erreicht. Bis zur vollen Bevölkerung wird dann auf Zufriedenheit 70 (oder höher, wenn nth/cth höher ist) besteuert, danach auf nth bzw. cth.
+de:        Gilt für Eingeborene und Kolonisten. Erlaubt 0 bis 100. Die Originalanleitung nennt an einer Stelle 95 %, im Quellcode ist die Vorgabe 90 %.
+en:        Decides when the growth method (ntx, ctx, n, c) switches to a fixed tax: as soon as the population reaches N percent of its maximum. Until the population is full, they are then taxed to happiness 70 (or higher if nth/cth is higher), afterwards to nth or cth.
+en:        Applies to natives and colonists. Allowed 0 to 100. The original manual names 95 % in one place; in the source code the default is 90 %.
+effect.de: Kleinerer Wert: früher mehr Steuer, langsameres Erreichen der vollen Bevölkerung. Größerer Wert: länger Wachstum, später mehr Geld.
+effect.en: Smaller value: more tax earlier, full population reached more slowly. Larger value: longer growth, more money later.
+example:   gst 90
+
+== nt%
+type:      flagint 0 100
+default:   50
+short.de:  Letztes Steuerprozent nur, wenn es genug bringt (%)
+short.en:  Last tax percent only if it pays enough (%)
+de:        Das "letzte Prozent": Oft bringt das letzte Prozent Steuer nur einen Teil dessen, was ein volles Prozent bringen würde (zum Beispiel weil Eingeborene höchstens so viele MC zahlen können, wie Kolonisten-Clans auf dem Planeten sind, oder wegen der Höchsteinnahme mmc). Randmax64 nimmt dieses Prozent nur, wenn es mindestens N % des vollen Betrags bringt; sonst setzt es die Steuer ein Prozent niedriger und schont so die Zufriedenheit.
+de:        Beispiel aus der Originalanleitung: Jedes Prozent Eingeborenensteuer brächte 100 MC. Mit nt% 70 und 160 Kolonisten-Clans wird 1 % gesetzt (das zweite Prozent brächte nur 60 MC); bei 170 bis 267 Clans 2 %.
+de:        Die Suite schlägt 50 vor: das letzte Prozent nur, wenn es mindestens die Hälfte bringt.
+en:        The "last percent": often the last percent of tax brings only part of what a full percent would (for example because natives can pay at most as many MC as there are colonist clans on the planet, or because of the maximum income mmc). Randmax64 only takes that percent if it brings at least N % of the full amount; otherwise it sets the tax one percent lower and so spares happiness.
+en:        Example from the original manual: each percent of native tax would bring 100 MC. With nt% 70 and 160 colonist clans the tax is 1 % (the second percent would only bring 60 MC); with 170 to 267 clans it is 2 %.
+en:        The suite suggests 50: the last percent only if it brings at least half.
+effect.de: Steuersätze werden gelegentlich um 1 % niedriger gesetzt; etwas weniger Geld, etwas höhere Zufriedenheit.
+effect.en: Tax rates are sometimes set 1 % lower; slightly less money, slightly higher happiness.
+example:   nt% 50
+
+== mmc
+type:      flagint 1 100000
+default:   5000
+short.de:  Höchsteinnahme je Planet und Zug (MC)
+short.en:  Maximum income per planet and turn (MC)
+de:        Die größte Steuereinnahme, die der Host einem Planeten pro Zug auszahlt (Kolonisten und Eingeborene zusammen). Liegt die berechnete Einnahme darüber, senkt Randmax64 die Steuer - zuerst bei der Gruppe, die mehr bringt -, denn mehr als das Maximum gibt es ohnehin nicht, und eine höhere Steuer würde nur Zufriedenheit kosten.
+de:        Sollte dem Wert deines Spiels entsprechen. Die Vorgabe 5000 gilt laut Originalanleitung für Host 3.2 und später; die Suite schlägt 5000 auch für planets.nu vor.
+en:        The largest tax income the host pays a planet per turn (colonists and natives together). If the computed income is above it, Randmax64 lowers the tax - first for the group that brings more - because you do not get more than the maximum anyway, and a higher tax would only cost happiness.
+en:        Should match the value of your game. According to the original manual the default 5000 applies to host 3.2 and later; the suite suggests 5000 for planets.nu as well.
+effect.de: Sehr reiche Planeten werden nicht unnötig hoch besteuert.
+effect.en: Very rich planets are not taxed needlessly high.
+example:   mmc 5000
+
+# ======================================================================
+@group Gebäude, Vorräte und Friendly Codes | Structures, supplies and friendly codes
+# ======================================================================
+
+== ssp
+type:      flagint 0 100000
+default:   off
+short.de:  Überzählige Vorräte auf allen Planeten verkaufen
+short.en:  Sell surplus supplies on all planets
+de:        Verkauft auf allen Planeten die Vorräte (Supplies), die über N liegen, für je 1 MC. Ohne Zahl ist N laut Quellcode 0 - dann werden ALLE Vorräte verkauft. "ssp no" schaltet es aus. In einer Planetenzeile gehen "sN" und "l" (nicht verkaufen) vor.
+de:        Auch ohne ssp verkauft Randmax64 beim Bauen von Fabriken, Minen und Verteidigung so viele Vorräte, wie für die Baukosten nötig sind. ssp betrifft nur den Rest.
+de:        Die Originalanleitung rät, ssp auszulassen und den Verkauf dem Client (VPA64) zu überlassen, der bei Geldbedarf selbst Vorräte verkauft. In Spielen ohne Vorräte (nus) hat ssp keine Wirkung.
+en:        Sells the supplies above N on all planets, 1 MC each. Without a number N is 0 according to the source code - then ALL supplies are sold. "ssp no" switches it off. In a planet line "sN" and "l" (do not sell) take precedence.
+en:        Even without ssp, Randmax64 sells as many supplies as needed to pay for factories, mines and defense it builds. ssp only concerns the rest.
+en:        The original manual advises leaving ssp out and letting the client (VPA64) sell supplies when money is needed. In games without supplies (nus) ssp has no effect.
+effect.de: Vorräte werden zu Megacredits; sie fehlen dann z. B. für Schiffsbau oder Fabrikbau in späteren Zügen.
+effect.en: Supplies turn into megacredits; they are then missing e.g. for building ships or factories in later turns.
+example:   ssp 200
+
+== rno
+type:      flag
+default:   off
+short.de:  Friendly Codes der Planeten nicht auswürfeln
+short.en:  Do not randomise planet friendly codes
+de:        Mit rno lässt Randmax64 alle Friendly Codes deiner Planeten so, wie sie sind. Ohne diese Zeile würfelt es jeden Code neu aus, der nicht im ersten Teil geschützt ist. Entspricht dem Schalter -r auf der Kommandozeile.
+de:        Zufällige Codes erschweren es Gegnern, deine Planeten-Codes zu erraten (z. B. um Minenfelder zu passieren oder Befehle auszulösen, die einen passenden Friendly Code brauchen).
+en:        With rno Randmax64 leaves all friendly codes of your planets as they are. Without this line it re-rolls every code not protected in the first part. Same as the -r switch on the command line.
+en:        Random codes make it harder for opponents to guess your planet codes (e.g. to pass minefields or to trigger orders that need a matching friendly code).
+effect.de: Die Friendly Codes deiner Planeten bleiben unverändert.
+effect.en: The friendly codes of your planets stay unchanged.
+example:   rno
+
+# ======================================================================
+@group Rassen-Sonderfälle | Race specials
+# ======================================================================
+
+# unsicher: Die Originalanleitung nennt "bag" einmal "yes" als Vorgabe und einmal "Disabled by default"; der Quellcode schaltet es ein. Die genaue Wirkung (Ziel-Zufriedenheit 99) ist aus dem Quellcode abgeleitet.
+== bag
+type:      flag
+default:   on
+short.de:  Cyborg: Kolonisten während der Assimilation schonen
+short.en:  Cyborg: spare colonists while assimilating
+de:        Borg-Assimilation (gilt nur für die Cyborgs, Spieler 6): Solange auf einem Cyborg-Planeten noch nennenswert Eingeborene leben (mehr als ein Fünftel der Kolonisten-Clans, außer Amorphen), besteuert Randmax64 die Kolonisten nur so niedrig, dass ihre Zufriedenheit bei 99 bleibt. So wachsen die Kolonisten schnell, und die Assimilation der Eingeborenen geht zügig voran.
+de:        Die Originalanleitung ist bei der Vorgabe widersprüchlich; laut Quellcode ist bag ohne Zeile eingeschaltet. Ausschalten mit "bag no". Für andere Rassen ohne Wirkung.
+en:        Borg assimilation (Cyborg only, player 6): as long as a Cyborg planet still has a notable number of natives (more than a fifth of the colonist clans, Amorphous excepted), Randmax64 taxes the colonists only so low that their happiness stays at 99. So the colonists grow fast and the assimilation of the natives goes on quickly.
+en:        The original manual contradicts itself on the default; according to the source code bag is on without a line. Switch it off with "bag no". No effect for other races.
+effect.de: Cyborg-Kolonisten zahlen während der Assimilation kaum Steuer.
+effect.en: Cyborg colonists pay hardly any tax during assimilation.
+example:   bag
+
+== cda
+type:      flag
+default:   on
+short.de:  Kristalle: Wüstenvorteil (Crystal Desert Advantage)
+short.en:  Crystals: desert advantage (Crystal Desert Advantage)
+de:        Teilt Randmax64 mit, dass im Spiel der Wüstenvorteil der Kristalle (Crystal People, Spieler 7) gilt: Ihre Kolonisten wachsen und sind am zufriedensten auf heißen Planeten. Außerdem rechnet Randmax64 damit die Höchstbevölkerung der Siliconoid-Eingeborenen auf heißen Planeten höher.
+de:        Sollte der Einstellung deines Spiels entsprechen. Die Suite lässt es an; es schadet laut Beispieldatei den anderen Rassen nicht (sie betrifft nur Kristall-Planeten und Siliconoiden). Ausschalten mit "cda no".
+en:        Tells Randmax64 that the game uses the Crystals' desert advantage (Crystal People, player 7): their colonists grow best and are happiest on hot planets. Randmax64 also uses it to compute a higher maximum population for Siliconoid natives on hot planets.
+en:        Should match your game's setting. The suite leaves it on; according to the example file it does not harm other races (it only affects Crystal planets and Siliconoids). Switch off with "cda no".
+effect.de: Andere Höchstbevölkerung, Wachstums- und Zufriedenheitsrechnung für Kristall-Kolonisten und Siliconoiden; damit andere Steuersätze dort.
+effect.en: Different maximum population, growth and happiness calculation for Crystal colonists and Siliconoids; hence different tax rates there.
+example:   cda
+
+# unsicher: Die Originalanleitung nennt als Vorgabe einmal "yes" und einmal "Disabled by default"; der Quellcode schaltet csn ein. Bedeutung der Host-Option nur aus der Anleitung (PHost).
+== csn
+type:      flag
+default:   on
+short.de:  Kristalle: Sinus-Verhalten (PHost)
+short.en:  Crystals: sine behaviour (PHost)
+de:        "Crystal Sinus Behaviour": Wirkt nur zusammen mit cda und nur für Kristall-Planeten. Eingeschaltet rechnet Randmax64 Höchstbevölkerung und Wachstum der Kristall-Kolonisten nach einer Sinuskurve über die Temperatur, ausgeschaltet geradlinig mit der Temperatur. Laut Originalanleitung entspricht das einer PHost-Option.
+de:        Die Originalanleitung ist bei der Vorgabe widersprüchlich; im Quellcode ist csn ohne Zeile eingeschaltet. Ausschalten mit "csn no". Nur ändern, wenn du weißt, wie dein Host rechnet.
+en:        "Crystal Sinus Behaviour": works only together with cda and only for Crystal planets. When on, Randmax64 computes maximum population and growth of Crystal colonists along a sine curve over temperature; when off, linearly with temperature. According to the original manual this matches a PHost option.
+en:        The original manual contradicts itself on the default; in the source code csn is on without a line. Switch off with "csn no". Only change it if you know how your host calculates.
+effect.de: Ändert die angenommene Höchstbevölkerung der Kristall-Kolonisten und damit, wann deren Steuer steigt.
+effect.en: Changes the assumed maximum population of Crystal colonists and so when their tax rises.
+example:   csn no
+
+# unsicher: Ob die Werte 10 und 5 für planets.nu gelten, ist nicht geprüft.
+== mhs
+type:      flagint 0 100
+default:   10
+short.de:  Echsen: höchste Zahl wirksamer Hisss-Schiffe je Planet
+short.en:  Lizards: max. number of effective hisss ships per planet
+de:        Echsen (Lizards, Spieler 2) können Schiffe mit der Mission "Hisss" über einen Planeten stellen; jedes Schiff hebt die Zufriedenheit dort. Randmax64 rechnet diesen Zuwachs bei der Steuer mit ein, aber nur für höchstens so viele Schiffe, wie hier steht (Host-Einstellung "MaxShipsHissing").
+de:        Auf den Wert deines Spiels setzen. Für andere Rassen ohne Wirkung.
+en:        Lizards (player 2) can put ships with the mission "Hisss" over a planet; each ship raises happiness there. Randmax64 takes this gain into account for the tax, but only for at most as many ships as given here (host setting "MaxShipsHissing").
+en:        Set it to your game's value. No effect for other races.
+effect.de: Mit Hisss-Schiffen über dem Planeten setzt Randmax64 die Steuer höher, weil die Zufriedenheit dadurch steigt.
+effect.en: With hisss ships over the planet Randmax64 sets the tax higher, because happiness rises from them.
+example:   mhs 10
+
+# unsicher: Ob der Wert 5 für planets.nu gilt, ist nicht geprüft.
+== her
+type:      flagint 0 100
+default:   5
+short.de:  Echsen: Zufriedenheit je Hisss-Schiff
+short.en:  Lizards: happiness per hisss ship
+de:        Um wie viele Punkte jedes Hisss-Schiff der Echsen die Zufriedenheit eines Planeten pro Zug hebt (Host-Einstellung "HissEffectRate"). Randmax64 nutzt den Wert nur zur Berechnung der Steuer.
+de:        Auf den Wert deines Spiels setzen. Für andere Rassen ohne Wirkung.
+en:        By how many points each Lizard hisss ship raises a planet's happiness per turn (host setting "HissEffectRate"). Randmax64 uses the value only to compute the tax.
+en:        Set it to your game's value. No effect for other races.
+effect.de: Höherer Wert: Randmax64 erwartet mehr Zufriedenheit und besteuert unter Hisss-Schiffen höher.
+effect.en: Higher value: Randmax64 expects more happiness and taxes higher under hisss ships.
+example:   her 5
+
+# ======================================================================
+@group planets.nu | planets.nu
+# ======================================================================
+
+== unu
+type:      flag
+default:   off (bei planets.nu-Spielen automatisch an)
+short.de:  Gebäudegrenzen wie planets.nu rechnen
+short.en:  Compute structure limits like planets.nu
+de:        Die Höchstzahl an Fabriken, Minen und Verteidigungsposten hängt von der Zahl der Kolonisten ab und enthält eine Wurzel. THost und PHost runden diese, planets.nu schneidet die Nachkommastellen ab. Mit unu rechnet Randmax64 wie planets.nu und baut daher nie ein Gebäude zu viel. Entspricht dem Schalter -x.
+de:        Randmax64 schaltet das von selbst ein, wenn es ein planets.nu-Spiel erkennt (VPA64NU.INI im Spielverzeichnis oder "NU = Yes" in VPA64ADDON.INI/VPAADDON.INI). Dann ist die Zeile nicht nötig, und "unu no" schaltet es auch nicht ab.
+en:        The maximum number of factories, mines and defense posts depends on the number of colonists and contains a square root. THost and PHost round it, planets.nu cuts off the decimals. With unu Randmax64 calculates like planets.nu and so never builds one structure too many. Same as the -x switch.
+en:        Randmax64 switches this on by itself when it recognises a planets.nu game (VPA64NU.INI in the game folder, or "NU = Yes" in VPA64ADDON.INI/VPAADDON.INI). Then the line is not needed, and "unu no" does not switch it off either.
+effect.de: An der Grenze baut Randmax64 eventuell ein Gebäude weniger als bei THost/PHost-Rechnung.
+effect.en: At the limit Randmax64 may build one structure fewer than with THost/PHost calculation.
+example:   unu
+
+== nus
+type:      flag
+default:   off (bei planets.nu-Spielen ohne Vorräte automatisch an)
+short.de:  Spiel ohne Vorräte: Gebäude nur mit MC bezahlen
+short.en:  Game without supplies: pay structures in MC only
+de:        Für planets.nu-Spiele mit der Einstellung "nosupplies": Dort gibt es keine Vorräte, Fabriken liefern Megacredits, und Gebäude werden nur mit Megacredits bezahlt - Fabrik 4 MC, Mine 5 MC, Verteidigungsposten 11 MC. Mit nus rechnet Randmax64 so und verkauft keine Vorräte. Entspricht dem Schalter -y.
+de:        Seit Randmax64 3.6 erkennt es solche Spiele selbst an "NU-NoSupplies = Yes" in VPA64ADDON.ini; dann ist die Zeile nicht nötig. Ohne nus würde Randmax64 in solchen Spielen nichts bauen, weil es auf Vorräte wartet.
+de:        In normalen Spielen mit Vorräten nicht einschalten: Dann würde Randmax64 die Kosten falsch berechnen.
+en:        For planets.nu games with the setting "nosupplies": there are no supplies there, factories yield megacredits, and structures are paid in megacredits only - factory 4 MC, mine 5 MC, defense post 11 MC. With nus Randmax64 calculates that way and sells no supplies. Same as the -y switch.
+en:        Since Randmax64 3.6 it recognises such games by itself from "NU-NoSupplies = Yes" in VPA64ADDON.ini; then the line is not needed. Without nus Randmax64 would build nothing in such games, because it waits for supplies.
+en:        Do not switch it on in normal games with supplies: Randmax64 would then compute the costs wrongly.
+effect.de: Gebäude werden ganz aus Megacredits gebaut; Vorräte werden nicht verkauft.
+effect.en: Structures are built entirely from megacredits; supplies are not sold.
+example:   nus
+
+# ======================================================================
+@group Ohne Wirkung | No effect
+# ======================================================================
+
+== hca
+type:      flag
+default:   on
+short.de:  Vogelwesen-Bonus (wird ignoriert)
+short.en:  Avian happiness bonus (ignored)
+de:        Steuerte früher den Zufriedenheitsbonus der Vogelwesen-Eingeborenen (Avian). Da dieser Wert in keinem Host einstellbar ist, liest Randmax64 die Zeile, tut aber nichts damit. Der Bonus wird immer eingerechnet.
+en:        Used to control the happiness bonus of Avian natives. Since that value cannot be configured in any host, Randmax64 reads the line but does nothing with it. The bonus is always taken into account.
+effect.de: Keine.
+effect.en: None.
+
+# unsicher: Der Quellcode setzt den Wert, liest ihn aber an keiner Stelle aus; Winplan-Dateien werden laut Anleitung selbst erkannt.
+== wpl
+type:      flag
+default:   off
+short.de:  Winplan wird benutzt (veraltet)
+short.en:  Winplan is used (obsolete)
+de:        Teilte Randmax mit, dass der Client Winplan benutzt wird. Laut Originalanleitung erkennt Randmax Winplan-Dateien inzwischen selbst; im Quellcode von Randmax64 wird der Wert gesetzt, aber nicht weiter verwendet. Entspricht dem veralteten Schalter -w. Für VPA64 und planets.nu nicht nötig.
+en:        Told Randmax that the Winplan client is used. According to the original manual Randmax now recognises Winplan files by itself; in Randmax64's source code the value is set but not used any further. Same as the obsolete -w switch. Not needed for VPA64 and planets.nu.
+effect.de: Keine erkennbare.
+effect.en: None that can be seen.
+example:   wpl

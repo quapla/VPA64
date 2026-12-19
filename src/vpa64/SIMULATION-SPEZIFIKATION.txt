@@ -1,0 +1,150 @@
+VPA64 - Zukunftssimulation (Planung), Spezifikation
+===================================================
+Stand: 18.12.2026 (2. Fassung), abgestimmt mit Steffen Frey.
+Gebaut in VPA64 4.1.48 (Abweichungen und Grenzen am Ende).
+
+Zweck
+-----
+Eigene Wirtschaft und eigene Schiffe mehrere Zuege im Voraus planen und die
+Planung im naechsten Zug ohne doppelte Eingaben uebernehmen. Kein echter
+Host: Gegnerzuege, getarnte Schiffe und Zufall sind unbekannt.
+Gilt fuer alle Spielarten (THost, PHost, planets.nu). Gerechnet wird nach
+den Regeln der jeweiligen Spielart, die VPA schon kennt; planets.nu-
+Besonderheiten (Schwerkraftbrunnen, HYP-Regel, Wolkenstuerme ...) nur bei
+ADDON.NU.
+
+Begriffe
+--------
+T       der echte aktuelle Zug
+T+k     k-ter simulierter Zug (k = 1, 2, ... offen)
+SIM-DB  die Simulationsdatenbank eines Zugs (s. u.)
+
+Tasten (Karte)
+--------------
++       einen Zug weiter; ueber T hinaus = Simulation T+1, T+2 ...
+        (offen, ohne Reichweitengrenze, ohne Warnhinweis)
+-       einen Zug zurueck; unter T wie bisher die vergangenen Runden
+=       zurueck zum echten Zug T
+Alt-S   Abgleichseite (s. u.)
+In der Simulation steht oben rot "SIMULATION T+k".
+
+Datenbank: eine Simulation je Zug
+---------------------------------
+VPA64SIM<p>_<t>.DB  (p = Spielernummer, t = echter Zug, in dem die
+Simulation gemacht wurde; die Spielernummer ist noetig, weil mehrere Rassen
+in einem Spielverzeichnis liegen koennen). Beispiel: VPA64SIM10_008.DB.
+- enthaelt die ganze Simulation T+1 ... T+x: je simuliertem Zug die
+  Eingaben des Spielers und den berechneten Stand (Schiffe, Planeten,
+  Basen, Minenfelder, Ionenstuerme)
+- wird nicht geloescht und bleibt als Referenz erhalten
+- nur eine Simulation je Zug
+- Wird in T+k etwas geaendert, werden T+k+1 ... mit den gespeicherten
+  Eingaben neu berechnet.
+
+Uebergang in den naechsten Zug: Kommt der echte Zug T+1, entsteht eine neue
+SIM-DB fuer T+1. Sie wird aus der alten SIM-DB vorbelegt: die Eingaben des
+alten T+2 werden die Eingaben des neuen (T+1)+1, das alte T+3 wird (T+1)+2
+usw. Die Staende werden vom echten Zug aus neu berechnet. Die alte SIM-DB
+bleibt unveraendert.
+
+Schreibsperre (Pflicht)
+-----------------------
+In der Simulation schreibt VPA nichts ausser der SIM-DB des aktuellen Zugs.
+Eine zentrale Sperre (SimActive) in allen schreibenden Stellen:
+- Speichern (SaveAll, SaveGameData, SaveData, MakeTRN, Base11Save): F2 und
+  Alt-X sind in der Simulation gesperrt, Hinweis "Simulation: = first"
+- Postausgang (F3-Editor, Alt-D), Diplomatie, Notizen, Sektoren,
+  Markierungen, Ionen-/Randmax-INI und alles, was c2nu oder die Suite lesen
+Absturz in der Simulation: wenn moeglich auf T zurueckschalten (die echten
+Daten bleiben in der Simulation unberuehrt im Speicher) und dann normal
+speichern; geht das nicht, wird nicht gespeichert.
+Simulierte Zuege kommen nie in die echte Rundenliste (TRoot..TEnd) und nie
+in VPA<p>.DB.
+
+Erlaubte Eingaben in der Simulation
+-----------------------------------
+Alles, was bei Schiffen, Planeten und Basen geht (Wegpunkte, Warp,
+Missionen, Friendly Codes, Abfangziele, Ladung und Uebergaben, Bauten,
+Steuern, Bauauftraege, Tech, Jaeger, Torpedos, Basisauftraege ...).
+Gesperrt: Nachrichten, Diplomatie, Notizen und alle Dateien ausserhalb der
+SIM-DB. Lesen bleibt (z. B. Nachrichten von T).
+
+Berechnung je Zug
+-----------------
+Grundlage ist die vorhandene Host-Teilsimulation (RunHost, building.pas),
+erweitert auf alle eigenen Planeten und Basen, in Host-Reihenfolge:
+- Bewegung inkl. Schleppen, HYP, Chunnel, Abfangen, Treibstoff,
+  Schwerkraftbrunnen, Ionensturm-Drift
+- Ladung, Alchemie, Kolonisieren, Terraformen
+- Wirtschaft: Steuern, Zufriedenheit, Wachstum, Abbau, Verfall
+- Bau: Schiffe aus Bauauftraegen (neue Schiffe), Tech, Jaeger, Torpedos
+- Minenfelder (MineSim), Ionenstuerme weiterbewegen
+Gegner: sichtbare Schiffe fliegen auf gesehenem Kurs/Warp weiter (Warp 0:
+bleiben stehen). Getarnte/ungesehene fehlen.
+Kaempfe: sichtbare Begegnungen werden mit dem vorhandenen Kampfsimulator
+mit vielen Zufallswerten gerechnet; am Schiff z. B. "dead 80%" (Liste und
+Karte). Das Schiff fliegt in der Simulation weiter.
+
+Start mit neuem Zug: Abgleichseite
+----------------------------------
+Findet VPA beim Start die SIM-DB des Vorzugs (T-1) mit einem Eintrag
+(T-1)+1 = T, oeffnet es gleich die Abgleichseite. Sie ist spaeter mit
+Alt-S wieder aufrufbar. Verglichen wird nur T mit (T-1)+1, alles andere
+bringt nichts.
+
+Anzeige: die Abweichungen Simulation <-> echter Zug, sortiert nach Groesse,
+Kleinkram ausgeblendet:
+- Schiffe: Position, Treibstoff, Ladung, Schaden, verloren/neu
+- Planeten/Basen: Kolonisten, MC, Mineralien, Bauten, Zufriedenheit
+Je Zeile ein Auswahlkasten fuer die Uebernahme der Befehle dieses Objekts.
+
+Entscheidung:
+A  alles uebernehmen
+N  nichts uebernehmen (echter Zug bleibt unveraendert)
+Leertaste/Enter  nur die angekreuzten Objekte uebernehmen
+
+Uebernommen werden nur Befehle (die Eingaben aus der Simulation fuer T),
+keine berechneten Werte. Was so nicht moeglich ist, wird optimiert und in
+der Seite gemeldet:
+- Schiff oder Planet nicht mehr eigen: uebersprungen
+- Abfangziel weg: Wegpunkt auf die letzte bekannte Position des Ziels
+- Ladung/Uebergabe zu knapp: so viel wie vorhanden
+- Treibstoff reicht nicht: hoechster Warp, der das Ziel noch erreicht,
+  sonst Warp so, dass der Treibstoff reicht
+- Bau zu teuer: so viele Bauten/Jaeger/Torpedos, wie bezahlbar; Schiff
+  nicht bezahlbar: Bauauftrag bleibt aus, Meldung
+- Steuern: geplanter Satz; wuerde die Zufriedenheit unter die
+  Aufruhrgrenze fallen, der hoechste Satz, der das vermeidet
+Danach normal weiter; alles bleibt aenderbar, gespeichert wird wie immer
+mit F2.
+
+Bauschritte
+-----------
+1. Schreibsperre, Simulationsmodus mit SIM-DB, +/-/= ; Bewegung und
+   Wirtschaft aller eigenen Objekte, nur ansehen
+2. Eingaben im simulierten Zug, Speicherung je Zug, Neuberechnung,
+   Vorbelegung der neuen SIM-DB aus der alten
+3. Abgleichseite beim Start / Alt-S mit Uebernahme (alles, nichts,
+   Auswahl) und Optimierung
+4. Bauauftraege mit neuen Schiffen, Abfangen, Minenfelder, Ionenstuerme,
+   Kampfwahrscheinlichkeit
+
+Umsetzung in 4.1.48
+-------------------
+- Alle vier Bauschritte sind enthalten (Unit simul.pas, siehe
+  LIESMICH-Entwicklung.txt, Nachtrag 4.1.48).
+- "=" und Strg +/- verlassen die Simulation; F2, Alt-X und Alt-D melden in
+  der Simulation "Simulation: not here".
+- Die Abgleichseite oeffnet sich von selbst, wenn es die SIM-DB des Vorzugs
+  gibt und die des aktuellen Zugs noch nicht; danach entsteht die neue
+  SIM-DB (vorbelegt), Alt-S zeigt die Seite jederzeit wieder.
+- Beim Speichern (F2, Beenden) wird die Simulation mit den endgueltigen
+  Befehlen des echten Zugs neu gerechnet und gespeichert.
+- Kampf mit einem fremden Planeten nur, wenn das eigene Schiff angreift
+  (Kill-Mission, Hauptfeind = Besitzer) oder der Planet ATT/NUK hat und
+  Verteidigung oder eine Basis (unbekannte Verteidigung: aus den
+  Kolonisten geschaetzt). Unbekannte Bewaffnung fremder Schiffe zaehlt voll.
+- Neue Schiffe: kleinste freie Nummer, Name des Rumpfs, leerer Tank,
+  zufaelliger Friendly Code.
+- Nicht gerechnet: Minen raeumen, Treffer in Minenfeldern, Tarnen/Enttarnen,
+  neue Eingeborene, Meteore, Zufallsereignisse, Gegnerbefehle.

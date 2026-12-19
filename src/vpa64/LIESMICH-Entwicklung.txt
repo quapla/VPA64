@@ -1,10 +1,10 @@
-VPA64 4.1.28 - Quellcode und Entwicklungsumgebung
+VPA64 4.1.60 - Quellcode und Entwicklungsumgebung
 ================================================
 Stand: 12.12.2026
 
 Inhalt
 ------
-src/               Der aktuelle Quellcode von VPA64 4.1.28 (Free Pascal, Turbo-Pascal-
+src/               Der aktuelle Quellcode von VPA64 4.1.60 (Free Pascal, Turbo-Pascal-
                    Modus). Das ist ab jetzt der Arbeitsstand: hier weiterentwickeln.
                    Jede Aenderung gegenueber 3.83a ist mit {PORT} (Windows-Port) oder
                    {4.0} (neue Grenzen, zwoelf Rassen) markiert.
@@ -242,3 +242,114 @@ CR+LF-Zeilenenden haben: das Original mischt CR+LF und einzelne CR, und ohne
 die einzelnen CR als Zeilenende fehlen Zeilen. Mit berichtigten Zeilenenden
 ergibt die unveraenderte vpa.hhh genau die VPA.HLP von 3.83a (27378 Bytes).
 vpa.hhh im Paket hat jetzt durchgehend CR+LF und die neue Zeile fuer K.
+
+Nachtrag 4.1.48 - Zukunftssimulation
+------------------------------------
+Neue Unit src/vpa/simul.pas (Quelle werkzeuge/port/files/simul.pas, mk40.py
+kopiert sie in den Baum). Spezifikation: SIMULATION-SPEZIFIKATION.txt.
+- Ein simulierter Zug ist eine tiefe Kopie von TurnData. Waehrend er gezeigt
+  wird, haengt er an TEnd^.data, today/TEnd^.turn sind T+k; die echten Daten
+  liegen in RealData, Changed/DataChg des echten Zugs werden gesichert.
+- Host je Zug (HostStep): RunHost (building.pas, jetzt im Interface) einmal
+  ohne Planet fuer die Schiffe, dann einmal je eigenem/beteiligtem Planeten
+  (Planetenergebnis direkt im Arbeitsdatensatz, Schiffsergebnis vom
+  Zielplaneten). Dazu: Abfangziel vorab, Minen legen, Ionendrift, fremde
+  Schiffe nach Kurs, Ionenstuerme, Minenzerfall, BuildShips, RateFights.
+  RunHost zieht den Abbau jetzt auch vom Kern ab.
+- Befehle (ApplyOrders): was zwischen S und E eines Zuges verschieden ist,
+  wird auf andere Daten gelegt: Entladen -> Kaeufe der Planeten/Basen ->
+  Laden -> Befehle; dasselbe fuer die Uebernahme in den echten Zug
+  (ChangeData) und die Vorbelegung der naechsten Simulation.
+- Schreibsperre: VPAData.SimActive/SimBlock in SaveAll, SaveChanges, Alt-X,
+  Alt-D, AddMessage/SaveMessage/DeleteMessage, SaveNote, EditNote,
+  SecLabSave, RmxPut, IonFixSet, SaveStatData; LoadBDis liefert den Start
+  des simulierten Zugs (SimBDisHook), PDis/BDis werden umgesetzt.
+- Kaempfe: vcs.pas, SimLossPct ruft CombatSimulation mit SimFOn auf; die
+  verschachtelte DoSimFights baut v/d wie StartCombat und ruft Combat ohne
+  Anzeige mit 24 verteilten Startwerten.
+- Datei VPA64SIM<p>_<t>.DB: 'VPA64SIM', Version, Spieler, Zug, Anzahl,
+  erster neu zu rechnender Zug; je Zug S und E (eplan, newplan, xyplan und
+  die Zeigerfelder als Anzahl + (Nummer, Satz)) und die Kampfrisiken.
+
+Nachtrag 4.1.50
+---------------
+building.pas: SimRun (Interface), von Simul.HostStep gesetzt; RunHost schaltet
+damit Vorschau-Annahmen ab (Entladen nur mit Basisbefehl 4, Klonen, Pluendern,
+MineSim). HostStep nimmt das Schiffsergebnis aus dem Lauf des Startplaneten.
+vpa3.pas: BaseOrdText/BaseOrdHelp, screen.pas: MenuQHook ("?" in ChooseMenu).
+
+Nachtrag 4.1.52
+---------------
+Neue Unit werkzeuge/port/files/hullhelp.pas (HullFnText: kurze Hilfe je
+Faehigkeit, Vergleich ohne Leerzeichen/Zeichen). building.pas: FnMarks setzt
+die weissen Buchstaben in der blauen Zeile (TextWidth, auch mit SmallFont),
+FnHelpKey zeigt die Hilfe. nugame.pas: [HULLSPECIALTEXT] -> NuHullText.
+
+Nachtrag 4.1.53
+---------------
+FnMarks zeichnet die Buchstaben in LightGreen statt White, wie die
+uebrigen Tasten des Bauschirms.
+
+Nachtrag 4.1.54
+---------------
+Mausrad: werkzeuge/port/files/mouse.pas erkennt in PollMouse die Rad-Ereignisse
+von PTC (PTCMouseButton4/5 als Druck-Ereignis) und legt $FB00 bzw. $FC00 in
+den Tastenpuffer - nur solange WheelZoom gesetzt ist und hoechstens eines je
+WheelPause (350 ms). vpa2.Main setzt WheelZoom, waehrend die Karte auf eine
+Taste wartet, und loescht es nach dem Lesen; $FB00/$FC00 zoomen dort mit
+Zoom(1)/Zoom(255), aber nur bis zur naechsten bzw. ganzen Stufe (kein
+Umlauf wie bei Tab).
+
+Nachtrag 4.1.55
+---------------
+vpa2.pas: WebUsable/WebTurns/WebUnitsAfter/OnWebRing/WebNear/WebPoints/
+WebChoose/WebSweepKey. Ein Raeumpunkt gilt, wenn er im Netz seines
+Ankunftszugs k (Zerfall k-mal DecayMineUnits) ausserhalb des Kreises liegt
+(d^2 > u) und noch im Netz (d < trunc(sqrt u)+1). SetWayPoint ruft die
+Auswahl fuer freie Punkte eines Schiffs mit Strahlen auf; Alt-W ($1100) in
+Main. Simulation: '+' startet nur mit Simul.SimWas (in SimKey gesetzt);
+Alt-S startet sie (vpa2), in der Simulation geht Alt-S an vpa.pas
+(SimComparePage).
+
+Nachtrag 4.1.56
+---------------
+building.RunHost 7aaa: vor dem Super Refit werden Triebwerke/Strahlen/Rohre
+des Bauauftrags (cHl/cEl/cWl,cWn/cTl,cTn) aus EE/WW/LL genommen und danach
+zurueckgelegt. vcs: VCSet Bit 2 (keine Animation) beim Programmstart gesetzt,
+InitVCS behaelt es fuer die Sitzung (anim0).
+
+Nachtrag 4.1.57
+---------------
+vpa2.WebAltE (Interface, von extfeat bei Alt-E vor EscapeShip gefragt):
+Schiff = lock (LockS) oder distlock (Leertaste); Zeiger = Scr2Abs(MouseX,
+MouseY). FieldAt sucht das fremde Netz bzw. Minenfeld (Sichtung dieses
+Zugs), das den Zeiger enthaelt. Netz -> WebChoose (zoomt jetzt mit Tab/
+Shift-Tab/Strg-Tab/Rad, Zoom um den gewaehlten Punkt, Entfernung in der
+Zeile; WebChoosing blendet DrawWebSweetSpots aus). Minen -> MineSafeRing:
+Punkte mit d^2>u und Trunc(d-Sqrt(u))<=SweepRange, u nach den Zerfaellen
+bis zum Ankunftszug (wie building.RunHost). WebSweepKey/Alt-W und die
+Auswahl in SetWayPoint entfallen.
+
+Nachtrag 4.1.58
+---------------
+vpa2: FieldR/SweepSpot (Punkt fuer Ankunft im Lauf k: d > R(k-1 Zerfaelle),
+d - R(k Zerfaelle) < Reichweite: Netz 1, Minen SweepRange), FieldFoe,
+CourseField (Kurs je Hostlauf gegen den Kreis vor dessen Zerfall, alle
+fremden Felder), StartField, AlsoSwept (WebPO: zweites Feld), FieldPoints
+(Netz und Minen). Texte der Auswahl im Infofeld (PanClear/PanLine),
+PanCoord, LockDistTarget fuer den Punkt; LockDistTarget zeigt
+"Alt-E: sweep" (FieldAt).
+
+Nachtrag 4.1.59
+---------------
+FieldPoints: zweiter Durchgang fuer Netze ohne Punkt aussen (WebPI, rot):
+rk-1 < d <= rk, Kurs ohne andere Felder (CourseFieldX), ShortInside (vorher
+ausserhalb, im Ankunftslauf hoechstens 1 ly mehr im Netz als noetig).
+WebChoose fuer Netz und Minen (MineSafeRing entfaellt), SweepUnits: Anzeige
+nur bei keinem Raeumen oder Rest.
+
+Nachtrag 4.1.60
+---------------
+screen.WellHypShip (gewaehltes oder Entfernungs-Schiff mit Hyperdrive) und
+WellHypDrawn (in DrawMap gesetzt); Main zeichnet die Karte neu, wenn beide
+auseinanderliegen.

@@ -130,6 +130,10 @@ T       15      0       +9      Tab/Shift-Tab
 
 T       7       120     +       - zoom in/out
 
+T       15      0       +9      Mouse wheel
+
+T       7       120     +       - zoom in/out, one step at a time
+
 T       15      0       +9      Ctrl-Tab
 
 T       7       120     +       - zoom out to view entire galaxy
@@ -166,21 +170,21 @@ T       15      16      +9        L,F,N
 
 T       7       104     +         planet connections (L),forecast (F),natives (N)
 
-T       15      16      +9        V
+T       15      16      +9        V,B
 
-T       7       104     +         view teleport (V)
+T       7       104     +         view teleport (V), homeworld sectors (B, NU)
 
 T       15      16      +9        K
 
 T       7       104     +         stars, nebulae, black holes, debris (K, NU)
 
-T       15      0       +9      Shift-B
+T       15      0       +9      Alt-B
 
-T       7       120     +       - show ship build costs for choosen race
+T       7       120     +       - ships of any race with all costs
 
 T       15      0       +9      +,- (Ctrl +,-)
 
-T       7       120     +       - view next/previous turn data (last/first)
+T       7       120     +       - turns (last/first); Alt-S simulation
 
 T       15      0       +9      Spacebar
 
@@ -327,9 +331,11 @@ KEY     $3B00   10
 KEY     $6700   11
 
 KEY     109     13
-KEY		$8700 	14
+KEY     $8700   14
 
-KEY 	35		15
+KEY     35      15
+
+KEY     61      22
 
 
 
@@ -354,6 +360,8 @@ T       13      *       +10     (c) 2001-13 VPA Team at SourceForge
 T       10      *       +14     VPA64: 64-bit rewrite 2026 by Steffen Frey and Claude.ai
 
 T       15      *       +16     <https://github.com/quapla/VPA64>
+
+T       7       *       +12     Version 4.1.60  (c) 2026
 
 C       11      240     +40     1
 
@@ -575,6 +583,22 @@ C       3       10      +23     2
 
 T       7       20      +-3     - allied ship near planet
 
+C       5       10      312     7
+
+L       5       4       312     10      306
+
+L       5       5       317     15      307
+
+L       5       10      318     16      312
+
+T       7       20      309     - web mine field (hatched)
+
+C       10      10      339     1
+
+T       7       20      336     - web: sweep point (today)
+
+T       7       36      346     (zoom in; Alt-E: exact)
+
 
 
 C       3       250     43      7
@@ -634,6 +658,42 @@ T       7       265     250     - nebula (click: extent)
 C       6       250     273     7
 
 T       7       265     270     - debris disk
+
+C       15      250     293     7
+
+T       7       265     290     - ion storm next turn *
+
+L       12      244     313     256     313
+
+T       7       265     310     - ion drag of your ship *
+
+C       13      250     333     7
+
+T       7       265     330     - interdiction field
+
+T       7       265     350     * all hosts
+
+T       15      250     370     planets.nu (layer Shift-B):
+
+C       10      250     393     7
+
+T       7       265     390     - your homeworld (warp 9)
+
+C       12      250     413     7
+
+T       7       265     410     - likely enemy homeworld
+
+L       6       246     429     254     437
+
+L       6       246     437     254     429
+
+T       7       265     430     - expected, no planet fits
+
+C       12      250     453     6
+
+C       2       250     453     3
+
+T       7       265     450     - scan/sweep: enemy, own
 
 ;L       13      264     +29     276      +-12
 
@@ -823,6 +883,10 @@ T       10      160      +         Me
 
 T       7       88      +18     shows: B (Base built), L (last), N (next in Q)
 
+T       7       0       +18     Income yellow: the planet pays its most (5000 MC);
+
+T       7       0       +9      more tax brings nothing more.
+
 T       7       0       454     See also:
 
 L       7       0       +9      68      +
@@ -892,7 +956,7 @@ T       7       72      +       - switch to planet info screen
 
 T       15      0       +9      O
 
-T       7       72      +       - set base mission (order)
+T       7       72      +       - base mission (? in the list explains)
 
 T       15      0       +9      D
 
@@ -1128,9 +1192,13 @@ T       15      0       +9      Ctrl-N
 
 T       7       72      +       - view and edit ship note
 
-T       15      0       +9      Alt-I
+T       15      0       +9      Alt-I/E
 
-T       7       72      +       - aim against ion storm drag (again=undo)
+T       7       72      +       - ion drag aim/escape point (again=undo)
+
+T       15      0       +9      Alt-E
+
+T       7       72      +       - at pointer: sweep points of web/mines (NU)
 
 
 
@@ -1262,9 +1330,9 @@ T       7       88      +9      Planet info screen (P), M.O.T. interface (M),
 
 T       14      248     +                           P                     M
 
-T       7       88      +9      Distance mode (D)
+T       7       88      +9      Distance mode (D), Warnings (W)
 
-T       14      208     +                      D
+T       14      208     +                      D             W
 
 
 
@@ -1282,6 +1350,7 @@ KEY     $3B00   10
 
 
 
+KEY     119     20
 ; *** Marker info
 
 
@@ -1392,6 +1461,18 @@ T       15      0       +9      N
 
 T       7       72      +       - show prediction of next turn available resources
 
+T       15      0       +9      Alt-B
+
+T       7       72      +       - ships of all races, only to look at (costs,
+
+T       7       88      +9        cargo): Left/Right race, Down: its hulls by
+
+T       7       88      +9        hull tech, Up on the first: race again
+
+T       15      0       +9      Blue
+
+T       7       72      +       - abilities; the green letter explains one
+
 T       15      0       +18     Esc
 
 T       7       72      +       - switch back to starbase info screen
@@ -1474,11 +1555,11 @@ T       7       72      +       - turn combat animation on/off
 
 T       15      0       +9      O
 
-T       7       72      +       - turn combat sound on/off
+T       7       72      +       - turn combat sound on/off (starts off)
 
 T       15      0       +9      1..9
 
-T       7       72      +       - adjust combat animation speed
+T       7       72      +       - adjust combat animation speed (starts at 7)
 
 T       15      0       +9      S
 
@@ -1486,7 +1567,9 @@ T       7       72      +       - start combat simulation with next random seed
 
 T       15      0       +9      Shift-S
 
-T       7       72      +       - start combat simulation with previous random seed
+T       7       72      +       - start combat simulation with previous
+
+T       7       88      +9        random seed
 
 T       15      0       +9      V
 
@@ -1504,15 +1587,17 @@ T       7       72      +       - exit from combat simulator
 
 T       15      0       +9      W
 
-T       7       72      +       - find worst case for ship on the left, calculate statistics
+T       7       72      +       - find worst case for ship on the left,
+
+T       7       88      +9        calculate statistics
 
 T       15      0       +9      Shift-W
 
 T       7       72      +       - find worst case for ship or planet on the right
 
-T       15      0       +9      +,- on Shield
+T       15      0       +9      +,-
 
-T       7       120     +       - planets.nu: Shield Generators
+T       7       72      +       - on Shield: planets.nu Shield Generators
 
 
 
@@ -1802,13 +1887,50 @@ T       7       96      +       - exit from score screen
 
 T       15      0       +9      N
 
-T       7       96      +       - planets.nu table: ship limit, build points,
+T       7       96      +       - planets.nu table (F1 there: details)
 
-T       7       96      +9        military score, bonuses, goal; A = advantages
+T       15      0       +9      A
+
+T       7       96      +       - in the table: advantages of the races
+
+T       15      0       +9      Alt-D
+
+T       7       96      +       - diplomacy (planets.nu; F10 there: back)
 
 T       7       0       +18     planets.nu: the line below "Turn" shows Fight or Fail
 
 T       7       0       +9      (planets needed, next rise) and the win condition.
+
+T       7       0       +9      Once it is reached: green = you hold it (turns still to
+
+T       7       0       +9      hold), red = an enemy holds it (turns left to stop him).
+
+T       11      0       +18     The table (N)
+
+T       7       0       +9      Top: ships against the ship limit, the build queue,
+
+T       7       0       +9      your priority points, starbases without build order.
+
+T       7       0       +9      Rows: planets, bases, war ships, freighters, military
+
+T       7       0       +9      score and its change, score, priority points.
+
+T       7       0       +9      Up/Down selects a player; below the table an estimate
+
+T       7       0       +9      says which hull fits the rise of the military score.
+
+T       7       0       +9      Bonus: who holds each victory bonus. Goal: the next goal
+
+T       7       0       +9      of your rank (green = reached, yellow = missing).
+
+T       11      0       +18     Advantages (A)
+
+T       7       0       +9      Value in points; your race: * = active in this game,
+
+T       7       0       +9      grey = not chosen. Other races: B = part of the race.
+
+T       7       0       +9      Left/Right: other race, Home: your own, PgUp/PgDn: page.
+
 
 
 
@@ -1820,9 +1942,17 @@ T       7       88      +-9     General help screen (press Spacebar or F1)
 
 T       14      304     +       Spacebar    F1
 
+T       7       88      +9      planets.nu table (N), Advantages (A)
+
+T       14      232     +       N
+
+T       14      360     +       A
+
 
 
 KEY     32      0
+KEY     110     16
+KEY     97      19
 
 KEY     $3B00   10
 
@@ -1842,9 +1972,11 @@ L       11      0       +9      126      +
 
 T       15      0       40      Up,Down
 
-T       7       104     +       - select a player; the estimate below the table
+T       7       104     +       - select a player; below the table
 
-T       7       120     +9        says which hull fits the rise of the military score
+T       7       120     +9        an estimate which hull fits the
+
+T       7       120     +9        rise of the military score
 
 T       15      0       +9      A
 
@@ -1862,13 +1994,17 @@ T       7       0       +9     build order (they earn points once the limit is r
 
 T       7       0       +9     
 
-T       7       0       +9     Table: planets, bases, war ships, freighters, military score
+T       7       0       +9     Table: planets, bases, war ships, freighters,
 
-T       7       0       +9     and its change, score, priority points and their change.
+T       7       0       +9     military score and its change, score, priority
+
+T       7       0       +9     points and their change.
 
 T       7       0       +9     
 
-T       7       0       +9     Bonus: who holds each victory bonus, the owner's value, yours.
+T       7       0       +9     Bonus: who holds each victory bonus, the owner's
+
+T       7       0       +9     value and yours.
 
 T       7       0       +9     
 
@@ -1886,9 +2022,17 @@ L       7       0       +9      68      +
 
 T       7       88      +-9     General help screen (press Spacebar or F1)
 
+
+T       14      304     +       Spacebar    F1
+
+T       7       88      +9      Score screen (F10)
+
+T       14      200     +                   F10
+
 KEY     32      0
 
 KEY     $3B00   10
+KEY     $4400   7
 
 ; *** Diplomacy
 
@@ -1918,6 +2062,14 @@ T       15      0       +9      A
 
 T       7       104     +       - advantages of this player's race
 
+T       15      0       +9      P
+
+T       7       104     +       - profile of this player (planets.nu)
+
+T       15      0       +9      F10
+
+T       7       104     +       - score screen (Alt-D there: back)
+
 T       15      0       +9      Esc
 
 T       7       104     +       - leave; changes are kept for the next upload
@@ -1926,15 +2078,25 @@ T       7       0       +18     [X] yellow = changed here, (x) = level the host 
 
 T       7       0       +9     Right column: what the other player offers you.
 
-T       7       0       +9     green = both offer Safe Passage or more (peace), cyan = allied,
+T       7       0       +9     green = both offer Safe Passage or more (peace),
 
-T       7       0       +9     red = the other player blocks you.
+T       7       0       +9     cyan = allied, red = the other player blocks you.
 
 T       7       0       +9     
 
-T       7       0       +9     Limits: a game may limit Safe Passage, Share Intel and Full
+T       7       0       +9     Your own row (no levels): Enter shows
 
-T       7       0       +9     Alliance. A higher level also uses a slot of the lower ones.
+T       7       0       +9     the public messages and all you sent; one written
+
+T       7       0       +9     there goes to all players.
+
+T       7       0       +9     Envelope at the right: new messages; Enter reads them.
+
+T       7       0       +9     Limits: a game may limit Safe Passage, Share Intel
+
+T       7       0       +9     and Full Alliance. A higher level also uses a slot
+
+T       7       0       +9     of the lower ones.
 
 T       7       0       +9     
 
@@ -1966,11 +2128,15 @@ L       11      0       +9      62      +
 
 T       15      0       40      Enter
 
-T       7       104     +       - write a message (up to 228 characters)
+T       7       104     +       - write a message: 20 lines of 40,
+
+T       7       120     +9        Enter new line, Ctrl-Enter into outbox
 
 T       15      0       +9      N
 
-T       7       104     +       - your own note about this player (40 characters)
+T       7       104     +       - your own note about this player
+
+T       7       120     +9        (40 characters)
 
 T       15      0       +9      PgUp,PgDn
 
@@ -1980,13 +2146,19 @@ T       15      0       +9      Esc
 
 T       7       104     +       - back to the diplomacy screen
 
-T       7       0       +18     cyan = from the other player, green = from you,
+T       7       0       +18     cyan = from the other player (left), green = from
 
-T       7       0       +9     grey = sent to all players, yellow = waiting for the upload.
+T       7       0       +9     you (right), grey = to all players; in time order.
+
+T       7       0       +9     yellow = waiting for the upload.
 
 T       7       0       +9     
 
 T       7       0       +9     A message you write is sent with the next turn upload.
+
+T       7       0       +9     It is a normal outgoing message (F3): edit or delete it
+
+T       7       0       +9     there. In your own row it goes to every other player.
 
 T       7       0       +9     With an ambassador it arrives at once, without one it
 
@@ -2024,7 +2196,9 @@ L       11      0       +9      78      +
 
 T       15      0       40      Up,Down
 
-T       7       104     +       - select an advantage; its description is below
+T       7       104     +       - select an advantage; its
+
+T       7       120     +9        description is below
 
 T       15      0       +9      PgUp,PgDn
 
@@ -2046,21 +2220,274 @@ T       7       0       +18     The number is the value of the advantage in poin
 
 T       7       0       +9     
 
-T       7       0       +9     Your race:   * = active in this game, with the sum of points;
+T       7       0       +9     Your race:   * = active in this game, with the
 
-T       7       0       +9                  grey = not chosen.
+T       7       104     +9     sum of points; grey = not chosen.
 
-T       7       0       +9     Other races: B = part of the race. Which of the other
+T       7       0       +9     Other races: B = part of the race. Which of the
 
-T       7       0       +9                  advantages a player has chosen is not in the
+T       7       104     +9     other advantages a player has chosen is not
 
-T       7       0       +9                  turn data.
+T       7       104     +9     in the turn data.
+T       7       0       463     See also:
+
+L       7       0       +9      68      +
+
+T       7       88      +-9     General help screen (press Spacebar or F1)
+
+
+T       14      304     +       Spacebar    F1
+
+T       7       88      +9      Score screen (F10)
+
+T       14      200     +                   F10
+
+KEY     32      0
+
+KEY     $3B00   10
+KEY     $4400   7
+
+; *** Ship warnings
+
+PAGE    20
+
+F       0       0       0       479     479
+
+T       11      0       0       SHIP WARNINGS
+
+L       11      0       +9      104     +
+
+T       7       0       40      The line under the ship's status, for the next turn:
+
+T       12      0       +18     ION DRAG 37ly 52%
+
+T       7       160     +       - the ion storm moves the ship 37 ly;
+
+T       7       160     +9        Alt-I aims against it (52% sure)
+
+T       14      0       +9      Ion aimed
+
+T       7       160     +       - waypoint aimed against the drag
+
+T       12      0       +9      INTO ION STORM
+
+T       7       160     +       - the ship flies into a storm
+
+T       7       160     +9        (dragged only in the turn after)
+
+T       10      0       +9      Field 49ly <134kt
+
+T       7       160     +       - own interdictor (planets.nu)
+
+T       12      0       +9      INTERDICTED by
+
+T       7       160     +       - a foreign field holds the ship back
+
+T       14      0       +9      Interdict?
+
+T       7       160     +       - perhaps: mission of the foreign
+
+T       7       160     +9        interdictor unknown, transwarp assumed
+
+T       12      0       +9      TOW BLOCKED
+
+T       7       160     +       - no towing inside the field
+
+T       14      0       +9      Enemy here: Alt-E
+
+T       7       160     +       - a foreign ship may intercept/tow;
+
+T       7       160     +9        Alt-E shows all escape points:
+
+T       7       160     +9        arrows choose, Enter sets one
+
+T       10      0       +9      Escape point set
+
+T       7       160     +       - Alt-E again: old waypoint back
+
+T       12      0       +9      HYP: 3ly off #n
+
+T       7       160     +       - jump ends 3 ly beside planet n
+
+T       7       160     +9        in line: no warp well pull (NU)
+
+T       7       160     +9        map: light blue = HYP pulled in
+
+T       7       0       +18     Escape points work against an interceptor with the same
+
+T       7       0       +9      warp. The long waypoint also breaks a tow: 25 kt fuel, two
+
+T       7       0       +9      engines, warp not below the tower's. Not for PHost.
 
 T       7       0       463     See also:
 
 L       7       0       +9      68      +
 
 T       7       88      +-9     General help screen (press Spacebar or F1)
+
+T       14      304     +       Spacebar    F1
+
+KEY     32      0
+
+KEY     $3B00   10
+
+; *** Player profile
+
+PAGE    21
+
+F       0       0       0       479     479
+
+T       11      0       0       PLAYER PROFILE
+
+L       11      0       +9      110     +
+
+T       15      0       40      PgUp,PgDn
+
+T       7       104     +       - previous / next player
+
+T       15      0       +9      Esc
+
+T       7       104     +       - back to the diplomacy screen
+
+T       7       0       +18     The public planets.nu profile of the player:
+
+T       7       0       +9      country of the flag he chose, member since,
+
+T       7       0       +9      last seen, turns played and missed, his games,
+
+T       7       0       +9      how he did with the race he plays here, and his
+
+T       7       0       +9      last games (yellow = won, red = dropped).
+
+T       7       0       +9      
+
+T       7       0       +9      Played with you: the games you were both in -
+
+T       7       0       +9      year, game, players, your race and place, his race
+
+T       7       0       +9      and place; green = you placed better, red = he did,
+
+T       7       0       +9      cyan = still running. In Alt-D
+
+T       7       0       +9      his name is white then.
+
+T       7       0       +9      
+
+T       7       0       +9      Stars (also in the Exp column of Alt-D):
+
+T       7       0       +9      experience - turns: 300, 1000, 3000 and more
+
+T       7       0       +9      success    - podium and wins (from 3 finished games)
+
+T       7       0       +9      one less   - more than 5% missed turns or
+
+T       7       104     +9      2 or more dropped games
+
+T       7       0       +9      grey 1-2, white 3, yellow 4, red 5 stars.
+
+T       7       0       +9      
+
+T       7       0       +9      A guess only: skill in this game is not known.
+
+T       7       0       +9      
+
+T       7       0       +9      The profiles are fetched once by the VPA64 Suite
+
+T       7       0       +9      (key I there fetches them again).
+
+T       7       0       463     See also:
+
+L       7       0       +9      68      +
+
+T       7       88      +-9     Diplomacy screen (Alt-D)
+
+T       14      232     +       Alt-D
+
+KEY     32      0
+
+KEY     $3B00   10
+
+KEY     $2000   17
+
+PAGE    22
+
+F       0       0       0       479     479
+
+T       11      0       0       SIMULATION (PLANNING AHEAD)
+
+L       11      0       +9      216     +
+
+T       15      0       40      +
+
+T       7       104     +       - one turn on (once Alt-S has
+
+T       7       104     +9        started the simulation)
+
+T       15      0       +9      -
+
+T       7       104     +       - one turn back (T+1: the real turn)
+
+T       15      0       +9      =
+
+T       7       104     +       - back to the real turn
+
+T       15      0       +9      Alt-S
+
+T       7       104     +       - start the simulation T+1;
+
+T       7       104     +9        in it: plan against real turn
+
+T       7       0       +18     The host works one turn after the other with your
+
+T       7       0       +9      orders: movement, fuel, cargo, taxes, growth, mining,
+
+T       7       0       +9      structures, new ships from build orders, starbases,
+
+T       7       0       +9      mines laid, base orders, ion storms move.
+
+T       7       0       +9      Foreign ships fly on along their seen course.
+
+T       7       0       +9      Give orders in a simulated turn as in a real one; the
+
+T       7       0       +9      turns after it are computed again with your orders.
+
+T       7       0       +18     FIGHT: dead 80% (red, also on the map): a visible enemy
+
+T       7       0       +9      is at this place; in 80 of 100 simulated fights the
+
+T       7       0       +9      ship is lost. The ship flies on in the simulation.
+
+T       7       0       +18     Only your side is computed - the further, the rougher.
+
+T       7       0       +9      Nothing is saved or sent from a simulated turn: F2,
+
+T       7       0       +9      Alt-X, messages, notes and diplomacy wait for =.
+
+T       7       0       +9      The plan is kept in VPA64SIM<race>_<turn>.DB.
+
+T       7       0       +18     With the next turn the check page opens by itself:
+
+T       7       0       +9      the differences to the plan, the largest first.
+
+T       15      0       +9      Space
+
+T       7       104     +       - select an object with planned orders
+
+T       15      0       +9      A
+
+T       7       104     +       - take over all planned orders
+
+T       15      0       +9      Enter
+
+T       7       104     +       - take over those selected
+
+T       15      0       +9      N, Esc
+
+T       7       104     +       - take over nothing
+
+T       7       0       +9      What does not fit any more is adapted and listed.
+
+T       7       0       +9      The next simulation starts with the orders of the old.
 
 KEY     32      0
 
@@ -2425,21 +2852,17 @@ T       7       88      +       - reset waypoint of all ships in the local
 
 T       7       106     +9        warpwell and warp > 1
 
-T       15      0       +9      Ctrl-O
-
-T       7       88      +       - edit VPA.INI config
-
-T       15      0       +9      Ctrl-U
-
-T       7       88      +       - edit used VPAADDON.INI config
-
-T       15      0       +9      Ctrl-W
-
-T       7       88      +       - edit Common Mistakes VPACMx.INI config
-
 T       15      0       +9      Ctrl-V
 
 T       7       88      +       - Teleport-Overview
+
+T       15      0       +9      Ctrl-K
+
+T       7       88      +       - name the slice at the cursor (Shift-B, NU)
+
+T       7       106     +9        white = your name, else a map marker text
+
+T       7       106     +9        near it, else the race seen most there (?)
 
 T       15      0       +9      Ctrl-S
 
@@ -2513,9 +2936,9 @@ KEY     $6700   11
 
 KEY     109     13
 
-KEY		$8700	14
+KEY     $8700   14
 
-KEY 	35		15
+KEY     35      15
 
 
 
@@ -2783,6 +3206,10 @@ T       9       0       +9      Next Turn
 
 T       7       88      +       - shows decyed minefield next turn
 
+T       7       88      +9        (planets.nu: no fighter sweep of hardened
+
+T       7       88      +9        Robot mines when the game has hardenedmines)
+
 
 
 T       7       0       463     See also:
@@ -2833,6 +3260,8 @@ T       15      0       +18     RMT-NoBase, RMT-LowTec, RMT-Skipd
 T       15      0       +9      RMT-GET$, ->NoTransfer, ->Got 
 T       15      0       +9      TM-NoBase, TM-LowTec, TM- Max MM, TM- No_RMT
 T       15      0       +18      P-DA_MAX, P-Bovis, P-Detect, P-Unhappy, P-LowNTax
+
+T       15      0       +9      P-Sweep (planets.nu)
 T       15      0       +9      P-BldBase
 T       15      0       +18      S-Chunnel, ->NoStart, ->No End, ->LowDist
 T       15      0       +9      S-btm0MC, S-TowWarn, S-InWarp, S-TooSlow
@@ -2840,6 +3269,10 @@ T       15      0       +9      S-HYPFuel, S-HYPDist, S-AHPFuel, S-AHPDist
 T       15      0       +9      S-LowFuel, S-NoSweep, S-NoLayM., 
 T       15      0       +9      S-CloneOK, S-NoCln_: M/$/W/S/-/!/L/P/B
 T       15      0       +9      S-Glorypop, S-Glorytrg
+
+T       15      0       +9      S-Drag, S-DragFix, S-DANGER, S-IonIn, S-Ionstrm
+
+T       15      0       +9      S-Interd, S-TowBlk, S-Seen, S-HypWell (NU)
 ;T       15      0       +9      S-ReDrop, S-ReContr
 T       15      0       +18     B-No_Bld
 

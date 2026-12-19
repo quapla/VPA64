@@ -57,6 +57,9 @@ function ChooseRaces (var r:MsgRaces; cstr:str8) : boolean; { Yes if Universal }
 procedure Find1stOMsg;
 procedure AddMessage (race:byte; var m:Msg);
 procedure CloseMessageFile;
+procedure ChatAddOut (race:byte; var m:Msg);                          {4.1.42}
+function  ChatOutCount : int;                                          {4.1.42}
+function  ChatOutRead (i:int; var txt:AnsiString) : byte;              {4.1.42}
 
 Implementation
 
@@ -914,6 +917,7 @@ procedure AddMessage (race:byte; var m:Msg);
 	a	: OMsgH;
 	fs,hp	: long;
   begin
+    if SimBlock then Exit;      {4.1.48: not in a simulated turn}
     inc(nm[m_Out]);
     inc(nm1[m_Out]);
     inc(nmsg[m_Out]);
@@ -952,6 +956,7 @@ procedure SaveMessage (n:int; var m:Msg);
 	l	: int;
 	hp	: long;
   begin
+    if SimBlock then Exit;      {4.1.48}
     hp:=2+long(n-1)*10;
     Seek(f,hp);
     BlockRead(f,a,10);
@@ -1159,6 +1164,7 @@ procedure DeleteMessage (n:int);
 	fp	: long;
 	a	: OMsgH;
   begin
+    if SimBlock then Exit;      {4.1.48}
     ClearKeyArea;
     SetColor(cMsg);
     OutTextXY(MsgX*8,KeyY,'Delete this message? Y/N');
@@ -2021,6 +2027,70 @@ procedure TransmitObject;
 procedure CloseMessageFile;
   begin
     CloseData(f);
+  end;
+
+{ 4.1.42: the chat of the diplomacy screen (Alt-D) - a message into the outbox of this turn }
+procedure ChatAddOut (race:byte; var m:Msg);
+  var n  : int;
+      mt : MsgType;
+  begin
+    n:=turn; turn:=today; mt:=msgt;
+    msgt:=m_Out;
+    Find1stOMsg;
+    AddMessage(race,m);
+    CloseMessageFile;
+    turn:=n; msgt:=mt;
+  end;
+
+function ChatOutCount : int;
+  var g : file;
+      n : word;
+  begin
+    ChatOutCount:=0;
+    if not OpenRW(g,'MESS'+plstr+'.DAT',No) then Exit;
+    n:=0;
+    if FileSize(g)>=2 then BlockRead(g,n,2);
+    if IOResult<>0 then n:=0;
+    CloseData(g);
+    ChatOutCount:=n;
+  end;
+
+function Trim2 (const a:string) : string;
+  var s : string;
+  begin
+    s:=a;
+    while (s<>'') and (s[1]=' ') do Delete(s,1,1);
+    while (s<>'') and (s[Length(s)]=' ') do Delete(s,Length(s),1);
+    Trim2:=s;
+  end;
+
+{ outbox message i as one text: the header lines dropped; a full line goes on with
+  the next one, a short line ends a paragraph (" / "); returns the race it goes to }
+function ChatOutRead (i:int; var txt:AnsiString) : byte;
+  var g   : file;
+      m   : Msg;
+      k,a,w : int;
+      hard  : boolean;
+  begin
+    ChatOutRead:=0; txt:='';
+    if not OpenRW(g,'MESS'+plstr+'.DAT',No) then Exit;
+    ChatOutRead:=ReadMessage(g,i,m,0,No);
+    CloseData(g);
+    a:=1;
+    while (a<=m.lines) and ((Trim2(m.text[a])='') or (Copy(Trim2(m.text[a]),1,2)='<<')
+          or (UpCase(Copy(Trim2(m.text[a]),1,5))='FROM:') or (UpCase(Copy(Trim2(m.text[a]),1,3))='TO:')) do inc(a);
+    hard:=No;
+    for k:=a to m.lines do
+    begin
+      if m.text[k]='' then begin hard:=Yes; Continue end;
+      if txt='' then txt:=m.text[k]
+      else begin
+        w:=Pos(' ',m.text[k]+' ')-1;
+        if (not hard) and (Length(m.text[k-1])+1+w>40) then txt:=txt+' '+m.text[k]
+        else txt:=txt+' / '+m.text[k];
+      end;
+      hard:=No;
+    end;
   end;
 
 End.

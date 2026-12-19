@@ -5,6 +5,7 @@ Interface
 
 procedure InitVCR;
 procedure CombatSimulation;
+function SimLossPct (a,b,pl,bs:pointer; n:smallint) : smallint;   {4.1.48}
 
 Implementation
 
@@ -63,6 +64,9 @@ procedure InitVCR;
 	CloseData(f);
       end;
     end;
+    VCSpeed:=7;                       {4.1.30: start with speed 7 and without sound}
+    VCSet:=VCSet and not 8;
+    VCSet:=VCSet or 2;                {4.1.56: and without animation - the result at once (V shows the fight)}
     for i:=1 to 10 do
     begin
       s:=Beams[i].name;
@@ -73,6 +77,12 @@ procedure InitVCR;
       Move(s[1],WName[i,1],6);
     end;
   end;
+
+{ 4.1.48: CombatSimulation with SimFOn set fights the simulation's fights
+  without a screen (SimLossPct) }
+var	SimFOn	: boolean;
+	SimFA,SimFB,SimFPl,SimFBs : pointer;
+	SimFN,SimFRes : smallint;
 
 PROCEDURE CombatSimulation;
 
@@ -89,7 +99,11 @@ var	v	: array [LRType] of VRec;
 
 procedure InitVCS;
   var	f	: file;
+        sp0,snd0 : byte;
+        anim0   : byte;
   begin
+    snd0:=VCSet and 8;
+    anim0:=VCSet and 2;                {4.1.56: animation stays as set in this run}
     FillChar(v,VRSize*2,0);
     v[Left].name[20]:=' ';
     v[Right].name[20]:=' ';
@@ -100,14 +114,15 @@ procedure InitVCS;
     begin
       BlockRead(f,v,VRSize*2);
       BlockRead(f,VCSet,1);
+      VCSet:=(VCSet and not 8) or snd0;
+      VCSet:=(VCSet and not 2) or anim0;     {4.1.56}
       VCSet:=(VCSet and $FE) or (byte(not FedCrew) and 1);
       if PHOST then VCSet:=VCSet or 4;
       BlockRead(f,wl0,1);
       if not (wl0 in [1..10]) then wl0:=10;
       BlockRead(f,tl0,1);
       if (not (tl0 in [1..11])) or ((tl0=11) and not Addon.NU) then tl0:=10; {4.0.29}
-      BlockRead(f,VCSpeed,1);
-      if not (VCSpeed in [1..9]) then VCSpeed:=5;
+      BlockRead(f,sp0,1);              {4.1.30: speed and sound stay as set in this run}
       BlockRead(f,halpha,2);
       if not (halpha[Right] in [1..NUM_HULLS]) then
 	begin halpha[Left]:=1; halpha[Right]:=1 end;
@@ -1077,6 +1092,171 @@ procedure StartCombat (RND:byte; Show:boolean);
       end;
   end;
   
+{ 4.1.48: the future simulation - in how many of SimFN fights (in %) the
+  own ship SimFA is lost against the ship SimFB, or against the planet
+  SimFPl with its base SimFBs (SimFB=nil). Nothing is drawn. }
+function DoSimFights : int;
+  var	pln	: boolean;
+	i,k,lost: int;
+	mw,mb,ml: byte;
+	lr	: LRType;
+	RND	: byte;
+	a,b	: sptr;
+  procedure FromShip (lr:LRType; s:sptr);
+    begin
+      FillChar(v[lr],VRSize,0);
+      with Hulls[s^.hull] do
+      begin
+	v[lr].hull:=s^.hull;
+	v[lr].shpw:=mass;
+	FillChar(v[lr].name,20,' ');
+	Move(name[1],v[lr].name,18);
+	v[lr].crew:=crew;
+	v[lr].pic:=pic;
+	v[lr].weaps:=weapons;
+	if weapons>0 then v[lr].Wl:=10;
+	v[lr].bays:=bays;
+	v[lr].launs:=launchers;
+	if launchers>0 then v[lr].Tl:=10;
+	if (bays or launchers)<>0 then v[lr].TFn:=cargo;
+	if (weapons or bays or launchers)<>0 then v[lr].shld:=100;
+	v[lr].El:=9;
+      end;
+      with s^ do
+      begin
+	if damage>0 then v[lr].dam:=damage;
+	if crew>0 then v[lr].crew:=crew;
+	v[lr].owner:=IIF(Race[owner] in [1,2,3,5],Race[owner],IIF(Addon.NU and (Race[owner]=4),4,3));
+	if (Wl>0) and (weapons>=0) then begin v[lr].weaps:=weapons; v[lr].Wl:=Wl end;
+	if (Tl>0) and (launchers>=0) then begin v[lr].Tl:=Tl; v[lr].launs:=launchers end;
+	if TFnum>=0 then v[lr].TFn:=TFnum
+	else if mass>0 then v[lr].TFn:=Max(0,Min(mass-Hulls[hull].mass,v[lr].TFn));
+	if (damage>=0) and ((v[lr].weaps>0) or (v[lr].bays>0) or (v[lr].launs>0)) then
+	  v[lr].shld:=100-IIF(Race[owner]=2,Max(damage-50,0),damage);
+	if (El>=1) and (El<=9) then v[lr].El:=El;
+      end;
+    end;
+  procedure FromPlanet (p:pptr; bb:bptr);
+    begin
+      FillChar(v[Right],VRSize,0);
+      with v[Right] do
+      begin
+	hull:=0;
+	if bb<>nil then name:=PBName1 else name:=PBName2;
+	owner:=IIF(Race[p^.owner] in [1,2,3,5],Race[p^.owner],IIF(Addon.NU and (Race[p^.owner]=4),4,3));
+	if p^.defense>=0 then shpw:=p^.defense
+	else if p^.colonists>50 then shpw:=50+Round(Sqrt(p^.colonists-50))
+	else if p^.colonists>0 then shpw:=p^.colonists
+	else shpw:=0;
+	shld:=100;
+	if bb=nil then begin crew:=0; launs:=0; Tl:=0; TFn:=0; Wl:=1 end
+	else begin
+	  crew:=100;
+	  launs:=Max(0,bb^.defense);
+	  Tl:=Max(0,bb^.damage);
+	  TFn:=Max(0,bb^.fighters);
+	  Wl:=Max(1,bb^.Wl);
+	end;
+      end;
+    end;
+  begin
+    DoSimFights:=0;
+    a:=sptr(SimFA); b:=sptr(SimFB);
+    if (a=nil) or ((b=nil) and (SimFPl=nil)) or (SimFN<1) then Exit;
+    if (a^.hull<1) or (a^.hull>NUM_HULLS) then Exit;
+    if (b<>nil) and ((b^.hull<1) or (b^.hull>NUM_HULLS)) then Exit;
+    alw_rnd:=0;
+    VCSet:=(VCSet and $F6) or (byte(not FedCrew) and 1);
+    if PHOST then VCSet:=VCSet or 4;
+    lost:=0;
+    for i:=1 to SimFN do
+    begin
+      FromShip(Left,a);
+      if b<>nil then FromShip(Right,b) else FromPlanet(pptr(SimFPl),bptr(SimFBs));
+      RND:=1+((i-1)*119) div SimFN;
+    pln:=(v[Right].hull=0);
+    if RND>119 then RND:=1 else if RND=0 then RND:=119;
+    RR:=RND;
+    d.K0:=RR;
+    d.int0:=0;
+    if not pln then
+    begin
+      d.plnpic:=0; d.planet:=0;
+      d.shpw[Left]:=v[Left].shpw+Engines[v[Left].El].cost*ESBonus div 100;
+      d.shpw[Right]:=v[Right].shpw+Engines[v[Right].El].cost*ESBonus div 100;
+    end
+    else begin
+      d.plnpic:=Random(49)+1;
+      d.planet:=1;
+      d.shpw[Left]:=v[Left].shpw;
+      d.shpw[Right]:=v[Right].shpw+100+IIF(v[Right].crew=0,0,v[Right].launs) { Pl.def. }
+                      +IIF(Addon.NU and NuSimRad and (v[Right].crew<>0),200,0);   {4.1.14}
+      v[Right].dam:=0;	{ pln: damage is always 0 }
+    end;
+    Move(v[Left].name,d.dd[Left].name,42);
+    Move(v[Right].name,d.dd[Right].name,22);
+    if not pln then Move(v[Right].crew,d.dd[Right].crew,20)
+    else with d.dd[Right] do
+    begin
+      id:=0;
+      race:=v[Right].owner;			{ race }
+      pic:=v[Right].pic;			{ pic }
+      wl:=Max(1,Max(Min(Round(Sqrt(v[Right].shpw/2)),10),IIF(v[Right].crew<>0,v[Right].Wl,0)));	{ Wl }
+      weaps:=Min(Round(Sqrt((d.shpw[Right]-100)/3)),10); { weaps }
+      bays:=Round(Sqrt(v[Right].shpw));  	{ bays }
+      tfn:=bays+v[Right].TFn;			{ TFn }
+      if Addon.NU then                  {4.0a13: planets.nu: fewer bays than fighters}
+      begin
+        bays:=Trunc(Sqrt(v[Right].shpw));
+        tfn:=Round(Sqrt(Max(v[Right].shpw,1)-0.75))+v[Right].TFn;
+        if v[Right].shpw<1 then tfn:=v[Right].TFn;
+      end;
+      crew:=tfn;				{ crew }
+      if v[Right].crew<>0 then inc(bays,5);	{ base: +5 bays }
+      tl:=0; launs:=0;				{ Tl,launs }
+      bfn:=tfn;
+    end;
+    for lr:=Left to Right do
+    begin
+      d.shld[lr]:=v[lr].shld;
+      if (lr=Right) and pln then Break;
+      if Addon.NU and NuInfo and (NuSimSSG[lr]>0) and (v[lr].El in [1..9]) then   {4.1.19: combat mass of the Shield Generator}
+        inc(d.shpw[lr],SsgMass[v[lr].El]*NuSimSSG[lr]);
+      if (d.dd[lr].race=1) and (VCSet and 1=0) then	{ VCSet and 1=0 -> Fed ON }
+      begin
+	inc(d.shpw[lr],50);
+	if not Addon.NU then            {4.0a13: planets.nu recharges the Fed shields after the fight}
+	d.shld[lr]:=Min(d.shld[lr]+25,100-d.dd[lr].dam);
+	if d.dd[lr].bays>0 then inc(d.dd[lr].bays,3);
+      end
+      else begin
+	k:=IIF(d.dd[lr].race=2,Max(d.dd[lr].dam-50,0),d.dd[lr].dam);
+	if PHOST then
+	with Hulls[v[lr].hull] do
+	begin
+	  mw:=weapons-weapons*k div 100;
+	  mb:=bays-bays*k div 100;
+	  ml:=launchers-launchers*k div 100;
+	end
+	else begin mw:=10-k div 10; mb:=mw; ml:=mb end;
+	d.dd[lr].weaps:=Max(0,Min(d.dd[lr].weaps,mw));
+	d.dd[lr].bays:=Max(0,Min(d.dd[lr].bays,mb));
+	d.dd[lr].launs:=Max(0,Min(d.dd[lr].launs,ml));
+      end;
+    end;
+    if (VCSet and 4=0) and (not pln) and
+       (alw_rnd>=400) and ((d.shpw[Right]>140) or (Addon.NU and (d.shpw[Right]=140))) and (v[Left].bays>0) then {4.1.3}
+      inc(d.shpw[Right],360);	{ Anti-LeftWin }
+      NuCombatDefaults;
+      nunote:='';
+      if Addon.NU and NuInfo then NuRules(pln);
+      Combat(d,No,0,No,No);
+      NuCombatDefaults;
+      if d.dd[Left].pic in [ExplPic,SurrPic] then inc(lost);
+    end;
+    DoSimFights:=Round(lost*100.0/SimFN);
+  end;
+
 procedure FindWorstCase(lr:LRType);
 var
 	i,j   : int;
@@ -1305,6 +1485,7 @@ procedure CombatSimulator;
 
   var	mx,my	: int;
   BEGIN
+    if SimFOn then begin SimFRes:=DoSimFights; Exit end;    {4.1.48}
     MouseOff;
     MouseDisabled:=True;
     mx:=MouseX; my:=MouseY;
@@ -1325,5 +1506,16 @@ procedure CombatSimulator;
     if lock<>0 then begin force:=lock; ForceKey:=13 end;
     ch:=2;		{ redraw map }
   END;
+
+{ 4.1.48: the future simulation: % of fights the own ship a loses against
+  the ship b or the planet pl with its base bs (b=nil) }
+function SimLossPct (a,b,pl,bs:pointer; n:smallint) : smallint;
+  begin
+    SimFA:=a; SimFB:=b; SimFPl:=pl; SimFBs:=bs; SimFN:=n; SimFRes:=0;
+    SimFOn:=True;
+    CombatSimulation;
+    SimFOn:=False;
+    SimLossPct:=SimFRes;
+  end;
 
 End.

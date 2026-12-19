@@ -1,6 +1,6 @@
-VPA64 4.1.28 - VPA fuer Windows (64 Bit), Zwischenstand zu Version 4.0   
+VPA64 4.1.60 - VPA fuer Windows (64 Bit), Zwischenstand zu Version 4.0   
 =======================================================================
-Stand: 15.12.2026. Grundlage: Quellcode SRC_VPA.zip (Version 3.83a),
+Stand: 18.12.2026. Grundlage: Quellcode SRC_VPA.zip (Version 3.83a),
 uebersetzt mit Free Pascal 3.2.2 fuer Windows 64 Bit.
 
 Start
@@ -8,7 +8,7 @@ Start
        vpa64.exe 1 HS541612
 aus der Eingabeaufforderung. VPA64.MSG, VPA64.HLP, DISTTABL.DAT, VPA64.INI
 und RESOURCE.PLN muessen erreichbar sein.
-Die erste Zeile im Fenster nennt immer die Version: "-= VPA64 4.1.28 - ...".
+Die erste Zeile im Fenster nennt immer die Version: "-= VPA64 4.1.60 - ...".
 Steht dort etwas anderes (z. B. "VGA Planets Assistant 3.83a"), laeuft noch
 eine aeltere vpa.exe/winvpa.exe.
 
@@ -16,6 +16,459 @@ BITTE WEITER MIT EINER KOPIE DES SPIELVERZEICHNISSES TESTEN.
 - Die erzeugte TRN-Datei ist noch nicht gegen einen Host geprueft,
   insbesondere nicht das WinPlan-Format (mit REG.KEY).
 - Getestet ist unter Wine, nicht auf einem echten Windows.
+
+Neu in 4.1.60
+-------------
+- Hyperjump-Schiff (planets.nu): Die Warpbrunnen-Punkte, die ein springendes
+  Schiff zum Planeten ziehen, werden sofort hellblau, sobald das Schiff
+  gewaehlt ist (auch bei der Entfernungslinie mit der Leertaste). Bisher
+  erst nach dem naechsten vollen Neuzeichnen der Karte, z. B. beim Zoomen.
+
+Neu in 4.1.59
+-------------
+- Gibt es an einem Netz keinen Raeumpunkt ausserhalb (grosse Netze),
+  zeigt Alt-E rot die Punkte bis 1 ly im Netz, von denen aus das Schiff es
+  raeumt; der Kurs fuehrt erst am Ende kurz hinein.
+- Alt-E gilt jetzt auch fuer normale Minenfelder als Auswahl: Punkte
+  dunkelgrau (hellcyan bei zwei Feldern), sie bleiben beim Zoomen stehen;
+  Enter setzt den Wegpunkt.
+- Im Infofeld steht nur noch, was schiefgeht: "no sweeping" (Mission
+  nicht Mine Sweep oder kein Treibstoff) oder wie viele Minen nach dem
+  ersten Raeumen bleiben.
+
+Neu in 4.1.58
+-------------
+- Raeumpunkte nach der Hostreihenfolge von planets.nu (help.planets.nu:
+  Raeumen vor dem Zerfall, Bewegung danach; Raeumen und Minentreffer
+  gelten fuer den Kreis vor dem Zerfall). Ein Schiff, das im Hostlauf k
+  ankommt, muss ausserhalb des Netzes nach k-1 Zerfaellen bleiben (sonst
+  Treffer bei der Ankunft) und weniger als 1 ly ausserhalb des Netzes nach
+  k Zerfaellen stehen (dann raeumt es im naechsten Lauf). Bisher fehlte
+  die erste Bedingung - so lag der Punkt von Schiff 26 (NU-FED-L9, Zug 22)
+  im Netz. Grosse Netze schrumpfen mehr als 1 ly je Zug: dort gibt es von
+  aussen keinen Raeumpunkt, VPA64 sagt das.
+- Punkte, deren Kurs durch ein fremdes Minenfeld oder Netz fuehrt, fallen
+  weg (Schiff 26 flog durch W11 und blieb haengen). Steht das Schiff
+  selbst in einem Feld, sagt VPA64 das.
+- Hellcyan: Punkte, an denen zugleich ein zweites Feld geraeumt wird.
+- Die Angaben der Auswahl stehen rechts im Infofeld; Koordinaten oben und
+  Entfernung/Zeit/Treibstoff unten folgen dem gewaehlten Punkt.
+- In der Entfernungsanzeige (Leertaste) steht "Alt-E: sweep Wn", wenn
+  der Zeiger in einem fremden Feld steht.
+- Normale Minenfelder: der Raeumring nach derselben Regel (Raeumweite
+  5 ly), hellblau, hellcyan fuer zwei Felder.
+
+Neu in 4.1.57
+-------------
+- Alt-E richtet sich nach dem Mauszeiger (Schiff gewaehlt oder mit der
+  Leertaste die Entfernungslinie vom Schiff aus gezogen):
+  - Zeiger in einem fremden Netz (planets.nu): die Auswahl der Raeumpunkte,
+    die das Schiff wirklich erreicht (gelb, der gewaehlte weiss). Pfeile
+    waehlen, Enter setzt den Wegpunkt. Tab, Shift-Tab und das Mausrad
+    zoomen auch waehrend der Auswahl; die Zeile unten nennt die Entfernung
+    in ly. Die hellgruenen Punkte (Netz von heute) sind dabei ausgeblendet.
+  - Zeiger in einem fremden normalen Minenfeld: der gefahrlose Raeumring
+    (ausserhalb des Feldes, hoechstens Raeumweite vom Rand) wird hellblau
+    gezeigt, fuer den Ankunftszug des Schiffs.
+  - sonst wie bisher die Fluchtpunkte.
+- Die Auswahl kommt nicht mehr von selbst beim Wegpunktsetzen; Alt-W
+  ist entfallen.
+- Was die Punkte bedeuten: hellgruen = Raeumpunkte des Netzes, wie es
+  heute ist (ein Schiff, das jetzt dort stuende). Gelb = nur in der
+  Auswahl, gegen das Netz des Ankunftszugs gerechnet (es zerfaellt bis
+  dahin).
+
+Neu in 4.1.56
+-------------
+- Super Refit (Foederation): Wird an derselben Basis gleichzeitig ein Schiff
+  gebaut, nimmt der Neubau seine Triebwerke, Strahlen und Rohre zuerst aus
+  dem Lager; die Vorschau "New Equipment" rechnet nur noch mit dem Rest.
+  Bisher zeigte sie Teile, die der Neubau schon verbraucht.
+- Kampfsimulator (F5): startet ohne Animation, das Ergebnis steht sofort
+  da. V zeigt den letzten Kampf als Film, A schaltet die Animation fuer
+  diese Sitzung wieder ein.
+
+Neu in 4.1.55
+-------------
+- Netz-Raeumpunkte (planets.nu): Die hellgruenen Punkte am Rand eines fremden
+  Netzes gelten fuer das Netz von heute. Bis das Schiff ankommt, zerfaellt
+  das Netz in jedem Hostlauf ein Stueck (bei grossen Netzen mehr als 1 ly
+  Radius je Zug), und der Punkt liegt dann ausserhalb - das Schiff raeumt
+  nichts (so geschehen in NU-FED-L9). Jetzt wird jeder Punkt gegen das Netz
+  seines eigenen Ankunftszugs geprueft:
+  - Wegpunkt setzen (Leertaste, Strg+Enter) mit einem Schiff mit Strahlen
+    nahe an solchen Punkten: es erscheint die Auswahl wie bei den
+    Fluchtpunkten (Alt-E) - alle passenden Punkte gelb, der gewaehlte weiss
+    mit Kurs. Pfeile waehlen, Bild auf/ab zehn weiter, Enter nimmt ihn,
+    Esc laesst den geklickten Punkt.
+  - Alt-W beim eigenen Schiff: dieselbe Auswahl fuer das Netz nahe dem
+    jetzigen Ziel.
+  Die Zeile nennt Ankunft (T+n) und den Netzradius dann.
+- Simulation: + startet sie nicht mehr aus Versehen. Starten mit Alt-S;
+  danach (in dieser Sitzung) gehen + - = wie bisher. In der Simulation zeigt
+  Alt-S die Vergleichsseite. + ohne Simulation zeigt einen Hinweis.
+
+Neu in 4.1.54
+-------------
+- Karte: Das Mausrad zoomt (vorwaerts naeher, rueckwaerts weiter weg), wie
+  Tab und Umschalt-Tab. Ein Schritt je Raste, hoechstens einer alle 0,35
+  Sekunden, weitere Rasten in der Zeit zaehlen nicht. Es haelt bei der
+  naechsten Stufe bzw. der ganzen Karte an. Nur auf der Karte, nicht in
+  Fenstern und Listen.
+
+Neu in 4.1.53
+-------------
+- Bauschirm: Die Buchstaben der Sonderfaehigkeiten sind jetzt gruen wie
+  die anderen Tasten des Bauschirms (in 4.1.52 weiss).
+
+Neu in 4.1.52
+-------------
+- Bauschirm der Basis: In der blauen Zeile mit den Sonderfaehigkeiten des
+  Rumpfs hat jede Faehigkeit einen weissen Buchstaben - den ersten, der
+  noch frei ist (B, T, N, S, U, Q, F sind Tasten des Bauschirms, und jeder
+  Buchstabe gilt nur einmal). Der Buchstabe oeffnet eine kurze Hilfe zu
+  der Faehigkeit; bei planets.nu steht darunter der Text, den planets.nu
+  zu diesem Rumpf hat (ab c2nu.pl 0.4.37, nach dem naechsten Holen).
+  Gilt fuer alle Spielarten (HULLFUNC/PHost und planets.nu).
+
+Neu in 4.1.51
+-------------
+- Simulation, weiter genauer:
+  - Basisbefehle nach dem Flug: Refuel (eigene Schiffe am Planeten werden
+    mit dem Neutronium des Planeten betankt), Load Torpedoes (aus dem
+    Basislager), Repair Base (Schaden 0), Force a Surrender (fremde Schiffe
+    mit dem Friendly Code des Planeten oder ohne Treibstoff werden Ihre).
+  - Schleppen: Der Schleppbefehl bleibt stehen, das geschleppte Schiff
+    behaelt seinen eigenen Wegpunkt und Warp fuer die Zuege danach.
+  - Die Masse wird beim Flug nicht mehr doppelt korrigiert (der
+    Treibstoffverbrauch war zu niedrig).
+
+Neu in 4.1.50
+-------------
+- Starbase-Befehle: In der Befehlsliste (o auf der Basisseite) zeigt "?"
+  zu jedem angebotenen Befehl ein bis zwei Saetze, was er tut (auch die
+  planets.nu-Befehle). Unten rechts steht der Hinweis "? - what they do".
+- Simulation (4.1.48) korrigiert - die Host-Rechnung stammt aus der
+  Vorschau und machte dort Annahmen, die fuer echte Folgezuege falsch sind:
+  - Fracht wurde von jedem eigenen Schiff auf den Planeten gerechnet, ohne
+    sie dem Schiff abzuziehen (Rohstoffe verdoppelt). Jetzt nur mit
+    Basisbefehl "Unload Freighters", nur unbewaffnete eigene Schiffe, und
+    die Fracht verlaesst das Schiff.
+  - Was ein Schiff am Startplaneten bekommt oder abgibt (Sammelmissionen,
+    bdm, Abwurf), ging bei Schiffen, die wegfliegen, verloren oder doppelt.
+  - Kolonisten auf den eigenen Planeten abgeworfen: kein Bodenkampf mehr,
+    sie kommen dazu (gilt auch fuer die Vorschau).
+  - Kolonisieren (Mission 6) uebernimmt einen freien Planeten wirklich.
+  - Recyceln an der Basis vor dem Flug; Maximize Defense erhoeht jetzt die
+    Verteidigung der Basis (auch Vorschau); Super Refit nimmt die
+    Torpedos aus dem Basislager; Chunnel nimmt nur Schiffe des
+    Chunnel-Schiffs mit; Jaegerbau laesst keine negativen MC.
+  - Nicht mehr in der Simulation: Klonen, Pluendern/RGA (keine sicheren
+    Regeln) und die alte Minenrechnung der Vorschau (die Simulation legt
+    ihre Minen selbst).
+
+Neu in 4.1.49
+-------------
+- Diplomatie (Alt-D): Ein gelber Briefumschlag rechts in der Zeile zeigt
+  neue Nachrichten dieses Spielers. Enter liest sie, dann verschwindet der
+  Umschlag. Welche Nachrichten gelesen sind, steht in VPA64CHAT.SEE im
+  Spielverzeichnis; gibt es die Datei noch nicht, gelten die Nachrichten
+  frueherer Zuege als gelesen.
+
+Neu in 4.1.48
+-------------
+- Zukunftssimulation (fuer alle Spielarten): "+" im aktuellen Zug rechnet
+  den naechsten Zug mit Ihren Befehlen voraus (SIMULATION T+1, rot oben
+  rechts und unter der Zugnummer), weiteres "+" geht T+2, T+3 ... weiter,
+  "-" einen Zug zurueck, "=" zurueck in den echten Zug. In jedem simulierten
+  Zug geben Sie Befehle wie in einem echten; die Zuege danach werden mit
+  Ihren Eingaben neu berechnet.
+  - Gerechnet wird die eigene Seite: Bewegung (Schleppen, HYP, Chunnel,
+    Abfangen, Schwerkraftbrunnen, Ionensturm-Drift), Treibstoff, Ladung,
+    Kolonisieren, Steuern, Zufriedenheit, Wachstum, Abbau, Bauten, neue
+    Basen, neue Schiffe aus Bauauftraegen, Minen legen, Minenfelder
+    zerfallen, Ionenstuerme ziehen weiter. Fremde Schiffe fliegen auf ihrem
+    gesehenen Kurs weiter (in einen Schwerkraftbrunnen: auf den Planeten).
+  - Kaempfe: Steht ein eigenes Schiff bei einem sichtbaren Gegner (oder als
+    Angreifer bei einem fremden Planeten mit Verteidigung), rechnet der
+    Kampfsimulator 24 Kaempfe. "FIGHT: dead 80%" in der Schiffszeile, ein
+    rotes Kreuz mit Prozentzahl auf der Karte, ein Totenkopf in der
+    Objektliste. Unbekannte Bewaffnung des Gegners zaehlt voll (vorsichtig).
+  - In der Simulation wird nichts gespeichert oder verschickt: F2, Alt-X,
+    Nachrichten, Notizen und Diplomatie (Alt-D) melden "Simulation: not
+    here". Stuerzt VPA64 in der Simulation ab, wird auf den echten Zug
+    zurueckgeschaltet und nur dieser gespeichert.
+  - Die Simulation steht in VPA64SIM<Rasse>_<Zug>.DB (eine je Zug, bleibt
+    als Referenz). Beim Speichern rechnet VPA64 sie mit den endgueltigen
+    Befehlen des echten Zugs neu.
+- Abgleich (Alt-S, beim ersten Start eines neuen Zugs von selbst): der echte
+  Zug gegen den Plan des Vorzugs, groesste Abweichungen zuerst. Leertaste
+  waehlt, A uebernimmt alle geplanten Befehle, Enter die gewaehlten, N oder
+  Esc keine. Was nicht mehr passt, wird angepasst und aufgelistet (Ladung
+  so viel wie da, Warp so dass der Treibstoff reicht, Bauten so viele wie
+  bezahlbar, Steuern unter der Aufruhrgrenze, Abfangziel weg: Wegpunkt auf
+  seinen letzten Ort). Die neue Simulation beginnt mit den Befehlen der
+  alten.
+- Hilfe: Seite "Simulation" (F1, dann =).
+- Grenzen: Die Simulation kennt keine Gegnerbefehle, keine getarnten
+  Schiffe und keinen Zufall; je weiter voraus, desto groeber. Neue Schiffe
+  bekommen die kleinste freie Nummer und einen leeren Tank. Minen raeumen
+  wird nicht gerechnet.
+
+Neu in 4.1.47
+-------------
+- Umlaute in Spielernachrichten: VPA64 arbeitet intern mit dem DOS-
+  Zeichensatz (Codepage 437), wie die Tastatur ihn liefert. c2nu.pl 0.4.36
+  wandelt beim Herunterladen von planets.nu (UTF-8) in Codepage 437 und beim
+  Hochladen zurueck. Der Nachrichtenleser (F3) zeigt jetzt ae, oe, ue, ss
+  und die grossen Umlaute richtig an; bisher stand dort ein russisches
+  Zeichen (die obere Haelfte der Bildschirmschrift ist kyrillisch).
+  Wer die kyrillische Schrift braucht: VPA64RUS.FNT liegt bei; in VPA64.INI
+  "Font = VPA64RUS.FNT" eintragen.
+- Chat (Alt-D), Schreiben: bis zu 20 Zeilen zu 40 Zeichen, so umbrochen, wie
+  die Nachricht ankommt. Enter beginnt eine neue Zeile (Absatz), Ctrl-Enter
+  legt die Nachricht in den Postausgang, Esc bricht ab (mit Rueckfrage, wenn
+  schon Text da ist). Pfeiltasten, Pos1/Ende, Entf und Ruecktaste zum
+  Bearbeiten. Es bleibt eine normale ausgehende Nachricht (F3).
+- Chat (Alt-D): grosses Oe und Ue in eigener, besser lesbarer Form.
+- Schwerkraftbrunnen: Ist ein eigenes Schiff mit Hyperantrieb gewaehlt
+  (planets.nu), sind die Punkte, auf die ein Hypersprung gezogen wird,
+  hellblau; die Punkte genau 3 Lj waagerecht/senkrecht bleiben blau.
+
+Neu in 4.1.46
+-------------
+- Fluchtpunkte, Alt-E: zeigt um das gewaehlte Schiff alle Fluchtpunkte fuer
+  sein Warp (Warp 0: Warp 9; gravitonische Ruempfe doppelte Reichweite) als
+  gelbe Kreuze auf der Karte. Pfeiltasten waehlen den Punkt (weiss, mit Linie
+  vom Schiff), Enter setzt den Wegpunkt, Esc bricht ab. Unten stehen Ziel,
+  Entfernung und ob ein Schleppen gebrochen wird. Ist schon ein Fluchtpunkt
+  gesetzt, holt Alt-E den alten Wegpunkt zurueck. Die gelbe Zeile oben, die
+  die Vorschau ueberschrieb, gibt es nicht mehr.
+- planets.nu, Hyperjump: Endet der Sprung genau 3 Lj waagerecht oder
+  senkrecht neben einem Planeten, zieht ihn der Schwerkraftbrunnen nicht zum
+  Planeten (so rechnet auch der planets.nu-Client); ueberall sonst innerhalb
+  von 3 Lj schon. Warnung im Schiffsfenster "HYP: 3ly off #<Planet>" und in
+  Umschalt-F11 "S-HypWell".
+- Ladedialog: In der Kolonistenzeile steht wieder, wie sich die Kolonisten
+  auf dem Planeten mit der eingegebenen Menge entwickeln (Zuwachs und
+  Hoechstzahl) - war seit 4.1.28 versehentlich weg. "Unload to <Planet>"
+  entfaellt, an seiner Stelle stehen die Eingeborenen.
+
+Neu in 4.1.45
+-------------
+- Umschalt-B, eigene Schiffe: zwei Sweep-Raender (200 Lj) - tatsaechlich
+  (Schiffe mit Mission Sensor Sweep) hellgruen gestrichelt, moeglich
+  (jedes eigene Schiff, das sweepen koennte, also ohne Bioscanner) gruen
+  mit langen Luecken.
+
+Neu in 4.1.44
+-------------
+- Umschalt-B: der Sensor Sweep (200 Lj - wer herausfinden kann, wem ein
+  Planet gehoert) ist jetzt hellrot gestrichelt statt orange. Die
+  Scanreichweite gegnerischer Planeten ist rot gepunktet wie die der
+  Schiffe.
+- Der eigene Sweep-Kreis nur noch um Schiffe mit der Mission Sensor
+  Sweep - ohne diese Mission sweept ein Schiff nicht.
+  Bei gegnerischen Schiffen ist die Mission unbekannt; ihr Kreis zeigt,
+  wo sie es koennten.
+
+Neu in 4.1.43
+-------------
+- Wer sieht wen (planets.nu): Schiffe und Planeten sehen fremde Schiffe
+  innerhalb der Scanreichweite des Spiels (meist 300 Lj). Planeten selbst
+  sind ohnehin ueberall zu sehen (ausser in "Explore Map"-Spielen); ihren
+  Besitzer und Inhalt verraten nur ein Schiff im Orbit oder der Sensor
+  Sweep (200 Lj, nur mit mehr als 15 Fabriken oder 20 Minen, unter 16
+  Verteidigungsposten, nicht im Nebel).
+- S-Seen (Umschalt-F11): ein eigenes Schiff im Nebel ist nur innerhalb der
+  Nebel-Sichtweite an seinem Ort zu sehen (4000 / (Dichte+1) Lj); ein
+  getarntes Schiff (Mission Cloak, Treibstoff an Bord) gilt als unsichtbar,
+  im Nebel nur mit Advanced Cloak.
+- P-Sweep: nicht fuer Planeten im Nebel - dort wirkt der Sensor Sweep nicht.
+- Umschalt-B: auch bekannte gegnerische Planeten bekommen den
+  Scan-Aussenrand (hellrot gepunktet).
+
+Neu in 4.1.42
+-------------
+- Alt-D, Nachrichten: was man dort schreibt, wird eine ganz normale
+  ausgehende Nachricht (F3, MESSn.DAT) - dort laesst sie sich wie jede
+  andere bearbeiten oder loeschen. Der Chat zeigt die wartenden (gelb)
+  aus dem Ausgang, also auch Aenderungen aus dem Nachrichteneditor. In
+  der eigenen Zeile geht die Nachricht an jeden anderen Mitspieler.
+  Der Text wird in 40er-Zeilen umgebrochen; c2nu 0.4.34 setzt sie beim
+  Senden wieder zu Fliesstext zusammen.
+- Profilseite (P), "Played with you": feste Spalten - Jahr, Spiel,
+  Spieler, "you: Rasse Platz", "he: Rasse Platz" (1st, 2nd, 7th ...).
+- Umschalt-B: was die Gegner sehen - um ihre Schiffe dieser Runde rot
+  gepunktet die Scanreichweite des Spiels (meist 300 Lj), orange
+  gestrichelt der Sensor Sweep (200 Lj). Ebenso die eigene Seite: Scan
+  der eigenen Schiffe gruen, der eigenen Planeten hellgruen gepunktet,
+  Sensor Sweep der eigenen Schiffe gruen gestrichelt. Bei mehreren
+  Schiffen/Planeten jeweils nur der gemeinsame Aussenrand.
+- Umschalt-F11 (haeufige Fehler): S-Seen = eigenes Schiff in Sichtweite
+  eines Gegners; P-Sweep = eigener Planet im Sensor-Sweep-Bereich eines
+  gegnerischen Schiffs, der nach den NU-Regeln auffallen kann: mehr als
+  15 Fabriken oder mehr als 20 Minen und weniger als 16
+  Verteidigungsposten (jeder Posten senkt die Chance um knapp 7 %).
+- Umschalt-B: Strg-K benennt die Scheibe unter dem Cursor selbst (z. B.
+  "Robots" oder "Feds HW 1234"; leer = wieder automatisch). Eigene Namen
+  stehen weiss und gehen vor; sonst gilt ein Kartenmarker mit Rassennamen
+  nahe der Heimatwelt der Scheibe, sonst die Rasse, deren Planeten man
+  dort am meisten sieht (mit "?"). Gespeichert in VPA64SECT<n>.INI.
+- Die Buchstaben "B" und "K" oben rechts hinterlassen beim Ausschalten
+  keine Reste mehr; der waagerechte Rahmenstrich endet vor dem "B".
+
+Neu in 4.1.41
+-------------
+- Alt-D: wer schon mit dir gespielt hat, steht mit weissem Namen; die
+  Profilseite (P) zeigt "Played with you" - die gemeinsamen Spiele mit
+  Rassen und Plaetzen (gruen = du vorn, rot = er vorn). Profile mit [S]
+  bzw. [I] der Suite neu holen.
+- Umschalt-B: die Scheiben bekommen Rassen - aus deinen Kartenmarkern
+  (Ins, Text mit Rassennamen wie "Robots", "HW? FED" nahe der Heimatwelt
+  der Scheibe) oder, mit "?", die Rasse, deren Planeten man dort am
+  meisten sieht. Die eigene Heimatwelt ist die eigene 50-Grad-Welt mit den
+  meisten Kolonisten; fremde Heimatwelten mit bekanntem anderem Klima
+  scheiden aus; der Abstand zur Mitte darf deutlich von dem eigenen
+  abweichen (der Winkel zaehlt mehr). Ausschalten loescht die Ebene ganz.
+
+Neu in 4.1.40
+-------------
+- Kartenebene Umschalt-B (planets.nu): Heimatwelt-Sektoren. Bei "Heimatwelten
+  im Kreis" stehen die Heimatwelten auf einem Ring um die Mitte, gleich weit
+  voneinander. VPA64 sucht die Planeten mit dem Muster der Spieleinstellungen
+  (verycloseplanets innerhalb 81 Lj, closeplanets 81-162 Lj, dann leer bis
+  otherplanetsminhomeworlddist), legt die eigene Heimatwelt auf den Ring und
+  teilt die Karte in eine Tortenscheibe je Spieler: gestrichelte Grenzen,
+  gruener Kreis = eigene Heimatwelt (Warp-9-Reichweite), rot gestrichelt =
+  wahrscheinliche fremde Heimatwelt, brauner Kreuz = erwartet, aber kein
+  Planet passt; am Rand "+1", "-1" ... = Nachbarscheiben. Eine Schaetzung -
+  fuer den Anfang und fuer Grenzverhandlungen. Legende in der Hilfe (L).
+
+Neu in 4.1.39
+-------------
+- Punkteschirm (F10) und Diplomatie (Alt-D): aus dem einen geht es mit
+  Alt-D bzw. F10 direkt in den anderen.
+
+Neu in 4.1.38
+-------------
+- Diplomatie (Alt-D): die eigene Zeile bleibt rechts von den Sternen leer.
+
+Neu in 4.1.37
+-------------
+- planets.nu: Nachrichten aus dem Postausgang (F3) werden mit dem Hochladen
+  wirklich verschickt (c2nu.pl 0.4.33) - vorher kamen sie nie an.
+- Nachrichten (Alt-D, Enter): die eigenen gesendeten bleiben in allen
+  Zuegen sichtbar, nicht nur im Zug des Sendens.
+
+Neu in 4.1.36
+-------------
+- Punkteschirm (F10), planets.nu: ist die Siegbedingung erreicht, zeigt die
+  Zeile "Win" den Countdown aus der Host-Nachricht: gruen "reached - hold 2
+  more turns", rot, wenn ein Gegner sie haelt. Der Nachrichtenleser legt das
+  beim Einlesen eines neuen Zugs in VPA64WIN<n>.INI ab.
+
+Neu in 4.1.35
+-------------
+- Diplomatie (Alt-D): der eigene Spieler hat eine Zeile (keine Beziehung zu
+  sich selbst, sonst alles: Profil, Vorteile, Nachrichten). Seine Nachrichten:
+  die oeffentlichen und alle selbst geschriebenen; was man dort schreibt,
+  geht an alle Mitspieler.
+- Nachrichten: jede nur einmal (vorher kamen manche doppelt - als Nachricht
+  und als Spielnachricht), nach der Zeit geordnet, die eigenen rechts.
+
+Neu in 4.1.34
+-------------
+- Spielerprofile (planets.nu): Alt-D zeigt in der Spalte "Exp" eine
+  Einschaetzung jedes Mitspielers (1-5 Sterne). P oeffnet seine Profilseite:
+  Land laut Flagge und Zeitzone, Mitglied seit, zuletzt gesehen, gespielte
+  und verpasste Zuege, Siege und Podestplaetze, Abbrueche, was er mit der
+  jetzigen Rasse erreicht hat, und seine letzten Spiele. Bild hoch/runter
+  wechselt den Spieler. Die Daten holt die Suite (einmal von selbst, mit [I]
+  neu; c2nu.pl 0.4.32).
+
+Neu in 4.1.33
+-------------
+- Schiffe aller Rassen ansehen mit Alt-B (vorher Umschalt-B; Umschalt
+  schaltet die Kartenebenen), auf der Karte und im Baubildschirm. Es beginnt
+  oben bei der Rasse (eigene oder die des gewaehlten Schiffs): Links/Rechts
+  wechselt sie, die Pfeile blinken wie im M.O.T.; Pfeil runter geht in die
+  Rumpfliste, Pfeil hoch auf dem ersten Rumpf wieder zur Rasse. Nur zum
+  Ansehen (Kosten, Ausruestung, Fracht). Esc fuehrt zurueck, aus dem
+  Baubildschirm wieder in den Baubildschirm.
+- Die Ruempfe stehen nach Rumpf-Techstufe sortiert; die Liste rollt mit
+  hoch/runter (auch Bild hoch/runter) und haelt unten und oben an.
+- planets.nu: alle Ruempfe, die eine Rasse bauen darf, nicht nur die 20 des
+  Spielers (z. B. D7c der Fury).
+- Der normale Baubildschirm ist wieder wie vorher.
+- Die blaue Zeile unter dem Rumpf nennt jetzt auch "Cloak", wenn der Rumpf
+  tarnen kann; die Rahmenlinien daneben bleiben stehen.
+- Braucht c2nu.pl 0.4.31, die Suite schreibt VPA64NU.INI dafuer einmal neu.
+- Esc im Schiffe-ansehen-Bildschirm oeffnete bei gewaehltem Planeten den
+  Borgculator.
+
+Neu in 4.1.30
+-------------
+- Nachrichten: Planetennamen von planets.nu, die laenger als 20 Zeichen sind,
+  werden erkannt (vorher "Actual planet name ... is unknown").
+- Ctrl-O, Ctrl-U und Ctrl-W gibt es in VPA64 nicht mehr: VPA64.INI,
+  VPA64ADDON.INI und die Fehlerliste VPA64CM<Spieler>.INI bearbeitet die
+  VPA64 Suite mit [O].
+- Kampfsimulator: startet bei jedem Programmstart ohne Ton und mit Tempo 7.
+- Baubildschirm (planets.nu): unter dem Rumpf steht blau, welche
+  Sonderfaehigkeiten planets.nu ihm gibt (braucht c2nu.pl 0.4.29; die Suite
+  schreibt VPA64NU.INI dafuer einmal neu).
+- Hilfe: Umschalt-F11 springt aus der Hilfe wieder zur Fehlerliste; Credits
+  mit Versionsnummer; Kampfsimulator-Seite passt in den Rahmen; die Seite
+  zum Punktestand erklaert die planets.nu-Tabelle (N) und die Vorteile (A);
+  die Kartenlegende zeigt Webminen (schraffiert) und ihre Anflugpunkte.
+- Bildschirmschoner: VPA64.INI im Paket mit ScreenSaverTime = 5 (Minuten).
+- Schiffe anderer Rassen ansehen (Umschalt-B): mit einem gewaehlten Schiff
+  erscheint dessen Rumpf, sonst - jetzt auch bei gewaehltem Planeten - eine
+  Liste der Rassen mit ihren Spielern. Der Baubildschirm zeigt dann Rumpf,
+  Ausruestung, Fracht, Masse, Kosten und Mineralien, baut aber nichts. Mit
+  R / Umschalt-R wechselt man dort zur naechsten / vorigen Rasse, auch im
+  eigenen Baubildschirm (dann nur zum Ansehen). Bei planets.nu wurde vorher
+  der Spieler statt der Rasse genommen, daher fand Umschalt-B oft nichts.
+- Planetenfenster: Das Einkommen steht gelb, wenn der Planet schon das
+  Hoechste zahlt (5000 MC) - mehr Steuer bringt dann nichts mehr.
+
+Neu in 4.1.29
+-------------
+Fuer planets.nu (Regeln 2026):
+- Aggregator Class Interdictor: Mit der Mission "Interdict" haelt das Schiff
+  ein Feld mit dem Radius Warp^2 ly. Schiffe mit weniger Rumpfmasse als die
+  Feldstaerke koennen sich nicht davon entfernen, und im Feld kann kein Schiff
+  geschleppt werden. Staerke = (Warp des Triebwerks)^4 / Warp^2, z. B.
+  Transwarp bei Warp 9: 81 ly / 81 kt, bei Warp 7: 49 ly / 134 kt.
+  * Schiffsfenster: gruen "Field 49ly <134kt" beim eigenen Interdictor, rot
+    "INTERDICTED by .." wenn ein eigenes Schiff aus einem fremden Feld weg
+    will, rot "TOW BLOCKED" wenn im Feld geschleppt werden soll. Bei fremden
+    Interdictors kennt VPA64 weder Mission noch Triebwerk: gelb "Interdict?"
+    mit der Annahme Transwarp.
+  * Karte: Kreis um das Feld (eigene durchgezogen, fremde gestrichelt).
+  * Umschalt-F11: "S-Interd" und "S-TowBlk".
+- Gehaertete Minen (Spieleinstellung hardenedmines): Jaeger raeumen keine
+  Minen der Robots - die Raeum-Vorschau rechnet sie nicht mehr mit.
+
+Fuer alle Hosts (THost und planets.nu):
+- Fluchtpunkte, Alt-E: Steht ein fremdes Schiff am selben Ort, kann es das
+  eigene abfangen (intercept) oder schleppen. Das Schiffsfenster zeigt dann
+  gelb "Enemy here: Alt-E". Alt-E setzt einen langen Wegpunkt in Richtung des
+  bisherigen, der auf einem Fluchtpunkt endet: einem Punkt etwas jenseits von
+  Warp^2 ly, den der Verfolger mit demselben Warp wegen der Rundung in der
+  Bewegungsformel um 1 ly verfehlt (Warp 9: z. B. 76,30 statt 75,30). Der
+  lange Wegpunkt bricht zugleich ein Schleppen, wenn das Schiff mindestens
+  25 kt Treibstoff und zwei Triebwerke hat und nicht langsamer als der
+  Schlepper ist. Nochmal Alt-E stellt den alten Wegpunkt wieder her.
+  Gravitonische Schiffe bekommen ihre eigenen Fluchtpunkte (doppelte
+  Reichweite). Die Punkte stimmen mit den Tabellen in McNimble's Toolkit
+  (Kero van Gelder) fuer planets.nu ueberein. Nicht fuer PHost.
+
+Hilfe: neue Seite "Ship warnings" (in der Schiffshilfe mit W) erklaert alle
+Hinweise der Zeile unter dem Schiffsstatus. Die Kartenlegende zeigt die
+Sturm-Vorschau, die Drift-Linie und das Interdiction-Feld, die Seite der
+Fehlerliste die neuen S-Eintraege, die Minenseite die gehaerteten Minen.
 
 Neu in 4.1.28
 -------------

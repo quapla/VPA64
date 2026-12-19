@@ -3,7 +3,7 @@ Program	VPA;		(* VGA Planets Assistant *)
 {$A-,B-,D+,E+,F-,G+,I-,L+,N+,O-,P+,Q-,R-,S-,T-,V-,X+}
 
 {$R vpa64.res}
-uses TPCompat,	AuxF,Screen,VPA2,VPAInit,VPAExit,Building,Messages,Report,VCS,
+uses TPCompat,	AuxF,Screen,VPA2,VPAInit,VPAExit,Building,Messages,Report,VCS,Simul,VPAData,
 {$IFDEF TASKS}
     Tasks,
 {$ENDIF}  
@@ -60,7 +60,8 @@ Begin
   if StartVPA then
   begin
     InitVCR;
-    DrawMap(Yes);    
+    DrawMap(Yes);
+    if SimStart then DrawMap(Yes);     {4.1.48: the check of the plan}    
     repeat
       WriteFreeMem;
       Main;
@@ -78,10 +79,11 @@ Begin
 {$IFDEF TASKS}
 {f8}    $4200	: TaskProgramming;
 {$ENDIF}
-{f10}	$4400	: WriteScores;
-{~d}	$2000	: NuDiplomacy;         {4.1.21}
-{~x}	$2D00	: Break;
-{~f4}	$6B00	: Break;
+{f10}	$4400	: ScoreScreens($4400);   {4.1.39}
+{~d}	$2000	: if not SimBlock then ScoreScreens($2000);   {4.1.21, 4.1.39; 4.1.48 not in the simulation}
+{~s}	$1F00	: SimComparePage(No);     {4.1.48}
+{~x}	$2D00	: if not SimBlock then Break;    {4.1.48}
+{~f4}	$6B00	: if not SimBlock then Break;
       end;
       if ch=2 then DrawMap(Yes);
     until False;

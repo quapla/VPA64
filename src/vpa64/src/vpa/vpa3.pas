@@ -1967,6 +1967,92 @@ function NuOrderOK (o,pid:int) : boolean;
     end;
   end;
 
+{ 4.1.50: what the starbase orders do, for "?" in the order menu }
+var   BOrd    : array [1..30] of int;
+      BOrdN   : int;
+
+function BaseOrdText (o:int) : string;
+  const Res : array [0..3] of string[10] = ('duranium','tritanium','molybdenum','supplies');
+  begin
+    case o of
+      1 : BaseOrdText:='Fills the fuel tanks of your ships here - and of ships with the '+
+                       'planet''s friendly code - with neutronium from the planet.';
+      2 : BaseOrdText:='Builds the starbase defence up to the maximum, paid with the '+
+                       'planet''s money and duranium.';
+      3 : BaseOrdText:='Loads torpedoes of the right type from the base onto your ships here '+
+                       'that have launchers (also ships with the planet''s friendly code).';
+      4 : BaseOrdText:='Your ships here - and ships with the planet''s friendly code - unload '+
+                       'all cargo and money onto the planet.';
+      5 : BaseOrdText:='The base repairs the damage that enemy ships did to it.';
+      6 : BaseOrdText:='Enemy ships here with the planet''s friendly code surrender to the base. '+
+                       'Ships without fuel surrender whatever their code.';
+      7 : BaseOrdText:='Sends all money of the planet to the bases with Receive Megacredits, '+
+                       'shared evenly. Needs Starbase Money Transfer or your Trade Station near.';
+      8 : BaseOrdText:='Receives the money that bases with Send Megacredits send.';
+      9 : BaseOrdText:='The base lays a minefield around the planet (advantage Starbase Mine Laying).';
+      10: BaseOrdText:='The base lays a web minefield around the planet (Crystals, advantage '+
+                       'Starbase Mine Laying).';
+      11: BaseOrdText:='The beams of the base sweep enemy mines; with Starbase Fighter Sweeping '+
+                       'its fighters also sweep up to 100 ly (no web mines).';
+      12: BaseOrdText:='Sends all fighters of the base to bases or Gorbies within 200 ly with '+
+                       'Receive Fighters, or to the target set.';
+      13: BaseOrdText:='Receives the fighters that bases and Gorbies with Send Fighters send.';
+      14,15 : BaseOrdText:='A planets.nu order that is set by number; see the planets.nu help.';
+      16,18,20,22 : BaseOrdText:='Only with your Trade Station near (warp 0, undamaged, within 100 ly): '+
+                       'sends all '+Res[(o-16) div 2]+' of the planet to the bases of the same trade '+
+                       'network that receive it.';
+      17,19,21,23 : BaseOrdText:='Only with your Trade Station near: receives the '+Res[(o-17) div 2]+
+                       ' that bases of the same trade network send.';
+      else BaseOrdText:='';
+    end;
+  end;
+
+procedure BaseOrdHelp;
+  var   i,y,p  : int;
+        s      : string;
+  begin
+    SetViewPort(0,0,639,479,ClipOn);
+    Clear(0,0,479,479);
+    SetColor(White);
+    OutTextXY(0,0,'STARBASE ORDERS');
+    SetLineStyle(SolidLn,0,NormWidth);
+    Line(0,9,15*8-2,9);
+    y:=20;
+    for i:=1 to BOrdN do
+    begin
+      if y>430 then
+      begin
+        SetColor(DarkGray);
+        OutTextXY(0,470,'More - any key ...');
+        ReadKey;
+        Clear(0,20,479,479);
+        y:=20;
+      end;
+      SetColor(cBInfo);
+      OutTextXY(0,y,BaseOrdName(BOrd[i]));
+      inc(y,10);
+      s:=BaseOrdText(BOrd[i]);
+      SetColor(LightGray);
+      while s<>'' do
+      begin
+        p:=Length(s);
+        if p>57 then
+        begin
+          p:=57;
+          while (p>1) and (s[p+1]<>' ') do dec(p);
+        end;
+        OutTextXY(16,y,Copy(s,1,p));
+        Delete(s,1,p);
+        while (s<>'') and (s[1]=' ') do Delete(s,1,1);
+        inc(y,9);
+      end;
+      inc(y,5);
+    end;
+    SetColor(DarkGray);
+    OutTextXY(0,470,'Any key ...');
+    ReadKey;
+  end;
+
 procedure SetBaseOrder;
   var   i       : byte;
         nn,sel,neworder,vv,ee : int;   {4.0a8}
@@ -1998,7 +2084,18 @@ procedure SetBaseOrder;
     sel:=0;
     for i:=1 to nn do if ords[i]=lbase^.order then sel:=i;
     if (sel=0) and (lbase^.order<>0) and (nrItem<>0) then sel:=nrItem;
+    BOrdN:=0;                           {4.1.50: "?" describes the orders}
+    for i:=1 to nn do if ords[i]>0 then begin inc(BOrdN); BOrd[BOrdN]:=ords[i] end;
+    MenuQHook:=BaseOrdHelp;
+    Clear(MX0,472,639,479);
+    SetColor(Yellow);
+    OutTextXY(MX0,472,'?');
+    SetColor(LightGray);
+    OutTextXY(MX0+2*8,472,'- what they do');
     ChooseMenu(MX0,136,MX0,631,nn,cBInfo,Yellow,sel,No,Yes,-1);
+    MenuQHook:=nil;
+    Clear(MX0,472,639,479);
+    DrawHelpPrompt;
     NewMenu; LockReservedMemory;
     neworder:=lbase^.order;
     if (MenuKey<>27) and (MenuValue>=1) and (MenuValue<=nn) and (MenuValue<>nrItem) then neworder:=ords[MenuValue];
@@ -2581,11 +2678,10 @@ Direct:
         if (p=nil) or (p^.when<>today) or (p^.owner<>player) then begin
           p:=nil; {transfer to unowned alloed in NU}
 		  a[2,11] := 10000; {max. 10000 MC}
-          OutTextXY(MX0,CY0+88,'Unload to '+NStr0(pn));
+          Clear(MX0,CY0+88,639,CY0+103);        {4.1.46: no "Unload to <planet>" - the line shows the natives}
 		  if (lplan<>nil) and (lplan^.Nrace>0) and (lplan^.natives>0) then {4.0a6: was p^ after p:=nil}
             begin {4.0.26: own, cleared line; was CY0+94}
-              Clear(MX0,CY0+96,639,CY0+96+7);
-              OutTextXY(MX0,CY0+96,NStr(lplan^.natives)+' of '+NatRace[lplan^.Nrace]);
+              OutTextXY(MX0,CY0+88,NStr(lplan^.natives)+' of '+NatRace[lplan^.Nrace]);
             end;
           showpop:=Yes;
         end else begin

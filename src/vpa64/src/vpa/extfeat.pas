@@ -1655,6 +1655,7 @@ var
   f       : file;
   rec     : ResStatPtr;
 begin
+  if SimActive then Exit;     {4.1.48}
   if (statRoot=nil) then Exit;
   if (currentStatRace=player) then Exit;
   OpenW(f,'VPA64STA'+NStr0(currentStatRace)+'.DAT',Yes);
@@ -3788,6 +3789,7 @@ var   i   : int;
       msize : int;
   procedure DrawCursor;
   begin
+  if SimBlock then begin EditNote:=No; Exit end;     {4.1.48}
     SetWriteMode(XORPut);
     SetColor(cMsg);
     SetLineStyle(SolidLn,0,NormWidth);
@@ -4241,6 +4243,94 @@ procedure SetIonStormColors;
 { 4.1.27: Alt-I on a selected own ship: the waypoint is moved against the
   drag of the ion storm the ship will be in next turn, so that the ship ends
   where it was aimed.  Pressed again it is moved back. }
+{ 4.1.29: Alt-E on a selected own ship: the waypoint goes to a long waypoint
+  that ends on an escape point (see EscapePoint) near the direction set now;
+  pressed again the old waypoint comes back.  Kept in VPA64ION<n>.INI as
+  ship+10000 = turn,old waypoint. }
+procedure EscapeShip;
+  var n,ox,oy,w,k,i,sx,sy,x2,y2 : int;
+      hs : sptr;
+      m  : string[79];
+      kk : word;
+      a0,a,best : double;
+  procedure Say (const s1,s2:string);
+    begin
+      Clear(0,454,479,479);
+      SetColor(Yellow);   OutTextXY(2,458,s1);
+      SetColor(LightGray); OutTextXY(2,469,s2);
+    end;
+  begin
+    if (ltype<>LockS) or (turn<>today) or not RWMode then Exit;
+    n:=lock and LockLo;
+    hs:=TTurn^.data^.ship[n];
+    if (hs=nil) or (hs^.owner<>player) or (hs^.when<>turn) then Exit;
+    if IonFixed(n+10000,ox,oy) then                    { set before: the old waypoint comes back }
+    begin
+      hs^.wx:=ox; hs^.wy:=oy;
+      IonFixSet(n+10000,0,0,No);
+      ChangeData(Sh,n);
+      if showT then DrawMap(Yes);
+      Say('Escape: old waypoint back','Alt-E again shows the escape points');
+      force:=n or LockS;
+      ForceKey:=13;
+      Exit;
+    end;
+    if PHOST then begin Say('Escape points: only THost and planets.nu',''); Exit end;
+    { 4.1.46: all escape points around the ship for its warp (warp 0: 9) }
+    w:=hs^.warp; if (w<1) or (w>9) then w:=9;
+    EscCompute(n,w);
+    if EscN=0 then begin Say('Escape: no escape point at warp '+NStr0(w),''); Exit end;
+    k:=1;
+    if (hs^.wx<>0) or (hs^.wy<>0) then                 { start: the one in the direction set now }
+    begin
+      a0:=EscAngle(hs^.wx,hs^.wy); best:=99;
+      for i:=1 to EscN do
+      begin
+        a:=Abs(EscAngle(EscX[i],EscY[i])-a0);
+        if a>Pi then a:=2*Pi-a;
+        if a<best then begin best:=a; k:=i end;
+      end;
+    end;
+    repeat
+      DrawMap(Yes);
+      SetViewPort(0,0,479,479,ClipOn);
+      Abs2Scr(hs^.x,hs^.y,sx,sy);
+      SetColor(Yellow);
+      for i:=1 to EscN do
+        if Abs2Scr(hs^.x+EscX[i],hs^.y+EscY[i],x2,y2) then
+        begin
+          Line(x2-2,y2,x2+2,y2); Line(x2,y2-2,x2,y2+2);
+        end;
+      Abs2Scr(hs^.x+EscX[k],hs^.y+EscY[k],x2,y2);
+      SetColor(White);
+      SetLineStyle(DottedLn,0,NormWidth);
+      Line(sx,sy,x2,y2);
+      SetLineStyle(SolidLn,0,NormWidth);
+      Circle(x2,y2,4);
+      SetViewPort(0,0,GetMaxX,GetMaxY,ClipOn);
+      m:='Escape '+NStr0(k)+'/'+NStr0(EscN)+' warp '+NStr0(w)+': ends '+NStr0(hs^.x+EscX[k])+','+
+         NStr0(hs^.y+EscY[k])+' ('+NStr0(Round(Sqrt(1.0*EscX[k]*EscX[k]+1.0*EscY[k]*EscY[k])))+' ly)';
+      if (hs^.fuel<25) or (Hulls[hs^.hull].engines<2) then m:=m+' no tow break';
+      Say(m,'<- -> choose   Enter set   Esc cancel');
+      kk:=ReadKey;
+      case kk of
+        $4B00,$4800 : if k>1 then dec(k) else k:=EscN;
+        $4D00,$5000 : if k<EscN then inc(k) else k:=1;
+      end;
+    until (kk=13) or (kk=27);
+    if kk=13 then
+    begin
+      IonFixSet(n+10000,hs^.wx,hs^.wy,Yes);           { the old waypoint is kept for Alt-E }
+      hs^.wx:=EscWX[k]; hs^.wy:=EscWY[k];
+      if hs^.warp=0 then hs^.warp:=w;
+      ChangeData(Sh,n);
+    end;
+    DrawMap(Yes);
+    Clear(0,454,479,479);
+    force:=n or LockS;
+    ForceKey:=13;
+  end;
+
 procedure IonFixShip;
   var n,dx,dy : int;
       hs      : sptr;
@@ -5210,6 +5300,7 @@ begin
 {^f11}  $8900   : ShowFleetReport;
 
 {~i}    $1700   : IonStormWayPoint;
+{~e}    $1200   : if not WebAltE then EscapeShip;   {4.1.29; 4.1.57: in a web/mine field by the pointer}
 {~o}    $1800   : SetIonStormColors;
 
 {^e}    5       : begin
@@ -5416,6 +5507,35 @@ begin
 end;
 
 {return true if message was handled here}
+{4.1.36: planets.nu - the victory countdown from the host message}
+procedure VictoryFromMessage (const m:Msg);
+  var all : string;
+      l,p,n,code : int;
+      t : text;
+      mine : boolean;
+  begin
+    if not ADDON.NU then Exit;
+    all:='';
+    for l:=1 to m.lines do
+      if Length(all)<200 then all:=all+' '+m.text[l];
+    p:=Pos(' more turn',all);
+    if (p=0) or ((Pos('win',all)=0) and (Pos('victor',all)=0)) then Exit;
+    l:=p-1;
+    while (l>0) and (all[l] in ['0'..'9']) do dec(l);
+    Val(Copy(all,l+1,p-l-1),n,code);
+    if (code<>0) or (n<1) then Exit;
+    mine:=Pos('You currently control',all)>0;
+    if IOResult<>0 then ;
+    Assign(t,addir+'VPA64WIN'+NStr(player)+'.INI');
+    {$I-} Rewrite(t); {$I+}
+    if IOResult<>0 then Exit;
+    WriteLn(t,'; planets.nu victory countdown, from the host message - written by VPA64');
+    WriteLn(t,'Turn=',today);
+    WriteLn(t,'Turns=',n);
+    WriteLn(t,'Mine=',IIF(mine,1,0));
+    Close(t);
+  end;
+
 function ExtFeatReadMessagesHook(sender:byte; m:Msg): boolean;
 var
   i       : int;
@@ -5423,6 +5543,7 @@ var
   s       : string[40];
 begin
   ExtFeatReadMessagesHook:=false;
+  VictoryFromMessage(m);                     {4.1.36}
   {writeln('-->'+m.text[5]);}
   for l:=1 to m.lines do begin
     s := m.text[l];

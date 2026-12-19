@@ -1,0 +1,153 @@
+German version: SIMULATION-SPEZIFIKATION.txt
+
+VPA64 - future simulation (planning), specification
+===================================================
+As of: 18.12.2026 (2nd version), agreed with Steffen Frey.
+Built in VPA64 4.1.48 (deviations and limits at the end).
+
+Purpose
+-------
+Plan your own economy and your own ships several turns ahead and take the
+planning over into the next turn without entering anything twice. Not a
+real host: enemy turns, cloaked ships and randomness are unknown.
+Applies to all game types (THost, PHost, planets.nu). Calculations follow
+the rules of the respective game type that VPA already knows; planets.nu
+specifics (gravity wells, HYP rule, cloud storms ...) only with ADDON.NU.
+
+Terms
+-----
+T       the real current turn
+T+k     k-th simulated turn (k = 1, 2, ... open-ended)
+SIM-DB  the simulation database of a turn (see below)
+
+Keys (map)
+----------
++       one turn forward; beyond T = simulation T+1, T+2 ...
+        (open-ended, no range limit, no warning)
+-       one turn back; below T the past turns as before
+=       back to the real turn T
+Alt-S   reconciliation page (see below)
+In the simulation, "SIMULATION T+k" is shown in red at the top.
+
+Database: one simulation per turn
+---------------------------------
+VPA64SIM<p>_<t>.DB  (p = player number, t = real turn in which the
+simulation was made; the player number is needed because several races
+can be in one game directory). Example: VPA64SIM10_008.DB.
+- contains the whole simulation T+1 ... T+x: for each simulated turn the
+  player's inputs and the calculated state (ships, planets, starbases,
+  minefields, ion storms)
+- is not deleted and is kept as a reference
+- only one simulation per turn
+- If something is changed in T+k, T+k+1 ... are recalculated with the
+  stored inputs.
+
+Transition to the next turn: when the real turn T+1 arrives, a new SIM-DB
+for T+1 is created. It is pre-filled from the old SIM-DB: the inputs of the
+old T+2 become the inputs of the new (T+1)+1, the old T+3 becomes (T+1)+2
+and so on. The states are recalculated from the real turn. The old SIM-DB
+remains unchanged.
+
+Write lock (mandatory)
+----------------------
+In the simulation, VPA writes nothing except the SIM-DB of the current
+turn. One central lock (SimActive) in all places that write:
+- Saving (SaveAll, SaveGameData, SaveData, MakeTRN, Base11Save): F2 and
+  Alt-X are locked in the simulation, notice "Simulation: = first"
+- Outbox (F3 editor, Alt-D), diplomacy, notes, sectors, markers,
+  ion/Randmax INI and everything that c2nu or the Suite read
+Crash in the simulation: if possible, switch back to T (the real data stay
+untouched in memory during the simulation) and then save normally; if that
+is not possible, nothing is saved.
+Simulated turns never get into the real turn list (TRoot..TEnd) and never
+into VPA<p>.DB.
+
+Inputs allowed in the simulation
+--------------------------------
+Everything that is possible for ships, planets and starbases (waypoints,
+warp, missions, friendly codes, intercept targets, cargo and transfers,
+structures, taxes, build orders, tech, fighters, torpedoes, starbase
+orders ...).
+Locked: messages, diplomacy, notes and all files outside the SIM-DB.
+Reading remains possible (e.g. messages of T).
+
+Calculation per turn
+--------------------
+The basis is the existing partial host simulation (RunHost, building.pas),
+extended to all own planets and starbases, in host order:
+- Movement incl. towing, HYP, chunnel, intercept, fuel, gravity wells,
+  ion storm drift
+- Cargo, alchemy, colonizing, terraforming
+- Economy: taxes, happiness, growth, mining, decay
+- Building: ships from build orders (new ships), tech, fighters, torpedoes
+- Minefields (MineSim), moving ion storms on
+Enemies: visible ships keep flying on their seen course/warp (warp 0: they
+stay where they are). Cloaked/unseen ones are missing.
+Combat: visible encounters are calculated with the existing combat
+simulator using many random seeds; at the ship e.g. "dead 80%" (list and
+map). The ship keeps flying in the simulation.
+
+Start with a new turn: reconciliation page
+------------------------------------------
+If VPA finds the SIM-DB of the previous turn (T-1) at startup with an entry
+(T-1)+1 = T, it opens the reconciliation page right away. It can be called
+up again later with Alt-S. Only T is compared with (T-1)+1; anything else
+would be of no use.
+
+Display: the differences simulation <-> real turn, sorted by size, minor
+items hidden:
+- Ships: position, fuel, cargo, damage, lost/new
+- Planets/starbases: colonists, MC, minerals, structures, happiness
+One check box per line for taking over the orders of that object.
+
+Decision:
+A  take over everything
+N  take over nothing (the real turn stays unchanged)
+Space/Enter  take over only the checked objects
+
+Only orders are taken over (the inputs from the simulation for T), no
+calculated values. Whatever is not possible as it stands is optimized and
+reported on the page:
+- Ship or planet no longer own: skipped
+- Intercept target gone: waypoint to the last known position of the target
+- Cargo/transfer too scarce: as much as is available
+- Fuel not sufficient: highest warp that still reaches the destination,
+  otherwise warp such that the fuel is sufficient
+- Building too expensive: as many structures/fighters/torpedoes as can be
+  paid for; ship not affordable: build order stays off, message
+- Taxes: planned rate; if happiness would fall below the riot limit, the
+  highest rate that avoids it
+After that continue normally; everything remains changeable, saving is done
+with F2 as always.
+
+Build steps
+-----------
+1. Write lock, simulation mode with SIM-DB, +/-/= ; movement and economy
+   of all own objects, view only
+2. Inputs in the simulated turn, storage per turn, recalculation,
+   pre-filling of the new SIM-DB from the old one
+3. Reconciliation page at startup / Alt-S with takeover (everything,
+   nothing, selection) and optimization
+4. Build orders with new ships, intercept, minefields, ion storms, combat
+   probability
+
+Implementation in 4.1.48
+------------------------
+- All four build steps are included (unit simul.pas, see
+  README-development.txt, addendum 4.1.48).
+- "=" and Ctrl +/- leave the simulation; F2, Alt-X and Alt-D report
+  "Simulation: not here" in the simulation.
+- The reconciliation page opens by itself if the SIM-DB of the previous
+  turn exists and that of the current turn does not yet; after that the
+  new SIM-DB is created (pre-filled), Alt-S shows the page again at any
+  time.
+- When saving (F2, quitting), the simulation is recalculated with the final
+  orders of the real turn and saved.
+- Combat with a foreign planet only if the own ship attacks (Kill mission,
+  primary enemy = owner) or the planet has ATT/NUK and defense or a
+  starbase (unknown defense: estimated from the colonists). Unknown
+  armament of foreign ships counts in full.
+- New ships: lowest free number, name of the hull, empty tank, random
+  friendly code.
+- Not calculated: mine sweeping, hits in minefields, cloaking/decloaking,
+  new natives, meteors, random events, enemy orders.

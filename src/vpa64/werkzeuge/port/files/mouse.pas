@@ -36,6 +36,12 @@ const   StatusBuffer            : pointer = nil;
         { 4.0a8: True while the pointer still stands where the program put it
           (MoveMouse), i.e. the user has not moved the mouse since. }
         MouseProgPos            : boolean = False;
+        { 4.1.54: the mouse wheel zooms the map.  The map sets WheelZoom while
+          it waits for a key; only then does a turn of the wheel become a key
+          ($FB00 = closer, $FC00 = farther), at most one every WheelPause ms -
+          further turns in that time are dropped, so the map never races. }
+        WheelZoom               : boolean = False;
+        WheelPause              : longint = 350;
         MouseRawX               : longint = 0;      { 4.1.5: pointer position before it is limited to the mouse range }
         MouseRawY               : longint = 0;
 
@@ -77,6 +83,7 @@ var   HandlerTable : array [0..6] of pointer;
         such a move like one of the user; the DOS mouse driver did not. }
       ProgHist     : array [0..15] of record x,y : longint; t : QWord end;
       ProgNext     : longint;
+      WheelLast    : QWord = 0;        { 4.1.54 }
 
 function InGraphMode : boolean;
   begin
@@ -127,6 +134,7 @@ function IsProgMove (x,y:longint) : boolean;
 procedure PollMouse;
   var ev      : IPTCEvent;
       MouseEv : IPTCMouseEvent;
+      bev     : IPTCMouseButtonEvent;    { 4.1.54 }
       b,chg   : word;
       x,y     : longint;
   begin
@@ -142,6 +150,18 @@ procedure PollMouse;
         if PTCMouseButton1 in MouseEv.ButtonState then b:=b or LeftButton;
         if PTCMouseButton2 in MouseEv.ButtonState then b:=b or RightButton;
         if PTCMouseButton3 in MouseEv.ButtonState then b:=b or CenterButton;
+        { 4.1.54: wheel turned (PTC reports it as buttons 4 and 5) }
+        if Supports(ev,IPTCMouseButtonEvent,bev) then
+          if bev.Press then
+            if (PTCMouseButton4 in MouseEv.ButtonState) or (PTCMouseButton5 in MouseEv.ButtonState) then
+            begin
+              if WheelZoom and (GetTickCount64-WheelLast>=QWord(WheelPause)) then
+              begin
+                WheelLast:=GetTickCount64;
+                if PTCMouseButton4 in MouseEv.ButtonState then StuffKey($FB00) else StuffKey($FC00);
+              end;
+              Continue;
+            end;
         chg:=b xor LastButtons;
         LastButtons:=b;
         if chg=0 then

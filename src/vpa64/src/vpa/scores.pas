@@ -17,14 +17,41 @@ procedure WriteScores;
 procedure NuDiplomacy;         {4.1.21}
 procedure NuTable;             {4.1.22}
 procedure NuAdvList (r0:int);  {4.1.23}
+procedure ScoreScreens (k:word);   {4.1.39: F10 / Alt-D and from one to the other}
 
 Implementation
 
-uses	ptcgraph,StrF,Screen,Mouse,Keyboard,NuGame;   {4.1.20}
+uses	ptcgraph,StrF,Screen,Mouse,Keyboard,NuGame,Messages;   {4.1.20; 4.1.42 Messages: the outbox}
+
+var	ScoreJump	: word;     {4.1.39: the screen to go to after this one}
 
 const	RaceColor	: array [1..11] of byte =
 			(White,Yellow,LightGreen,Brown,Cyan,LightMagenta,
 			 LightGray,LightRed,Magenta,LightBlue,LightCyan);
+
+{4.1.36: the countdown the message reader found for this turn (VPA64WIN<n>.INI)}
+procedure NuWinLoad;
+  var t : text;
+      l : string;
+      tu,n,mi,code : int;
+  begin
+    NuVicTurns:=0; NuVicMine:=False;
+    tu:=-1; n:=0; mi:=0;
+    if IOResult<>0 then ;
+    Assign(t,addir+'VPA64WIN'+NStr(player)+'.INI');
+    {$I-} Reset(t); {$I+}
+    if IOResult<>0 then Exit;
+    while not Eof(t) do
+    begin
+      ReadLn(t,l);
+      if Copy(l,1,5)='Turn=' then Val(Copy(l,6,9),tu,code)
+      else if Copy(l,1,6)='Turns=' then Val(Copy(l,7,9),n,code)
+      else if Copy(l,1,5)='Mine=' then Val(Copy(l,6,9),mi,code);
+    end;
+    Close(t);
+    if tu<>TTurn^.turn then Exit;
+    NuVicTurns:=n; NuVicMine:=mi=1;
+  end;
 
 function CalcScore (sc:Score4) : int;
   const kF      = 1;
@@ -210,8 +237,9 @@ procedure WriteScores;
           end;
           OutTextXY(4,13,s);
         end;
-        SetColor(LightGray);
+        NuWinLoad;
         s:=NuWinInfo(TTurn^.score[player,1]);
+        SetColor(NuWinColor);                  {4.1.36: green - we hold, red - an enemy holds}
         OutTextXY(636-Length(s)*8,13,s);
       end;
       DrawHistory;
@@ -330,6 +358,7 @@ procedure WriteScores;
       case chh of
 	ord('n'),ord('N')       {4.1.22}
 		: if Addon.NU and NuInfo then begin NuTable; DrawFirst end;
+	$2000	: if Addon.NU and NuInfo then begin ScoreJump:=$2000; chh:=27 end;   {4.1.39: Alt-D}
 	ord('-'),ord('_')
 		: if KbdFlags and KbdShft=0 then
 		  begin
@@ -372,6 +401,16 @@ procedure WriteScores;
     ResetMouse;
     if lock<>0 then begin force:=lock; ForceKey:=13 end;
     ch:=2;		{ redraw map }
+  end;
+
+{ 4.1.39: F10 and Alt-D; from one straight to the other }
+procedure ScoreScreens (k:word);
+  begin
+    repeat
+      ScoreJump:=0;
+      if k=$2000 then NuDiplomacy else WriteScores;
+      k:=ScoreJump;
+    until k=0;
   end;
 
 { 4.1.23: the advantages a race can have (VPA64NU.INI: [RACEADV], [ADVINFO],
@@ -586,6 +625,382 @@ procedure NuAdvList (r0:int);
 { 4.1.21: planets.nu diplomacy. One line for each other player; the level we
   offer is chosen with the cursor keys and waits in VPA64DIP.INI until c2nu
   sends the turn. }
+{ 4.1.34: planets.nu player profiles - VPA64PLAYERS.INI, written by
+  c2nu.pl 0.4.32 "players" (the VPA64 Suite fetches them) }
+type  TPProf = record
+                 ok        : boolean;
+                 name      : string[30];
+                 country,tz: string[30];
+                 joined,seen : string[10];
+                 title     : string[30];
+                 verdict   : string[80];
+                 err       : string[60];
+                 race,turns,missed,games,fin,drop,run,wins,podium,avgp,
+                 rgames,rfin,rbest,rwins,stars : longint;
+                 ng        : int;
+                 g         : array [1..12] of string[90];
+                 nt        : int;                       {4.1.41: games played together}
+                 tg        : array [1..8] of string[90];
+               end;
+var   PProf    : array [1..11] of TPProf;
+      PProfOK  : boolean;
+      PProfDate: string[10];
+
+const NuRaceShort : array [1..12] of string[10] =
+        ('Feds','Lizards','Bird Men','Fury','Privateers','Cyborg',
+         'Crystals','Empire','Robots','Rebels','Colonies','Horwasp');
+
+function PTrim (s:string) : string;
+  begin
+    while (s<>'') and (s[1] in [' ',#9]) do Delete(s,1,1);
+    while (s<>'') and (s[Length(s)] in [' ',#9,#13]) do Delete(s,Length(s),1);
+    PTrim:=s;
+  end;
+
+function PVal (s:string) : longint;
+  var v : longint;
+      c : integer;
+  begin
+    Val(PTrim(s),v,c);
+    if c<>0 then v:=0;
+    PVal:=v;
+  end;
+
+{ days since 1.1.2000 of 'YYYY-MM-DD', -1 = no date }
+function PDay (s:string) : longint;
+  var y,m,d,r : longint;
+  const cum : array [1..12] of int = (0,31,59,90,120,151,181,212,243,273,304,334);
+  begin
+    PDay:=-1;
+    if (Length(s)<10) or (s[5]<>'-') then Exit;
+    y:=PVal(Copy(s,1,4)); m:=PVal(Copy(s,6,2)); d:=PVal(Copy(s,9,2));
+    if (y<2000) or (m<1) or (m>12) then Exit;
+    r:=(y-2000)*365+(y-2000+3) div 4+cum[m]+d;
+    if (m>2) and (y mod 4=0) then inc(r);
+    PDay:=r;
+  end;
+
+procedure PProfLoad;
+  var t     : text;
+      l,k,v : string;
+      sec,p : int;
+      fm    : byte;
+  begin
+    FillChar(PProf,SizeOf(PProf),0);
+    PProfOK:=False; PProfDate:='';
+    if IOResult<>0 then ;
+    fm:=FileMode; FileMode:=0;
+    Assign(t,addir+'VPA64PLAYERS.INI');
+    {$I-} Reset(t); {$I+}
+    FileMode:=fm;
+    if IOResult<>0 then Exit;
+    PProfOK:=True;
+    sec:=-1;
+    while not Eof(t) do
+    begin
+      ReadLn(t,l);
+      p:=Pos(';',l);
+      if (p>0) and (Pos('=',l)=0) then l:=Copy(l,1,p-1);
+      l:=PTrim(l);
+      if l='' then Continue;
+      if l[1]='[' then
+      begin
+        k:=UpCase(Copy(l,2,Pos(']',l)-2));
+        if k='INFO' then sec:=0
+        else begin sec:=PVal(k); if (sec<1) or (sec>11) then sec:=-1 end;
+        Continue;
+      end;
+      p:=Pos('=',l);
+      if (p=0) or (sec<0) then Continue;
+      k:=UpCase(PTrim(Copy(l,1,p-1)));
+      v:=PTrim(Copy(l,p+1,255));
+      if (k<>'G1') and (k[1]<>'G') or (k='GAMES') or (k='GAME') then   { a comment after a value }
+      begin
+        p:=Pos(' ;',v);
+        if p>0 then v:=PTrim(Copy(v,1,p-1));
+      end;
+      if sec=0 then
+      begin
+        if k='DATE' then PProfDate:=Copy(v,1,10);
+        Continue;
+      end;
+      with PProf[sec] do
+      begin
+        ok:=True;
+        if k='NAME' then name:=v
+        else if k='RACE' then race:=PVal(v)
+        else if k='COUNTRY' then country:=v
+        else if k='TZ' then tz:=v
+        else if k='JOINED' then joined:=Copy(v,1,10)
+        else if k='LASTSEEN' then seen:=Copy(v,1,10)
+        else if k='TURNS' then turns:=PVal(v)
+        else if k='MISSED' then missed:=PVal(v)
+        else if k='TITLE' then title:=v
+        else if k='GAMES' then games:=PVal(v)
+        else if k='FINISHED' then fin:=PVal(v)
+        else if k='DROPPED' then drop:=PVal(v)
+        else if k='RUNNING' then run:=PVal(v)
+        else if k='WINS' then wins:=PVal(v)
+        else if k='PODIUM' then podium:=PVal(v)
+        else if k='AVGPLACE' then avgp:=PVal(v)
+        else if k='RACEGAMES' then rgames:=PVal(v)
+        else if k='RACEFINISHED' then rfin:=PVal(v)
+        else if k='RACEBEST' then rbest:=PVal(v)
+        else if k='RACEWINS' then rwins:=PVal(v)
+        else if k='STARS' then stars:=PVal(v)
+        else if k='VERDICT' then verdict:=v
+        else if k='ERROR' then err:=v
+        else if (Length(k)>=2) and (k[1]='T') and (k[2] in ['0'..'9']) then   {4.1.41}
+        begin
+          if nt<8 then begin inc(nt); tg[nt]:=v end;
+        end
+        else if (Length(k)>=2) and (k[1]='G') and (k[2] in ['0'..'9']) and (ng<12) then
+        begin
+          inc(ng); g[ng]:=v;
+        end;
+      end;
+    end;
+    Close(t);
+  end;
+
+function PStarColor (n:int) : byte;
+  begin
+    case n of
+      0..2 : PStarColor:=LightGray;
+      3    : PStarColor:=White;
+      4    : PStarColor:=Yellow;
+      else   PStarColor:=LightRed;
+    end;
+  end;
+
+{ the stars: big as '*' 10 pixels apart, small as dots 6 pixels apart }
+procedure PStars (x,y,n:int; big:boolean);
+  var i,c : int;
+  begin
+    for i:=1 to 5 do
+    begin
+      if i<=n then c:=PStarColor(n) else c:=DarkGray;
+      SetColor(c);
+      if big then
+      begin
+        if i<=n then OutTextXY(x+(i-1)*10,y,'*') else OutTextXY(x+(i-1)*10,y,'.');
+      end
+      else
+      if i<=n then
+      begin
+        SetFillStyle(SolidFill,c);
+        Bar(x+(i-1)*6,y+2,x+(i-1)*6+3,y+5);
+      end
+      else PutPixel(x+(i-1)*6+1,y+4,c);
+    end;
+  end;
+
+{ the profile page of one player; PgUp/PgDn change the player in list }
+{4.1.42: 1st 2nd 3rd 4th ..}
+function Place (n:int) : string;
+  var a : string;
+  begin
+    Str(n,a);
+    if (n mod 100>=11) and (n mod 100<=13) then Place:=a+'th'
+    else case n mod 10 of
+      1 : Place:=a+'st';
+      2 : Place:=a+'nd';
+      3 : Place:=a+'rd';
+      else Place:=a+'th';
+    end;
+  end;
+
+function PadR (const a:string; w:int) : string;
+  begin
+    PadR:=Copy(a+'                              ',1,w);
+  end;
+
+procedure PProfPage (var list:array of byte; cnt:int; var cur:int);
+  var k      : word;
+      r      : int;
+
+  function Days (d:string) : string;
+    var n : longint;
+    begin
+      Days:='';
+      n:=PDay(d);
+      if (n<0) or (PDay(PProfDate)<0) then Exit;
+      n:=PDay(PProfDate)-n;
+      if n<=0 then Days:='today'
+      else if n=1 then Days:='yesterday'
+      else if n<730 then Days:=NStr0(n)+' days ago'
+      else Days:=NStr0(n div 365)+' years ago';
+    end;
+
+  procedure Draw;
+    var y,i,p,n : int;
+        s,a,gs  : string;
+        fld     : array [1..7] of string[60];
+    begin
+      ClearDevice;
+      SetLineStyle(SolidLn,0,NormWidth);
+      SetColor(White);
+      OutTextXY(0,0,'Turn '+NStr(TTurn^.turn));
+      OutTextXY(640-12*8,0,'P L A Y E R');
+      Line(640-12*8,9,637-16,9);
+      SetColor(LightGray);
+      OutTextXY(0,14,'PgUp/PgDn - other player   F1 - help   Esc - back');
+      SetColor(White);
+      OutTextXY(0,14,'PgUp/PgDn                  F1          Esc');
+      SetColor(LightGray);
+      Line(0,28,639,28);
+      r:=list[cur-1];
+      if not PProfOK then
+      begin
+        SetColor(LightRed);
+        OutTextXY(4,44,'No player profiles yet - the VPA64 Suite [I] fetches them');
+        SetColor(LightGray);
+        OutTextXY(4,58,'from planets.nu (or: perl c2nu.pl players in the game folder).');
+        Exit;
+      end;
+      with PProf[r] do
+      begin
+        y:=40;
+        SetColor(White);
+        if name<>'' then s:=name else s:=NuRel[r].name;
+        OutTextXY(4,y,s);
+        SetColor(RaceColor[r]);
+        if (race>=1) and (race<=12) then a:=NuRaceShort[race] else a:='';
+        OutTextXY(4+(Length(s)+2)*8,y,'- '+a+'  (player '+NStr0(r)+')');
+        if not ok then
+        begin
+          SetColor(LightRed); OutTextXY(4,y+16,'No profile of this player in VPA64PLAYERS.INI.');
+          Exit;
+        end;
+        if err<>'' then
+        begin
+          SetColor(LightRed); OutTextXY(4,y+16,'planets.nu: '+Copy(err,1,64));
+          Exit;
+        end;
+        y:=y+18;
+        SetColor(LightGray);
+        if country<>'' then s:=country else s:='unknown';
+        if tz<>'' then s:=s+' ('+tz+')';
+        OutTextXY(4,y,'Country:      '+s);
+        SetColor(DarkGray); OutTextXY(4+(14+Length(s)+2)*8,y,'flag in the profile');
+        SetColor(LightGray);
+        y:=y+12; OutTextXY(4,y,'Member since: '+joined+'  ('+Days(joined)+')');
+        y:=y+12; OutTextXY(4,y,'Last seen:    '+seen+'  ('+Days(seen)+')');
+        y:=y+12; s:='Turns:        '+NStr0(turns)+' played, '+NStr0(missed)+' missed';
+        if turns>0 then
+        begin
+          n:=(missed*1000+turns div 2) div turns;
+          s:=s+' ('+NStr0(n div 10)+'.'+NStr0(n mod 10)+'%)';
+        end;
+        OutTextXY(4,y,s);
+        y:=y+12; OutTextXY(4,y,'Rank:         '+title);
+        y:=y+18;
+        SetColor(White); OutTextXY(4,y,'Games');
+        SetColor(LightGray);
+        y:=y+12;
+        OutTextXY(4,y,NStr0(games)+' in all: '+NStr0(fin)+' finished, '+NStr0(wins)+' won, '+NStr0(podium)+
+                      ' on the podium, '+NStr0(drop)+' dropped, '+NStr0(run)+' running');
+        y:=y+12;
+        if fin>0 then OutTextXY(4,y,'Average place: '+NStr0(avgp)+'%  (100% = always first, 0% = always last)')
+        else OutTextXY(4,y,'No finished games yet.');
+        y:=y+12;
+        SetColor(RaceColor[r]);
+        s:='With the '+a+': '+NStr0(rgames)+' games, '+NStr0(rfin)+' finished';
+        if rbest>0 then s:=s+', best place '+NStr0(rbest);
+        if rwins>0 then s:=s+', '+NStr0(rwins)+' won';
+        OutTextXY(4,y,s);
+        y:=y+18;
+        if nt>0 then                                   {4.1.41}
+        begin
+          SetColor(White); OutTextXY(4,y,'Played with you');
+          SetColor(LightGray); OutTextXY(4+16*8,y,'(green: you ended better, red: he did, cyan: running)');
+          for i:=1 to nt do
+          begin
+            gs:=tg[i];
+            for n:=1 to 7 do
+            begin
+              p:=Pos(',',gs);
+              if p=0 then p:=Length(gs)+1;
+              fld[n mod 7+1]:=Copy(gs,1,p-1);     { 2..7 = id,year,state,myrace,myrank,hisrace; 1 = hisrank }
+              Delete(gs,1,p);
+            end;
+            { fields: 2 id, 3 year, 4 state, 5 my race, 6 my rank, 7 his race, 1 his rank; slots and name in gs }
+            p:=Pos(',',gs); a:=Copy(gs,1,p-1); Delete(gs,1,p);
+            s:=fld[3]+' '+PadR(gs,19)+' '+PadR(a+' pl',6);
+            n:=PVal(fld[5]);
+            if (n>=1) and (n<=12) then s:=s+'you: '+PadR(NuRaceShort[n],10) else s:=s+'you: ?         ';
+            if PVal(fld[6])>0 then s:=s+' '+PadR(Place(PVal(fld[6])),5) else s:=s+'      ';
+            n:=PVal(fld[7]);
+            if (n>=1) and (n<=12) then s:=s+'he: '+PadR(NuRaceShort[n],10) else s:=s+'he: ?         ';
+            if PVal(fld[1])>0 then s:=s+' '+Place(PVal(fld[1]));
+            if fld[4]='running' then begin SetColor(LightCyan); s:=s+'  running' end
+            else if (PVal(fld[6])>0) and (PVal(fld[1])>0) and (PVal(fld[6])<PVal(fld[1])) then SetColor(LightGreen)
+            else if (PVal(fld[6])>0) and (PVal(fld[1])>0) and (PVal(fld[6])>PVal(fld[1])) then SetColor(LightRed)
+            else SetColor(LightGray);
+            if fld[4]='idropped' then s:=s+'  you left'
+            else if fld[4]='hedropped' then s:=s+'  he left';
+            OutTextXY(4,y+12*i,Copy(s,1,79));
+          end;
+          y:=y+12*nt+18;
+          if ng>10-nt then ng:=10-nt;                  { the last games below get less room }
+        end;
+        SetColor(White); OutTextXY(4,y,'Last games');
+        SetColor(DarkGray);
+        OutTextXY(4,y+12,'Game                           Race        State     Place  Turn');
+        SetColor(LightGray);
+        Line(0,y+22,639,y+22);
+        y:=y+26;
+        for i:=1 to ng do
+        begin
+          gs:=g[i];
+          for n:=1 to 6 do
+          begin
+            p:=Pos(',',gs);
+            if p=0 then p:=Length(gs)+1;
+            fld[n]:=Copy(gs,1,p-1);
+            Delete(gs,1,p);
+          end;
+          fld[7]:=gs;
+          n:=PVal(fld[2]);
+          if (n>=1) and (n<=12) then a:=NuRaceShort[n] else a:='';
+          if fld[3]='running' then SetColor(LightCyan)
+          else if fld[3]='dropped' then SetColor(LightRed)
+          else if (PVal(fld[4])=1) then SetColor(Yellow)
+          else SetColor(LightGray);
+          s:=Copy(fld[7]+'                              ',1,30)+' '+Copy(a+'            ',1,12)+
+             Copy(fld[3]+'          ',1,10);
+          if PVal(fld[4])>0 then s:=s+Copy(NStr0(PVal(fld[4]))+'/'+fld[5]+'       ',1,7)
+          else s:=s+'-      ';
+          s:=s+fld[6];
+          OutTextXY(4,y,s);
+          y:=y+11;
+        end;
+        y:=402;
+        SetColor(LightGray);
+        Line(0,y-6,639,y-6);
+        PStars(4,y+2,stars,Yes);
+        SetColor(PStarColor(stars));
+        OutTextXY(4,y+14,Copy(verdict,1,79));
+        SetColor(DarkGray);
+        OutTextXY(4,y+30,'Stars: experience (turns), success (podium, wins), reliability.');
+        OutTextXY(4,y+42,'A guess from the public profile only.');
+        OutTextXY(4,468,'Fetched '+PProfDate+' from planets.nu - update: VPA64 Suite [I]');
+      end;
+    end;
+
+  begin
+    if cnt<=0 then Exit;
+    Draw;
+    repeat
+      k:=ReadKey;
+      case k of
+        $4900 : begin if cur>1 then dec(cur) else cur:=cnt; Draw end;
+        $5100 : begin if cur<cnt then inc(cur) else cur:=1; Draw end;
+        $3B00 : begin helpscr:=21; ClearDevice; Help; helpscr:=17; Draw end;
+      end;
+    until k=27;
+  end;
+
 procedure NuDiplomacy;
   const LX   : array [-1..4] of int = (33,39,44,49,54,60);
         LN   : array [-1..4] of string[5] = ('Block','None','Amb.','Safe','Intel','Ally');
@@ -594,6 +1009,9 @@ procedure NuDiplomacy;
         f      : file;
         row    : array [1..11] of byte;
         rows,cur,i : int;
+        ChSeen : array [1..11] of AnsiString;     {4.1.49: ids of the messages read}
+        NewCnt : array [1..11] of int;
+        SeenNew: boolean;
         chh    : word;
         mx,my  : int;
         msg    : string[80];
@@ -609,6 +1027,123 @@ procedure NuDiplomacy;
       end;
     end;
 
+  { 4.1.49: new messages. The ids of the messages already read (Enter) are
+    kept in VPA64CHAT.SEE, one "race<tab>id" a line. Without the file, the
+    messages of earlier turns count as read. }
+  function ChLine (l:AnsiString; var id:AnsiString; var tu,ra:int) : boolean;
+    var code : int;
+        d    : AnsiString;
+    function Fld : AnsiString;
+      var p : int;
+      begin
+        p:=Pos(#9,l);
+        if p=0 then begin Fld:=l; l:='' end
+        else begin Fld:=Copy(l,1,p-1); Delete(l,1,p) end;
+      end;
+    begin
+      id:=Fld;
+      Val(Fld,tu,code);
+      d:=Fld;                   { date }
+      d:=Fld+' ';
+      Val(Fld,ra,code);
+      ChLine:=(id<>'') and (ra>=1) and (ra<=11) and (ra<>player) and (d[1] in ['I','P']);
+    end;
+
+  procedure ChSeenSave;
+    var t : text;
+        r,p : int;
+        s : AnsiString;
+    begin
+      if IOResult<>0 then ;
+      Assign(t,addir+'VPA64CHAT.SEE');
+      {$I-} Rewrite(t); {$I+}
+      if IOResult<>0 then Exit;
+      for r:=1 to 11 do
+      begin
+        s:=Copy(ChSeen[r],2,Length(ChSeen[r]));
+        while s<>'' do
+        begin
+          p:=Pos('|',s);
+          if p=0 then p:=Length(s)+1;
+          if p>1 then WriteLn(t,r,#9,Copy(s,1,p-1));
+          Delete(s,1,p);
+        end;
+      end;
+      Close(t);
+      if IOResult<>0 then ;
+    end;
+
+  { only: 0 = count the new ones of all players, r = mark those of r as read }
+  procedure ChScan (only:int);
+    var t : text;
+        l,id : AnsiString;
+        tu,ra,r,code,p : int;
+        fm : byte;
+        chg : boolean;
+    begin
+      chg:=No;
+      if only=0 then
+      begin
+        for r:=1 to 11 do begin ChSeen[r]:='|'; NewCnt[r]:=0 end;
+        SeenNew:=No;
+        if IOResult<>0 then ;
+        fm:=FileMode; FileMode:=0;
+        Assign(t,addir+'VPA64CHAT.SEE');
+        {$I-} Reset(t); {$I+}
+        FileMode:=fm;
+        if IOResult<>0 then SeenNew:=Yes
+        else begin
+          while not Eof(t) do
+          begin
+            {$I-} ReadLn(t,l); {$I+}
+            if IOResult<>0 then Break;
+            p:=Pos(#9,l);
+            if p=0 then Continue;
+            Val(Copy(l,1,p-1),r,code);
+            if (code=0) and (r>=1) and (r<=11) then ChSeen[r]:=ChSeen[r]+Copy(l,p+1,40)+'|';
+          end;
+          Close(t);
+        end;
+      end
+      else NewCnt[only]:=0;
+      if IOResult<>0 then ;
+      fm:=FileMode; FileMode:=0;
+      Assign(t,addir+'VPA64CHAT.TXT');
+      {$I-} Reset(t); {$I+}
+      FileMode:=fm;
+      if IOResult<>0 then Exit;
+      while not Eof(t) do
+      begin
+        {$I-} ReadLn(t,l); {$I+}
+        if IOResult<>0 then Break;
+        if not ChLine(l,id,tu,ra) then Continue;
+        if (only<>0) and (ra<>only) then Continue;
+        if Pos('|'+id+'|',ChSeen[ra])>0 then Continue;
+        if (only<>0) or (SeenNew and (tu<today)) then
+        begin
+          ChSeen[ra]:=ChSeen[ra]+id+'|';
+          chg:=Yes;
+        end
+        else inc(NewCnt[ra]);
+      end;
+      Close(t);
+      if IOResult<>0 then ;
+      if chg and RWMode then ChSeenSave;
+    end;
+
+  procedure Envelope (x,y:int);
+    begin
+      SetLineStyle(SolidLn,0,NormWidth);
+      Rectangle(x,y,x+14,y+8);
+      Line(x,y,x+7,y+5);
+      Line(x+7,y+5,x+14,y);
+    end;
+
+  function PlName (r:int) : string;      {4.1.35: the own one is not in RELATIONS}
+    begin
+      if NuRel[r].name<>'' then PlName:=NuRel[r].name else PlName:=NuPlName[r];
+    end;
+
   procedure DrawRow (n:int);
     var r,l,y : int;
         s     : string[80];
@@ -622,7 +1157,16 @@ procedure NuDiplomacy;
         SetColor(RaceColor[r]);
         OutTextXY(4,y,s);
         SetColor(LightGray);
-        OutTextXY(18*8,y,Copy(name,1,14));
+        if PProfOK then                         {4.1.34: stars of the profile}
+        begin
+          if PProf[r].nt>0 then SetColor(White);       {4.1.41: played together before}
+          OutTextXY(18*8,y,Copy(PlName(r),1,10));
+          SetColor(LightGray);
+          if PProf[r].ok and (PProf[r].err='') then PStars(29*8-4,y,PProf[r].stars,No);
+        end
+        else OutTextXY(18*8,y,Copy(PlName(r),1,14));
+        if r=player then                 {4.1.35: own row - nothing to offer to oneself}
+        else
         for l:=-1 to 4 do
         begin
           if l=lnew then
@@ -640,11 +1184,19 @@ procedure NuDiplomacy;
             OutTextXY(LX[l]*8+8,y,'.');
           end;
         end;
-        if (lfrom>=4) and (lnew>=4) then SetColor(LightCyan)
-        else if (lfrom>=2) and (lnew>=2) then SetColor(LightGreen)
-        else if lfrom<0 then SetColor(LightRed)
-        else SetColor(LightGray);
-        OutTextXY(66*8,y,NuRelName(lfrom));
+        if r<>player then
+        begin
+          if (lfrom>=4) and (lnew>=4) then SetColor(LightCyan)
+          else if (lfrom>=2) and (lnew>=2) then SetColor(LightGreen)
+          else if lfrom<0 then SetColor(LightRed)
+          else SetColor(LightGray);
+          OutTextXY(66*8,y,NuRelName(lfrom));
+        end;
+        if NewCnt[r]>0 then                     {4.1.49: new messages from him}
+        begin
+          SetColor(Yellow);
+          Envelope(618,y-1);
+        end;
       end;
       if n=cur then
       begin
@@ -677,6 +1229,16 @@ procedure NuDiplomacy;
       SetColor(LightGray);   OutTextXY(4+4*8,y+40,'= changed here, sent with the turn');
       SetColor(DarkGray);    OutTextXY(4+41*8,y+40,'(x)');
       SetColor(LightGray);   OutTextXY(4+45*8,y+40,'= level the host has now');
+      if PProfOK and (msg='') then                     {4.1.41}
+      begin
+        SetColor(White);     OutTextXY(4,y+52,'white name');
+        SetColor(LightGray); OutTextXY(4+11*8,y+52,'= you have played with him before (P: the games)');
+      end;
+      if msg='' then                                   {4.1.49}
+      begin
+        SetColor(Yellow);    Envelope(4,y+63);
+        SetColor(LightGray); OutTextXY(4+3*8,y+64,'= new messages from this player (Enter reads them)');
+      end;
       if msg<>'' then begin SetColor(LightRed); OutTextXY(4,y+56,msg) end;
     end;
 
@@ -692,14 +1254,15 @@ procedure NuDiplomacy;
       SetColor(LightGray);
       if canEdit then
       begin
-        OutTextXY(0,14,'Up/Down - player  Left/Right - level  Enter - messages  A - advantages  F1  Esc');
+        OutTextXY(0,14,'Up/Dn player  Left/Right level  Enter messages  A advantages  P profile  F1 Esc');
         SetColor(White);
-        OutTextXY(0,14,'Up/Down           Left/Right          Enter             A               F1  Esc');
+        OutTextXY(0,14,'Up/Dn         Left/Right        Enter           A             P          F1 Esc');
       end
-      else OutTextXY(0,14,'View only.   Enter - messages   A - advantages   Esc - leave');
+      else OutTextXY(0,14,'View only.   Enter - messages   A - advantages   P - profile   Esc - leave');   {4.1.34}
       SetColor(LightGray);
       OutTextXY(4,36,'Race');
       OutTextXY(18*8,36,'Player');
+      if PProfOK then OutTextXY(29*8-4,36,'Exp');   {4.1.34}
       for l:=-1 to 4 do OutTextXY(LX[l]*8,36,LN[l]);
       OutTextXY(66*8,36,'they offer');
       Line(0,28,639,28);
@@ -711,12 +1274,35 @@ procedure NuDiplomacy;
   { 4.1.22: the messages from and to one player (VPA64CHAT.TXT written by
     c2nu), messages waiting to be sent (VPA64CHAT.OUT) and a note of one's own
     (VPA64NOTE.INI) }
+  { 4.1.47: OutTextXY with readable capital Oe/Ue (CP437 $99/$9A) }
+  procedure ChatOut (x,y:int; const t:string);
+    const GO : array[0..7] of byte = ($C6,$7C,$C6,$C6,$C6,$C6,$7C,0);
+          GU : array[0..7] of byte = ($28,$C6,$C6,$C6,$C6,$C6,$7C,0);
+    var i,a,b,c : int;
+        g : byte;
+  begin
+    OutTextXY(x,y,t);
+    c:=GetColor;
+    for i:=1 to Length(t) do
+      if (t[i]=#$99) or (t[i]=#$9A) then
+      begin
+        SetFillStyle(SolidFill,Black); Bar(x+(i-1)*8,y,x+i*8-1,y+7);
+        for a:=0 to 7 do
+        begin
+          if t[i]=#$99 then g:=GO[a] else g:=GU[a];
+          for b:=0 to 7 do
+            if (g shr (7-b)) and 1<>0 then PutPixel(x+(i-1)*8+b,y+a,c);
+        end;
+      end;
+  end;
+
   procedure Chat (r:int);
     const MaxM = 200;
           W    = 52;                        { characters in one line of a message }
     type  TMsg = record
                    dir  : char;             { I in, O out, P public, Q queued }
                    turn : int;
+                   ra   : int;              { 4.1.35: the other player (-1: several) }
                    date : string[16];
                    txt  : AnsiString;
                  end;
@@ -736,11 +1322,87 @@ procedure NuDiplomacy;
         Delete(l,1,p);
       end;
 
+    { 4.1.35: letters and digits only, small - to find the same text twice }
+    function MKey (const s:AnsiString) : AnsiString;
+      var i : int;
+          c : char;
+          k : AnsiString;
+      begin
+        k:='';
+        for i:=1 to Length(s) do
+        begin
+          c:=LowerCase(s[i]);
+          if c in ['a'..'z','0'..'9'] then k:=k+c;
+        end;
+        MKey:=k;
+      end;
+
+    function Side (d:char) : char;
+      begin
+        if d in ['O','Q'] then Side:='O' else Side:=d;
+      end;
+
+    function Mine (const x:TMsg) : boolean;
+      begin
+        Mine:=(x.dir in ['O','Q']) or ((x.dir='P') and (x.ra=player));
+      end;
+
+    function Before (const a,b:TMsg) : boolean;     { a comes before b }
+      begin
+        if (a.dir='Q')<>(b.dir='Q') then Before:=b.dir='Q'
+        else if a.turn<>b.turn then Before:=a.turn<b.turn
+        else if (a.date<>'') and (b.date<>'') then Before:=a.date<b.date
+        else Before:=No;
+      end;
+
+    { one copy of each message (the board and the turn message of planets.nu,
+      a sent one and its copy that comes back), then in the order of time }
+    procedure Tidy;
+      var i,j   : int;
+          ki,kj : AnsiString;
+          drop  : array [1..MaxM] of boolean;
+          same  : boolean;
+          x     : TMsg;
+      begin
+        for i:=1 to n do drop[i]:=No;
+        for i:=1 to n do
+        begin
+          if drop[i] then Continue;
+          ki:=MKey(m[i].txt);
+          for j:=i+1 to n do
+          begin
+            if drop[j] or (Side(m[j].dir)<>Side(m[i].dir)) or (m[j].dir='Q') or (m[i].dir='Q') then Continue;
+            kj:=MKey(m[j].txt);
+            if (Length(ki)<12) or (Length(kj)<12) then same:=(ki=kj) and (m[i].turn=m[j].turn)
+            else if Length(ki)<=Length(kj) then same:=Pos(ki,kj)>0
+            else same:=Pos(kj,ki)>0;
+            if not same then Continue;
+            if m[j].ra<>m[i].ra then m[i].ra:=-1;      { one message to several players }
+            if ((m[i].date='') and (m[j].date<>'')) or (Length(kj)<Length(ki)) then
+            begin                                        { keep the one with date / without the headline }
+              m[j].ra:=m[i].ra; m[i]:=m[j]; ki:=kj;
+            end;
+            drop[j]:=Yes;
+          end;
+        end;
+        j:=0;
+        for i:=1 to n do
+          if not drop[i] then begin inc(j); if j<>i then m[j]:=m[i] end;
+        n:=j;
+        for i:=2 to n do                                 { stable insertion sort }
+        begin
+          x:=m[i]; j:=i-1;
+          while (j>=1) and Before(x,m[j]) do begin m[j+1]:=m[j]; dec(j) end;
+          m[j+1]:=x;
+        end;
+      end;
+
     procedure Load;
       var t    : text;
           l,a  : AnsiString;
           d    : char;
-          tu,ra,code,pass : int;
+          tu,ra,code,pass,i : int;
+          oc   : AnsiString;
           fm   : byte;
       begin
         n:=0;
@@ -771,15 +1433,35 @@ procedure NuDiplomacy;
               Val(Field(l),tu,code);
               a:='';
               if pass=2 then d:='O' else d:='Q';
-              if (pass=2) and (tu<>TTurn^.turn) then Continue;  { older ones come back with the turn }
+              {4.1.37: sent ones of all turns - they do not always come back with the turn}
             end;
             Val(Field(l),ra,code);
-            if (ra<>r) or (l='') or (n>=MaxM) then Continue;
+            if (l='') or (n>=MaxM) then Continue;
+            if r=player then                    {4.1.35: own row - public ones and all one has sent}
+            begin
+              if not (d in ['P','O','Q']) then Continue;
+            end
+            else if ra<>r then Continue;
             inc(n);
-            m[n].dir:=d; m[n].turn:=tu; m[n].date:=Copy(a,1,16); m[n].txt:=l;
+            m[n].dir:=d; m[n].turn:=tu; m[n].ra:=ra; m[n].date:=Copy(a,1,16); m[n].txt:=l;
           end;
           Close(t);
         end;
+        { 4.1.42: the outbox of this turn (written here or in the message editor) }
+        for i:=1 to ChatOutCount do
+        begin
+          if n>=MaxM then Break;
+          ra:=ChatOutRead(i,oc);
+          if (oc='') or (ra<1) or (ra>11) then Continue;
+          if r=player then
+          begin
+            if (n>0) and (m[n].dir='Q') and (m[n].txt=oc) then begin m[n].ra:=-1; Continue end;
+          end
+          else if ra<>r then Continue;
+          inc(n);
+          m[n].dir:='Q'; m[n].turn:=today; m[n].ra:=ra; m[n].date:=''; m[n].txt:=oc;
+        end;
+        Tidy;
       end;
 
     procedure LoadNote;
@@ -872,6 +1554,12 @@ procedure NuDiplomacy;
         Lines:=Wrap(s,0,dummy);
       end;
 
+    function RN (x:int) : string;
+      var q : string;
+      begin
+        if (x>=1) and (x<=11) then begin q:=RName[x]; Trim(q); RN:=q end else RN:='?';
+      end;
+
     procedure Draw;
       var i,j,y,h,x,cnt,first : int;
           s : string[80];
@@ -882,14 +1570,15 @@ procedure NuDiplomacy;
         SetColor(RaceColor[r]);
         OutTextXY(0,0,rs);
         SetColor(LightGray);
-        OutTextXY((Length(rs)+2)*8,0,NuRel[r].name);
+        if r=player then OutTextXY((Length(rs)+2)*8,0,'(you) - public and sent messages')     {4.1.35}
+        else OutTextXY((Length(rs)+2)*8,0,NuRel[r].name);
         SetColor(White);
         OutTextXY(640-16*8,0,'M E S S A G E S');
         Line(640-16*8,9,637-8,9);
         SetColor(LightGray);
         OutTextXY(0,14,'Note: ');
         SetColor(Yellow);
-        OutTextXY(6*8,14,note);
+        ChatOut(6*8,14,note);
         SetColor(DarkGray);
         Line(0,26,639,26);
         Line(0,440,639,440);
@@ -905,7 +1594,7 @@ procedure NuDiplomacy;
         for i:=first to top do
         begin
           cnt:=Lines(m[i].txt);
-          if m[i].dir in ['O','Q'] then x:=639-(W+2)*8 else x:=0;
+          if Mine(m[i]) then x:=639-(W+2)*8 else x:=0;      {4.1.35: own ones on the right}
           case m[i].dir of
             'O' : SetColor(LightGreen);
             'Q' : SetColor(Yellow);
@@ -917,14 +1606,22 @@ procedure NuDiplomacy;
           if m[i].date<>'' then s:=s+'  '+m[i].date;
           case m[i].dir of
             'Q' : s:=s+'  waiting for the upload';
-            'P' : s:=s+'  to all';
+            'P' : if (r=player) and (m[i].ra<>player) then s:=s+'  from '+RN(m[i].ra)+' to all'
+                  else s:=s+'  to all';
           end;
-          OutTextXY(x+8,y+2,s);
+          if (r=player) and (m[i].dir in ['O','Q']) then      {4.1.35: own row - to whom}
+          begin
+            if m[i].ra=player then s:=s+'  to all'
+            else if m[i].ra<0 then s:=s+'  to several'
+            else s:=s+'  to '+RN(m[i].ra);
+          end;
+          s:=Copy(s,1,W);
+          ChatOut(x+8,y+2,s);
           if m[i].dir='P' then SetColor(LightGray) else SetColor(White);
           for j:=0 to cnt-1 do
           begin
             Wrap(m[i].txt,j+1,wl);
-            OutTextXY(x+8,y+11+j*10,wl);
+            ChatOut(x+8,y+11+j*10,wl);
           end;
           inc(y,cnt*10+14);
         end;
@@ -936,34 +1633,126 @@ procedure NuDiplomacy;
         if first>1 then begin SetColor(DarkGray); OutTextXY(640-11*8,14,'more: PgUp') end;
       end;
 
+    { 4.1.47: a message of up to 20 lines of 40 characters, written as it will be
+      sent (VGAP message lines): Enter starts a new line (paragraph), Ctrl-Enter
+      puts it into the outbox, Esc cancels.  #13 in inp = paragraph end }
     procedure Write1;
-      var t : text;
-          kk : word;
-      begin
-        inp:='';
-        repeat
-          Clear(0,444,639,479);
-          SetColor(Yellow);
-          OutTextXY(0,444,'> '+Copy(inp,1,76));
-          OutTextXY(0,454,'  '+Copy(inp,77,76));
-          OutTextXY(0,464,'  '+Copy(inp,153,76)+'_');
-          SetColor(LightGray);
-          OutTextXY(640-30*8,474-8,'Enter - queue   Esc - cancel');
-          kk:=ReadKey;
-          if (kk>=32) and (kk<=255) and (Length(inp)<228) then inp:=inp+chr(kk)
-          else if (kk=8) and (inp<>'') then Delete(inp,Length(inp),1);
-        until (kk=13) or (kk=27);
-        if (kk=13) and (inp<>'') then
+      const EY = 262;                      { first line of the editor }
+      var kk   : word;
+          mm   : Messages.Msg;
+          ls   : array [1..21] of longint; { start of each line in inp }
+          ll   : array [1..21] of longint; { its length }
+          nl,cp,i,q,col,ln : longint;
+          ok   : boolean;
+          t    : AnsiString;
+      function Wrap (const s:AnsiString) : boolean;   { fills ls/ll/nl; No when over 20 lines }
+        var p,e,k,lim : longint;
         begin
-          if IOResult<>0 then ;
-          Assign(t,addir+'VPA64CHAT.OUT');
-          {$I-} Append(t); {$I+}
-          if IOResult<>0 then begin {$I-} Rewrite(t); {$I+} end;
-          if IOResult=0 then
+          Wrap:=Yes; nl:=0; p:=1;
+          repeat
+            e:=p; while (e<=Length(s)) and (s[e]<>#13) do inc(e);      { paragraph p..e-1 }
+            repeat
+              if nl>=20 then begin Wrap:=No; Exit end;
+              inc(nl); ls[nl]:=p;
+              if e-p<=40 then begin ll[nl]:=e-p; p:=e end
+              else begin
+                lim:=p+40; k:=lim;
+                while (k>p) and (s[k]<>' ') do dec(k);
+                if k>p then begin ll[nl]:=k-p; p:=k+1 end
+                else begin ll[nl]:=40; p:=p+40 end;
+              end;
+            until p>=e;
+            if e>Length(s) then Break;
+            p:=e+1;
+            if p>Length(s) then
+            begin                                   { ends with a new line: an empty last line }
+              if nl>=20 then begin Wrap:=No; Exit end;
+              inc(nl); ls[nl]:=p; ll[nl]:=0;
+              Break;
+            end;
+          until No;
+        end;
+      procedure Where;                     { line and column of the cursor cp }
+        var k : longint;
+        begin
+          ln:=1;
+          for k:=1 to nl do if ls[k]<=cp+1 then ln:=k;
+          col:=cp+1-ls[ln];
+          if col>ll[ln] then col:=ll[ln];
+        end;
+      begin
+        inp:=''; cp:=0;
+        repeat
+          Wrap(inp); Where;
+          Clear(0,EY-10,639,479);
+          SetColor(DarkGray); Rectangle(0,EY-6,41*8+4,EY+20*10+1);
+          for i:=1 to nl do
           begin
-            WriteLn(t,TTurn^.turn,#9,r,#9,inp);
-            Close(t);
+            SetColor(Yellow);
+            ChatOut(4,EY+(i-1)*10,Copy(inp,ls[i],ll[i]));
           end;
+          SetColor(White);
+          OutTextXY(4+col*8,EY+(ln-1)*10+2,'_');
+          SetColor(LightGray);
+          OutTextXY(44*8,EY,      'To: ');
+          SetColor(White);
+          if r=player then OutTextXY(48*8,EY,'everybody') else OutTextXY(48*8,EY,Copy(rs,1,20));
+          SetColor(LightGray);
+          OutTextXY(44*8,EY+20,   'Enter      new line');
+          OutTextXY(44*8,EY+32,   'Ctrl-Enter into the outbox');
+          OutTextXY(44*8,EY+44,   'Esc        cancel');
+          OutTextXY(44*8,EY+68,   'It is a normal outgoing');
+          OutTextXY(44*8,EY+80,   'message (F3): edit or');
+          OutTextXY(44*8,EY+92,   'delete it there.');
+          SetColor(IIF(nl>=20,LightRed,DarkGray));
+          OutTextXY(44*8,EY+116,  NStr0(nl)+' of 20 lines');
+          kk:=ReadKey;
+          case kk of
+            $4B00 : if cp>0 then dec(cp);
+            $4D00 : if cp<Length(inp) then inc(cp);
+            $4700 : cp:=ls[ln]-1;
+            $4F00 : cp:=ls[ln]-1+ll[ln];
+            $4800 : if ln>1 then cp:=ls[ln-1]-1+Min(col,ll[ln-1]);
+            $5000 : if ln<nl then cp:=ls[ln+1]-1+Min(col,ll[ln+1]);
+            $5300 : if cp<Length(inp) then Delete(inp,cp+1,1);
+            8     : if cp>0 then begin Delete(inp,cp,1); dec(cp) end;
+            13    : begin
+                      t:=inp; Insert(#13,t,cp+1);
+                      if Wrap(t) then begin inp:=t; inc(cp) end;
+                    end;
+            27    : if inp<>'' then
+                    begin
+                      Clear(44*8,EY+140,639,EY+150);
+                      SetColor(Yellow);
+                      OutTextXY(44*8,EY+140,'Throw it away? (Y/N)');
+                      q:=ReadKey;
+                      if not ((q=ord('y')) or (q=ord('Y')) or (q=ord('j')) or (q=ord('J'))) then kk:=0;
+                    end;
+            else if (kk>=32) and (kk<=255) and (kk<>127) then
+                 begin
+                   t:=inp; Insert(chr(kk),t,cp+1);
+                   if Wrap(t) then begin inp:=t; inc(cp) end;
+                 end;
+          end;
+        until (kk=10) or (kk=27);
+        if (kk=10) and (inp<>'') then           { 4.1.42: as a normal outbox message }
+        begin
+          Wrap(inp);
+          mm.lines:=0;
+          for i:=1 to nl do
+          begin
+            inc(mm.lines);
+            mm.text[mm.lines]:=Copy(inp,ls[i],ll[i]);
+            while (mm.text[mm.lines]<>'') and (mm.text[mm.lines][Length(mm.text[mm.lines])]=' ') do
+              Delete(mm.text[mm.lines],Length(mm.text[mm.lines]),1);
+          end;
+          while (mm.lines>0) and (mm.text[mm.lines]='') do dec(mm.lines);
+          ok:=No;
+          for i:=1 to mm.lines do if mm.text[i]<>'' then ok:=Yes;
+          if ok then
+            if r<>player then ChatAddOut(r,mm)
+            else for q:=1 to 11 do                    { own row: to every other player }
+              if (q<>player) and NuRel[q].known then ChatAddOut(q,mm);
         end;
       end;
 
@@ -1018,6 +1807,7 @@ procedure NuDiplomacy;
     end;
 
   begin
+        if SimBlock then Exit;  {4.1.48}
     if not (Addon.NU and NuInfo) then Exit;
     MouseOff;
     MouseDisabled:=True;
@@ -1028,9 +1818,11 @@ procedure NuDiplomacy;
     CloseData(f);
     rows:=0;
     for i:=1 to 11 do
-      if NuRel[i].known and (i<>player) then begin inc(rows); row[rows]:=i end;
+      if NuRel[i].known or (i=player) then begin inc(rows); row[rows]:=i end;   {4.1.35: own row too}
     canEdit:=RWMode and NuHasRel;
     NuRelLoad(addir+'VPA64DIP.INI',TTurn^.turn);
+    PProfLoad;                  {4.1.34}
+    ChScan(0);                  {4.1.49}
     cur:=1;
     helpscr:=17;                {4.1.24}
     msg:='';
@@ -1038,14 +1830,16 @@ procedure NuDiplomacy;
     DrawAll;
     repeat
       chh:=ReadKey;
+      if chh=$4400 then begin ScoreJump:=$4400; chh:=27 end;   {4.1.39: F10 - the scores}
       if (rows>0) then
       case chh of
         $4800 : if cur>1 then begin dec(cur); DrawRow(cur+1); DrawRow(cur) end;
         $5000 : if cur<rows then begin inc(cur); DrawRow(cur-1); DrawRow(cur) end;
-        $4B00 : if canEdit then begin SetLevel(row[cur],NuRel[row[cur]].lnew-1); DrawRow(cur); DrawFoot end;
-        $4D00 : if canEdit then begin SetLevel(row[cur],NuRel[row[cur]].lnew+1); DrawRow(cur); DrawFoot end;
-        13    : begin Chat(row[cur]); DrawAll end;     {4.1.22}
+        $4B00 : if canEdit and (row[cur]<>player) then begin SetLevel(row[cur],NuRel[row[cur]].lnew-1); DrawRow(cur); DrawFoot end;
+        $4D00 : if canEdit and (row[cur]<>player) then begin SetLevel(row[cur],NuRel[row[cur]].lnew+1); DrawRow(cur); DrawFoot end;
+        13    : begin Chat(row[cur]); ChScan(row[cur]); DrawAll end;     {4.1.22; 4.1.49 read}
         ord('a'),ord('A') : begin NuAdvList(row[cur]); DrawAll end;   {4.1.23}
+        ord('p'),ord('P') : begin PProfPage(row,rows,cur); helpscr:=17; DrawAll end;   {4.1.34}
         $3B00 : begin ClearDevice; Help; DrawAll end;   {4.1.24}
       end;
     until chh=27;

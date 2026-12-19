@@ -141,6 +141,7 @@ procedure WriteIncome(id:int);
     if l>0 then
     begin
       SetColor(IIF((lplan^.when=turn) and (lplan^.when=lplan^.when0),cPInfo,cOPInfo));
+      if l-IIF(ADDON.NUNS,lplan^.factories,0)>=MaxIncome then SetColor(Yellow);   {4.1.30}
       OutTextXY(MX0,272,'Income  : '+NStr0(l));
     end;
   end;
@@ -493,6 +494,8 @@ var i,j,l,lo,los,lop,dplan,pn,nh,mline,tow,grav,
     income:longint;
     dist, dist2:real;
     idr : TIonDrag;   {4.1.27}
+    itx : string;     {4.1.29}
+    itc : int;
     ids:array[1..maxids+2] of integer;
     clnerror: char;
     str : str20;
@@ -654,6 +657,15 @@ begin
                      ids[mline]:=i;
                      inc(mline);
                   end;
+                  if ADDON.NU and (defense<16) and (colonists>0) and       {4.1.42: sensor sweep of a near enemy ship}
+                     ((factories>15) or (mines>20)) and                       {   - only with industry: NU rule}
+                     (NuNebulaIntensity(TTurn^.data^.xyplan[i,1],TTurn^.data^.xyplan[i,2])=0) and  {4.1.43: no sweep in a nebula}
+                     (EnemySees(TTurn^.data^.xyplan[i,1],TTurn^.data^.xyplan[i,2],200)>0) then begin
+                         AddMenuItem('P-Sweep:  '+Nstr(i),Red,No);
+                         ids[mline]:=i;
+                         inc(mline);
+                      end
+                  else
                   if ((not CMistakes.detect) and (defense<15) and (colonists>=15) and
                       ((mines>=20) or (factories>=15))) then begin
                          AddMenuItem('P-Detect: '+Nstr(i),Yellow,No);
@@ -772,6 +784,22 @@ begin
                 else if (warp>0) and ((wx<>0) or (wy<>0)) and (Abs(wx)<5000) and (Abs(wy)<5000) and
                         IonDragAt(x+wx,y+wy,2,idr) then begin
                   AddMenuItem('S-IonIn  :'+Nstr(i),Red,No);
+                  ids[mline]:=1000+i; inc(mline);
+                end;
+                if NuHypWellMiss(i)>0 then                         {4.1.46: HYP 3 ly beside a planet}
+                begin
+                  AddMenuItem('S-HypWell:'+Nstr(i),Red,No);
+                  ids[mline]:=1000+i; inc(mline);
+                end;
+                if ADDON.NU and (EnemySeesShip(i)<>0) then        {4.1.42: the enemy sees it; 4.1.43 cloak, nebula}
+                begin
+                  AddMenuItem('S-Seen   :'+Nstr(i),Yellow,No);
+                  ids[mline]:=1000+i; inc(mline);
+                end;
+                if InterdictInfo(i,itx,itc) and (itc<>LightGreen) then   {4.1.29}
+                begin
+                  if Copy(itx,1,3)='TOW' then AddMenuItem('S-TowBlk :'+Nstr(i),IIF(itc=Yellow,Yellow,Red),No)
+                  else AddMenuItem('S-Interd :'+Nstr(i),IIF(itc=Yellow,Yellow,Red),No);
                   ids[mline]:=1000+i; inc(mline);
                 end;
                 end;

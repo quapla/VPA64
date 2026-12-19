@@ -1,0 +1,350 @@
+# VPA64 Suite - Einstellungskatalog fuer VPA64CM<Spieler>.INI
+# (Liste der haeufigen Fehler, Umschalt-F11, "Common Mistakes")
+# Quelle: vpa/vpa4.pas Ini_Init_CMistakes und MyMax, vpa/ini.pas,
+# vpa/vpadata.pas (NHappyChange, PlanetIncome).
+#
+# Hinweise fuer den Editor:
+# - Datei im Spielordner, <Spieler> = eigene Spielernummer (VPA64CM3.INI ...).
+#   VPA64 liest sie beim Start (StartVPA -> Ini_Read(ini_file_cmistakes)).
+# - Die Pruef-Schalter (P-*, B-*, S-*) speichert VPA64 umgekehrt: Yes/On =
+#   Pruefung an, No/Off = Pruefung aus. Fehlt die Zeile: an.
+# - Die beiden Schluessel unter [Setup] sind normale Schalter; fehlt die
+#   Zeile: aus.
+# - VPA64 versteht Yes/On/True als An, alles andere (auch "1") als Aus; es
+#   schreibt selbst Yes/No.
+# - Schluessel "Accurate Pill/RGA" enthaelt Leerzeichen und "/":
+#   bei "==" am ERSTEN "/" trennen.
+# - Viele Meldungen der Liste haben keinen Schalter und kommen immer:
+#   P-Sweep, NU-Struct, S-Drag, S-DragFix, S-DANGER, S-IonIn, S-Ionstrm,
+#   S-HypWell, S-Seen, S-Interd, S-TowBlk, I-Drag, I-DANGER!, I-Cloud.
+
+@file      VPA64CM*.INI
+@format    ini
+@title.de  Liste der häufigen Fehler (Umschalt-F11)
+@title.en  Common mistakes list (Shift-F11)
+@intro.de  Umschalt-F11 zeigt in VPA64 eine Liste mit allem, was im aktuellen Zug wahrscheinlich ein Versehen ist: Schiffe ohne genug Treibstoff, Planeten mit zu niedriger Steuer, Sternenbasen, die nichts bauen, und vieles mehr. Ein Klick (Enter) auf eine Zeile springt zum Planeten oder Schiff.
+@intro.de  In dieser Datei schaltet man einzelne Prüfungen ab, die einen im eigenen Spiel nur stören. An = VPA64 prüft und meldet, Aus = diese Meldung erscheint nicht mehr. Fehlt eine Zeile, ist die Prüfung an.
+@intro.de  Die Datei liegt im Spielordner und heißt VPA64CM mit der eigenen Spielernummer, z. B. VPA64CM3.INI. VPA64 liest sie beim Start; eine Änderung wirkt beim nächsten Start von VPA64.
+@intro.de  Einige Meldungen (Ionensturm-Abdrift, Sensor-Sweep, Sichtbarkeit, Abfangen) haben keinen Schalter und erscheinen immer.
+@intro.en  In VPA64, Shift-F11 shows a list of everything in the current turn that is probably a mistake: ships without enough fuel, planets taxed too low, starbases that build nothing, and much more. Clicking a line (Enter) jumps to that planet or ship.
+@intro.en  In this file you switch off single checks that only get in your way in your game. On = VPA64 checks and reports, Off = that message no longer appears. If a line is missing, the check is on.
+@intro.en  The file lives in the game folder and is called VPA64CM plus your player number, e.g. VPA64CM3.INI. VPA64 reads it at start-up; a change takes effect the next time VPA64 starts.
+@intro.en  Some messages (ion storm drift, sensor sweep, visibility, interception) have no switch and always appear.
+
+# ---------------------------------------------------------------------------
+@group Planeten | Planets
+# ---------------------------------------------------------------------------
+
+== Planets/P-Bovis
+type:      onoff
+default:   On
+short.de:  P-Bovis: Bovinoiden könnten mehr Vorräte liefern
+short.en:  P-Bovis: Bovinoids could deliver more supplies
+de:        Bovinoiden-Eingeborene liefern je 100 Eingeborene einen Vorrat (Supply) pro Zug, aber höchstens so viel, wie Kolonisten-Clans auf dem Planeten sind. Die Prüfung meldet eigene Planeten, auf denen dafür Kolonisten fehlen.
+en:        Bovinoid natives deliver one supply per turn for every 100 natives, but no more than there are colonist clans on the planet. The check reports your planets that lack colonists for this.
+effect.de: Grüne Zeile „P-Bovis“ mit der Planetennummer: dort lohnt es sich, Kolonisten abzusetzen.
+effect.en: Green line “P-Bovis” with the planet number: dropping colonists there pays off.
+
+== Planets/P-Detect
+type:      onoff
+default:   On
+short.de:  P-Detect: Planet kann vom Gegner entdeckt werden
+short.en:  P-Detect: planet can be detected by the enemy
+de:        Meldet eigene Planeten mit mindestens 15 Kolonisten-Clans, mindestens 20 Minen oder 15 Fabriken und weniger als 15 Verteidigungsposten. Solche Planeten können Gegner mit ihren Sensoren erkennen.
+en:        Reports your planets with at least 15 colonist clans, at least 20 mines or 15 factories and fewer than 15 defence posts. Enemies can detect such planets with their sensors.
+effect.de: Gelbe Zeile „P-Detect“. Mehr Verteidigungsposten bauen schützt. Bei planets.nu meldet VPA64 stattdessen rot „P-Sweep“ (ohne Schalter), wenn ein gegnerisches Schiff in Sweep-Reichweite ist.
+effect.en: Yellow line “P-Detect”. Building more defence posts protects. On planets.nu VPA64 reports red “P-Sweep” instead (no switch) when an enemy ship is within sweep range.
+
+== Planets/P-Unhappy70
+type:      onoff
+default:   On
+short.de:  P-Unhappy: Eingeborene unter 70 Zufriedenheit
+short.en:  P-Unhappy: natives below 70 happiness
+de:        Meldet Planeten mit besteuerten Eingeborenen, deren Zufriedenheit nach dem Zug unter 70 liegt. Darunter wachsen Eingeborene nicht mehr, und bei weiter sinkender Stimmung drohen Unruhen.
+en:        Reports planets with taxed natives whose happiness after the turn is below 70. Below that, natives stop growing, and if the mood keeps falling there is a risk of riots.
+effect.de: Gelbe Zeile „P-Unhappy“: Steuer der Eingeborenen senken.
+effect.en: Yellow line “P-Unhappy”: lower the natives’ tax.
+
+== Planets/P-LowNTax
+type:      onoff
+default:   On
+short.de:  P-LowNTax: Eingeborene zu niedrig besteuert
+short.en:  P-LowNTax: natives taxed too low
+de:        Meldet eigene Planeten mit Eingeborenen, die mehr Geld bringen könnten: Das Einkommen liegt unter der Grenze, die die Kolonisten erlauben, und unter dem Höchsteinkommen. Amorphe Eingeborene zahlen nie Steuern und werden nicht gemeldet.
+en:        Reports your planets with natives that could bring more money: income is below the limit allowed by the colonists and below the maximum income. Amorphous natives never pay tax and are not reported.
+effect.de: Gelbe Zeile „P-LowNTax“: Steuer der Eingeborenen vorsichtig erhöhen (Zufriedenheit im Planetenfenster im Auge behalten).
+effect.en: Yellow line “P-LowNTax”: raise the natives’ tax carefully (keep an eye on happiness in the planet panel).
+
+== Planets/P-NoNTax
+type:      onoff
+default:   On
+short.de:  P-NoNTax: Eingeborene zufrieden, aber Steuer verschenkt
+short.en:  P-NoNTax: natives content but tax wasted
+de:        Wie P-LowNTax, aber die Zufriedenheit der Eingeborenen ist schon am oberen Rand – hier wird Steuer ganz oder fast ganz verschenkt.
+en:        Like P-LowNTax, but the natives’ happiness is already at the top – tax is wasted entirely or almost entirely here.
+effect.de: Rote Zeile „P-NoNTax“: Steuer der Eingeborenen deutlich erhöhen.
+effect.en: Red line “P-NoNTax”: raise the natives’ tax clearly.
+
+== Planets/P-OneClan
+type:      onoff
+default:   On
+short.de:  Steuerprüfung auch bei Planeten mit nur 1 Clan
+short.en:  Tax check also on planets with only 1 clan
+de:        Legt fest, ob P-LowNTax und P-NoNTax auch Planeten mit nur einem Kolonisten-Clan prüfen. Ein einzelner Clan kann kaum Steuern einziehen; solche Planeten erzeugen oft Meldungen, gegen die man nichts tun kann.
+en:        Decides whether P-LowNTax and P-NoNTax also check planets with only one colonist clan. A single clan can hardly collect any tax; such planets often produce messages you cannot do anything about.
+effect.de: Aus: Planeten mit 1 Clan fehlen in der Steuerprüfung – die Liste wird kürzer.
+effect.en: Off: planets with 1 clan are left out of the tax check – the list gets shorter.
+
+== Planets/P-DA_Max
+type:      onoff
+default:   On
+short.de:  P-DA_MAX: Unity-Code DA zerlegt alle Clans (nur Borg)
+short.en:  P-DA_MAX: Unity code DA dismantles all clans (Borg only)
+de:        Nur mit dem Add-on Unity (VPA64ADDON.INI): Der Borg-Planeten-Code DA1–DA9 zerlegt 100 bis 900 Kolonisten in Vorräte. Die Prüfung meldet, wenn der Code mehr Kolonisten zerlegen würde, als auf dem Planeten sind.
+en:        Only with the Unity add-on (VPA64ADDON.INI): the Borg planet code DA1–DA9 dismantles 100 to 900 colonists into supplies. The check reports when the code would dismantle more colonists than the planet has.
+effect.de: Hellrote Zeile „P-DA_MAX“. Bei planets.nu ohne Bedeutung.
+effect.en: Light red line “P-DA_MAX”. Irrelevant on planets.nu.
+
+== Planets/P-BldBase
+type:      onoff
+default:   On
+short.de:  P-BldBase: hier könnte eine Sternenbasis entstehen
+short.en:  P-BldBase: a starbase could be built here
+de:        Meldet eigene Planeten ohne Sternenbasis, auf denen keine Basis in Auftrag ist, aber eine gebaut werden könnte.
+en:        Reports your planets without a starbase where none is ordered but one could be built.
+effect.de: Grüne Zeile „P-BldBase“: Mittel reichen schon. Gelb: grundsätzlich möglich, es fehlt aber noch etwas.
+effect.en: Green line “P-BldBase”: resources are already sufficient. Yellow: possible in principle, but something is still missing.
+
+== Planets/P-Planetoid
+type:      onoff
+default:   On
+short.de:  P-Planetoid: zu viele Clans auf einem Planetoiden
+short.en:  P-Planetoid: too many clans on a planetoid
+de:        Nur planets.nu: Planetoiden tragen nur wenige Kolonisten. Die Prüfung meldet eigene Planetoiden mit mehr Clans, als sie versorgen können.
+en:        planets.nu only: planetoids support only a few colonists. The check reports your planetoids with more clans than they can sustain.
+effect.de: Zeile „P-Planetoid“: gelb, solange Vorräte da sind, rot ohne Vorräte (dann sterben Kolonisten).
+effect.en: Line “P-Planetoid”: yellow while supplies remain, red without supplies (then colonists die).
+
+# ---------------------------------------------------------------------------
+@group Sternenbasen | Starbases
+# ---------------------------------------------------------------------------
+
+== Base/B-RMT_TMx
+type:      onoff
+default:   On
+short.de:  RMT/TM: Geldüberweisung mit Starbase+ prüfen
+short.en:  RMT/TM: check Starbase+ money transfers
+de:        Nur mit dem Add-on Starbase+ (VPA64ADDON.INI): prüft die Planeten-Codes RMT (Empfänger) und TM1–TM5 (Sender). Gemeldet wird fehlende Basis (NoBase), zu wenig Tech (LowTec), ein zweiter RMT (Skipd), zu hoher Betrag (Max MM) oder ein Sender ohne Empfänger (No_RMT); bei Erfolg die Summe („->Got … $“).
+en:        Only with the Starbase+ add-on (VPA64ADDON.INI): checks the planet codes RMT (receiver) and TM1–TM5 (sender). Reported are a missing base (NoBase), too little tech (LowTec), a second RMT (Skipd), too large an amount (Max MM) or a sender without a receiver (No_RMT); on success the total (“->Got … $”).
+effect.de: Zeilen „RMT-…“ und „TM-…“, grün wenn alles stimmt, rot bei einem Fehler. Bei planets.nu ohne Bedeutung.
+effect.en: Lines “RMT-…” and “TM-…”, green when everything is fine, red on an error. Irrelevant on planets.nu.
+
+== Base/B-No_Bld
+type:      onoff
+default:   On
+short.de:  B-No_Bld: Sternenbasis baut nichts
+short.en:  B-No_Bld: starbase builds nothing
+de:        Meldet eigene Sternenbasen, bei denen in diesem Zug weder ein Schiff noch Teile (Rumpf, Antrieb, Waffen, Torpedos) noch Jäger in Auftrag sind.
+en:        Reports your starbases where neither a ship nor parts (hull, engine, weapons, torpedoes) nor fighters are ordered this turn.
+effect.de: Rote Zeile „B-No_Bld“. Wer Basen absichtlich ruhen lässt, schaltet die Prüfung aus.
+effect.en: Red line “B-No_Bld”. If you let bases idle on purpose, switch the check off.
+
+== Base/B-Teleport
+type:      onoff
+default:   On
+short.de:  Teleport: Sender ohne Empfänger und umgekehrt
+short.en:  Teleport: sender without receiver and vice versa
+de:        Nur mit dem Add-on Teleport (VPA64ADDON.INI): meldet Basen, deren Teleport-Code keinen passenden Gegenpart hat.
+en:        Only with the Teleport add-on (VPA64ADDON.INI): reports bases whose teleport code has no matching counterpart.
+effect.de: Rote Zeile „B-No RX“ (Sender ohne Empfänger) oder „B-No TX“ (Empfänger ohne Sender). Bei planets.nu ohne Bedeutung.
+effect.en: Red line “B-No RX” (sender without receiver) or “B-No TX” (receiver without sender). Irrelevant on planets.nu.
+
+# ---------------------------------------------------------------------------
+@group Schiffe: Kurs und Treibstoff | Ships: course and fuel
+# ---------------------------------------------------------------------------
+
+== Ships/S-LowFuel
+type:      onoff
+default:   On
+short.de:  S-LowFuel: Treibstoff reicht nicht fürs Ziel
+short.en:  S-LowFuel: not enough fuel for the destination
+de:        Meldet eigene Schiffe, die fliegen sollen, aber für diesen Zug nicht genug Treibstoff an Bord haben (mitgeschleppte Schiffe eingerechnet).
+en:        Reports your ships that are set to move but do not carry enough fuel for this turn (towed ships included).
+effect.de: Gelbe Zeile „S-LowFuel“: Treibstoff laden oder langsamer fliegen. Ohne Treibstoff bleibt ein Schiff liegen.
+effect.en: Yellow line “S-LowFuel”: load fuel or fly slower. Without fuel a ship is stranded.
+
+== Ships/S-TooSlow
+type:      onoff
+default:   On
+short.de:  S-TooSlow: Ziel wäre in 1 Zug erreichbar, Warp zu klein
+short.en:  S-TooSlow: destination reachable in 1 turn, warp too low
+de:        Meldet eigene Schiffe, deren Ziel in einem Zug erreichbar wäre (bis 81 Lj, mit Gravitonik-Antrieb doppelt), die aber mit dem eingestellten Warp länger brauchen.
+en:        Reports your ships whose destination could be reached in one turn (up to 81 ly, double with gravitonic drive) but that take longer at the warp set.
+effect.de: Gelbe Zeile „S-TooSlow“: Warp erhöhen, sonst kommt das Schiff einen Zug später an.
+effect.en: Yellow line “S-TooSlow”: raise the warp, or the ship arrives one turn later.
+
+== Ships/S-InWarp
+type:      onoff
+default:   On
+short.de:  S-InWarp: Ziel im Schwerkraftbrunnen des eigenen Planeten
+short.en:  S-InWarp: destination in the gravity well of its own planet
+de:        Meldet eigene Schiffe, die an einem Planeten stehen und ein Ziel ganz nah an diesem Planeten haben (innerhalb seines Schwerkraftbrunnens, meist 3 Lj). Der Brunnen zieht ein solches Schiff zum Planeten zurück – es kommt nicht vom Fleck.
+en:        Reports your ships that sit at a planet and have a destination very close to it (inside its gravity well, usually 3 ly). The well pulls such a ship back to the planet – it goes nowhere.
+effect.de: Gelbe Zeile „S-InWarp“: Warp 1 nehmen oder ein Ziel außerhalb des Brunnens setzen. Planetoiden (planets.nu) sind ausgenommen.
+effect.en: Yellow line “S-InWarp”: use warp 1 or set a destination outside the well. Planetoids (planets.nu) are excluded.
+
+== Ships/S-TowWarn
+type:      onoff
+default:   On
+short.de:  S-TowWarn: geschlepptes Schiff hat eigenen Warp
+short.en:  S-TowWarn: towed ship has its own warp
+de:        Meldet eigene Schiffe, die geschleppt werden, aber selbst einen Warp über 0 eingestellt haben. Je nach Host kann das das Schleppen verhindern.
+en:        Reports your ships that are being towed but have a warp above 0 set themselves. Depending on the host this can prevent the tow.
+effect.de: Gelbe Zeile „S-TowWarn“: Warp des geschleppten Schiffs auf 0 setzen.
+effect.en: Yellow line “S-TowWarn”: set the towed ship’s warp to 0.
+
+== Ships/S-HypWarn
+type:      onoff
+default:   On
+short.de:  S-HYP: Hypersprung falsch vorbereitet
+short.en:  S-HYP: hyperjump set up wrongly
+de:        Für Schiffe mit Hyperantrieb: „S-HYPFuel“, wenn das Ziel 340–360 Lj entfernt ist, aber unter 50 kt Treibstoff an Bord sind oder der Freundcode nicht HYP ist; „S-HYPDist“, wenn der Code HYP gesetzt ist, das Ziel aber nicht 340–360 Lj weit liegt.
+en:        For ships with a hyperdrive: “S-HYPFuel” when the destination is 340–360 ly away but less than 50 kt of fuel is on board or the friendly code is not HYP; “S-HYPDist” when the code HYP is set but the destination is not 340–360 ly away.
+effect.de: Gelbe Zeilen „S-HYPFuel“ / „S-HYPDist“.
+effect.en: Yellow lines “S-HYPFuel” / “S-HYPDist”.
+
+== Ships/S-AHPWarn
+type:      onoff
+default:   On
+short.de:  S-AHP: Unity-Fernsprung falsch vorbereitet
+short.en:  S-AHP: Unity long jump set up wrongly
+de:        Nur mit dem Add-on Unity: wie S-HYP, aber für den langen Sprung mit dem Code AHP (690–710 Lj, mindestens 60 kt Treibstoff).
+en:        Only with the Unity add-on: like S-HYP, but for the long jump with the code AHP (690–710 ly, at least 60 kt of fuel).
+effect.de: Gelbe Zeilen „S-AHPFuel“ / „S-AHPDist“. Bei planets.nu ohne Bedeutung.
+effect.en: Yellow lines “S-AHPFuel” / “S-AHPDist”. Irrelevant on planets.nu.
+
+== Ships/S-ChkChun
+type:      onoff
+default:   On
+short.de:  S-Chunnel: Chunnel-Sprung prüfen
+short.en:  S-Chunnel: check chunnel jumps
+de:        Für Schiffe, die chunneln können und als Freundcode die Nummer eines Zielschiffs tragen: „S-Chunnel“ zeigt den geplanten Sprung; „->NoStart“, wenn das Schiff selbst nicht springen kann (Warp nicht 0, unter 50 kt Treibstoff, zu beschädigt, geschleppt); „->No End“, wenn das Zielschiff nicht passt; „->LowDist“, wenn beide zu nah beieinander sind.
+en:        For ships that can chunnel and carry the number of a target ship as their friendly code: “S-Chunnel” shows the planned jump; “->NoStart” if the ship itself cannot jump (warp not 0, less than 50 kt of fuel, too damaged, towed); “->No End” if the target ship does not fit; “->LowDist” if both are too close together.
+effect.de: Grün = Sprung sieht gut aus, rot = er wird scheitern.
+effect.en: Green = the jump looks fine, red = it will fail.
+
+# ---------------------------------------------------------------------------
+@group Schiffe: Freundcodes und Missionen | Ships: friendly codes and missions
+# ---------------------------------------------------------------------------
+
+== Ships/S-btm0mc
+type:      onoff
+default:   On
+short.de:  S-btm0MC: Freundcode btm, aber kein Geld an Bord
+short.en:  S-btm0MC: friendly code btm but no money on board
+de:        Meldet eigene Schiffe mit dem Freundcode „btm“ (Geld übergeben), die gar kein Geld an Bord haben – der Code bewirkt dann nichts.
+en:        Reports your ships with the friendly code “btm” (hand over money) that carry no money at all – the code then does nothing.
+effect.de: Gelbe Zeile „S-btm0MC“.
+effect.en: Yellow line “S-btm0MC”.
+
+== Ships/S-ChkMines
+type:      onoff
+default:   On
+short.de:  Minen legen/räumen: Code ohne passende Mission
+short.en:  Lay/sweep mines: code without matching mission
+de:        Meldet eigene Schiffe mit einem Minen-Freundcode, deren Mission nicht passt oder die keinen Treibstoff haben: „S-NoSweep“ für den Code msc ohne Mission „Minen räumen“, „S-NoLayM.“ für die Codes md… und mi… ohne Mission „Minen legen“ (bei den Kristallen auch Netzminen).
+en:        Reports your ships with a mine friendly code whose mission does not match or that have no fuel: “S-NoSweep” for the code msc without the mission “sweep mines”, “S-NoLayM.” for the codes md… and mi… without the mission “lay mines” (for the Crystals also web mines).
+effect.de: Rote Zeilen „S-NoSweep“ / „S-NoLayM.“.
+effect.en: Red lines “S-NoSweep” / “S-NoLayM.”.
+
+== Ships/S-Clone
+type:      onoff
+default:   On
+short.de:  S-Clone: Klonen mit Code cln prüfen
+short.en:  S-Clone: check cloning with code cln
+de:        Für Schiffe mit dem Freundcode „cln“ prüft VPA64, ob das Klonen an der Sternenbasis klappt. Grün „S-CloneOK“, sonst rot „S-NoCln_x“ mit dem Grund: M Mineralien fehlen, $ Geld fehlt, W Warp ist nicht 0, S Basis baut schon ein Schiff, - nicht das erste Klon-Schiff, L Tech der Basis zu niedrig, B keine/fremde Basis, P nicht über einem Planeten.
+en:        For ships with the friendly code “cln” VPA64 checks whether cloning at the starbase will work. Green “S-CloneOK”, otherwise red “S-NoCln_x” with the reason: M minerals missing, $ money missing, W warp not 0, S base already builds a ship, - not the first ship to clone, L base tech too low, B no/foreign base, P not over a planet.
+effect.de: Grüne oder rote Zeile je Klon-Schiff.
+effect.en: Green or red line per cloning ship.
+
+== Ships/S-Glorypop
+type:      onoff
+default:   On
+short.de:  S-GlryPOP: Glory Device mit Code pop
+short.en:  S-GlryPOP: glory device with code pop
+de:        Meldet Schiffe mit Glory Device, die den Freundcode „pop“ tragen – damit zündet das Gerät in diesem Zug.
+en:        Reports ships with a glory device that carry the friendly code “pop” – the device then goes off this turn.
+effect.de: Gelbe Zeile „S-GlryPOP“ als Erinnerung, ob das wirklich gewollt ist.
+effect.en: Yellow line “S-GlryPOP” as a reminder to check it is really intended.
+
+== Ships/S-Glorytrg
+type:      onoff
+default:   On
+short.de:  S-GlryTRG: Glory Device mit Code trg
+short.en:  S-GlryTRG: glory device with code trg
+de:        Meldet Schiffe mit Glory Device und dem Freundcode „trg“ (zündet, wenn ein Gegner kommt). Grün, wenn ein Gegner als Ziel gesetzt ist oder die Mission passt, sonst rot.
+en:        Reports ships with a glory device and the friendly code “trg” (goes off when an enemy arrives). Green if an enemy is set as target or the mission fits, otherwise red.
+effect.de: Grüne oder rote Zeile „S-GlryTRG“.
+effect.en: Green or red line “S-GlryTRG”.
+
+# ---------------------------------------------------------------------------
+@group Schiffe: Gefahren bei planets.nu | Ships: hazards on planets.nu
+# ---------------------------------------------------------------------------
+
+== Ships/S-Stellar
+type:      onoff
+default:   On
+short.de:  S-Stellar: Kurs endet in Stern, Schwarzem Loch …
+short.en:  S-Stellar: course ends in a star, black hole …
+de:        Nur planets.nu: meldet eigene Schiffe, deren Kurs in einem Stern, einem Schwarzen Loch oder einer Trümmerscheibe endet, wo das Schiff zerstört würde. Außerdem „S-NoMines“, wenn ein Schiff dort Minen legen soll, wo keine liegen können.
+en:        planets.nu only: reports your ships whose course ends in a star, a black hole or a debris disk where the ship would be destroyed. Also “S-NoMines” if a ship is to lay mines where none can lie.
+effect.de: Rote Zeile „S-Stellar“, gelbe Zeile „S-NoMines“.
+effect.en: Red line “S-Stellar”, yellow line “S-NoMines”.
+
+== Ships/S-Radiation
+type:      onoff
+default:   On
+short.de:  S-Rad: Strahlung am Ziel
+short.en:  S-Rad: radiation at the destination
+de:        Nur planets.nu: meldet eigene Schiffe, die am Ziel der Strahlung eines Sterns ausgesetzt sind und dadurch Besatzung verlieren.
+en:        planets.nu only: reports your ships that are exposed to a star’s radiation at their destination and lose crew because of it.
+effect.de: Zeile „S-Rad“: gelb bei Verlusten, rot, wenn die ganze Besatzung stirbt (Geisterschiff).
+effect.en: Line “S-Rad”: yellow for losses, red if the whole crew dies (ghost ship).
+
+== Ships/S-Wormhole
+type:      onoff
+default:   On
+short.de:  S-Worm: Wurmloch ohne Eingang oder instabil
+short.en:  S-Worm: wormhole without entry or unstable
+de:        Nur planets.nu: meldet eigene Schiffe, die in ein Wurmloch fliegen wollen, das keinen bekannten Eingang hat oder instabil ist.
+en:        planets.nu only: reports your ships that want to enter a wormhole which has no known entry or is unstable.
+effect.de: Zeile „S-Worm“: rot ohne Eingang, gelb bei instabilem Wurmloch.
+effect.en: Line “S-Worm”: red without entry, yellow for an unstable wormhole.
+
+# ---------------------------------------------------------------------------
+@group Rechenweise | Calculation
+# ---------------------------------------------------------------------------
+
+# Wirkungslos laut Code: NHappyChange/PlanetIncome erhalten den Wert, benutzen
+# ihn aber nicht (Pillage und RGA werden immer mitgerechnet).
+== Setup/Accurate Pill/RGA
+type:      onoff
+default:   Off
+short.de:  Plündern/RGA genau rechnen (derzeit ohne Wirkung)
+short.en:  Exact pillage/RGA calculation (currently no effect)
+de:        War dafür gedacht, ob die Steuer- und Zufriedenheitsprüfung Schiffe über dem Planeten mit Plündern (Pillage) oder RGA mitrechnet. VPA64 rechnet sie inzwischen immer mit; der Schalter ändert nichts.
+en:        Was meant to decide whether the tax and happiness checks include ships above the planet doing pillage or RGA. VPA64 now always includes them; the switch changes nothing.
+effect.de: Keine.
+effect.en: None.
+
+# Wirkungslos laut Code: die Ionensturm-Pruefung in MyMax laeuft immer
+# ("{Check Ship in IonStorm - (not CMistakes.ion)}" ist nur Kommentar).
+== Setup/S-IonStorm
+type:      onoff
+default:   Off
+short.de:  Ionensturm-Prüfung (derzeit ohne Wirkung)
+short.en:  Ion storm check (currently no effect)
+de:        War als Schalter für die Ionensturm-Meldungen gedacht. VPA64 meldet Schiffe in oder vor Ionenstürmen (S-Drag, S-DragFix, S-DANGER, S-IonIn, S-Ionstrm) und gefährliche Stürme (I-Drag, I-Cloud) inzwischen immer.
+en:        Was meant as a switch for the ion storm messages. VPA64 now always reports ships in or heading into ion storms (S-Drag, S-DragFix, S-DANGER, S-IonIn, S-Ionstrm) and dangerous storms (I-Drag, I-Cloud).
+effect.de: Keine.
+effect.en: None.

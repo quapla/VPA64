@@ -110,7 +110,7 @@ use IO::Handle;
 use IO::Socket;
 use bytes;              # without this, perl 5.6.1 doesn't correctly read Unicode stuff
 
-my $VERSION = "0.4.27";
+my $VERSION = "0.4.37";
 our $g_uploadFailed = 0;            # 0.4.24: the orders were not accepted by the server
 our %g_hullPic;                     # 0.4.21: planets.nu hull id => picture number in RESOURCE.PLN
 our %g_base11;                      # 0.4.14: planet id => [launchers, torpedoes, old launchers, old torpedoes] of type 11
@@ -122,6 +122,7 @@ my $USE_Planets = 2047;    # VPA64 4.0: reads as many planets as the file has (w
 
 # Initialisation
 stateSet('api', 'api.planets.nu');
+my $opt_anyturn = 0;
 stateLoad();
 
 # Parse arguments
@@ -134,6 +135,9 @@ while (@ARGV) {
         shift @ARGV;
     } elsif ($ARGV[0] =~ /^--?drop[-_]?mines=(\d+)/) {
         stateSet('dropmines', $1);
+        shift @ARGV;
+    } elsif ($ARGV[0] =~ /^--?anyturn$/) {         # 0.4.33: take the turn the server sends
+        $opt_anyturn = 1;
         shift @ARGV;
     } elsif ($ARGV[0] =~ /^--?root=(.*)/) {
         $opt_rootDir = $1;
@@ -185,6 +189,9 @@ if ($cmd eq 'help') {
     if ($1 ne '1' && -s "VPA64CHAT.OUT") {     # 0.4.25: messages written in VPA64
         mktSendMessages(jsonParse(readFile($opt_rst)));
     }
+    if ($1 ne '1') {                           # 0.4.33: the outbox of VPA64 (F3, MESSn.DAT)
+        mktSendOutbox(jsonParse(readFile($opt_rst)));
+    }
 #endif
 #if CMD_DUMP
 } elsif ($cmd =~ /^dump([12]?)$/) {
@@ -206,6 +213,8 @@ if ($cmd eq 'help') {
     stateCheckReply($parsedReply);
     makeVPA64NuFile($parsedReply);
     makeVPA64ChatFile($parsedReply);     # 0.4.25
+} elsif ($cmd eq 'players') {
+    doPlayers();                        # 0.4.32: VPA64PLAYERS.INI
 } elsif ($cmd eq 'runhost') {
     doRunHost();
 } elsif ($cmd eq 'ready') {
@@ -260,6 +269,7 @@ sub doHelp {
     print "  ready             mark the turn done (without running the host)\n";
     print "  nuini             write VPA64NU.INI again from the saved result\n";
     print "  activity          count the players' messages (for the VPA64 Suite)\n";
+    print "  players           fetch the public profiles of the players (VPA64PLAYERS.INI)\n";
 #endif
 #if CMD_SERVE
     print "  serve RST...      serve results locally\n";
@@ -546,6 +556,19 @@ sub doDownloadResult {
 
     print "Getting result...\n";
     $reply = httpCall("POST /game/loadturn HTTP/1.0\n", httpBuildQuery(@params));
+
+    # 0.4.33: an old turn asked for, but the server sent another one (planets.nu
+    # keeps no old turns of some games and sends the current one): stop, before
+    # the files of the turn we have are overwritten
+    if ($dtrn) {
+        my $chk = eval { jsonParse($reply->{BODY}) };
+        my $got = (ref($chk) eq 'HASH' && ref($chk->{rst}) eq 'HASH') ? ($chk->{rst}{settings}{turn} || 0) : 0;
+        if ($got != $dtrn && !$opt_anyturn) {
+            print STDERR "ERROR: turn $dtrn asked for, but planets.nu sent turn $got - nothing written\n";
+            print STDERR "       (--anyturn before the command takes it anyway).\n";
+            exit 3;
+        }
+    }
 
     print "Saving output...\n";
     open OUT, "> $opt_rst" or die "$opt_rst: $!\n";
@@ -1221,9 +1244,19 @@ sub doUnpack {
     my @msgs = (rstPackMessages($parsedReply, $player),
                 rstSynthesizeMessages($parsedReply, $player));
     unpWriteMessages("mdata$race.dat", @msgs);
+    nuInboxPlayer($parsedReply, $race, 'unpack');      # 0.4.35: player messages also in the inbox (F3)
+    if (open(my $flg, ">", "VPA64CP437.FLG")) { print $flg "c2nu 0.4.36: the game files are in code page 437\r\n"; close $flg; }
 
-    # FIXME: save outgoing messages
-    unpWriteFile("mess$race.dat", "\0\0");
+    # 0.4.33: an outbox with messages not sent yet stays (they go with the next
+    # maketurn); otherwise a new, empty one
+    my $keepOut = 0;
+    if (open(my $mo, "<", "mess$race.dat")) {
+        binmode $mo; my $cnt = '';
+        read($mo, $cnt, 2); close $mo;
+        $keepOut = (length($cnt) == 2 && unpack('v', $cnt) > 0);
+    }
+    if ($keepOut) { print "Keeping mess$race.dat - messages there are not sent yet.\n"; }
+    else { unpWriteFile("mess$race.dat", "\0\0"); }
 
     # GEN
     unpWriteFile("gen$race.dat", unpPackGen($parsedReply, $player,
@@ -2039,8 +2072,7 @@ sub makeVPA64ChatFile {
         my $x = shift; $x = "" unless defined $x;
         $x =~ s/<br\s*\/?>/ \/ /gi; $x =~ s/<[^>]*>//g;
         $x =~ s/&amp;/&/g; $x =~ s/&lt;/</g; $x =~ s/&gt;/>/g; $x =~ s/&quot;/"/g; $x =~ s/&#39;/'/g;
-        $x = utf8ToLatin1($x);
-        $x =~ s/[\xC4-\xFF][\x80-\xBF]+/?/g;            # what Latin-1 cannot show
+        # 0.4.36: the text is code page 437 already (jsonParse1)
         $x =~ s/[\r\n\t]+/ /g; $x =~ s/ +/ /g; $x =~ s/^ //; $x =~ s/ $//;
         $x;
     };
@@ -2074,8 +2106,15 @@ sub makeVPA64ChatFile {
     $add->($_) foreach (@$act);
     foreach my $m (@{$rst->{mymessages} || []}) {
         next unless ref($m) eq 'HASH';
+        # 0.4.33: ownerid = the receiver, target = the writer; written by us
+        # (target = us, the copy of the receiver) means "from us to ownerid"
+        my $dir = 'I';
         my $race = rstMapOwnerToRace($parsedReply, $m->{target} || 0) || 0;
-        push @lines, join("\t", 'm' . (($m->{id} || 0) + 0), ($m->{turn} || 0) + 0, '', 'I', $race,
+        if (($m->{target} || 0) == ($me->{id} || -1) && ($m->{ownerid} || 0) != ($me->{id} || -1)) {
+            $dir = 'O';
+            $race = rstMapOwnerToRace($parsedReply, $m->{ownerid} || 0) || 0;
+        }
+        push @lines, join("\t", 'm' . (($m->{id} || 0) + 0), ($m->{turn} || 0) + 0, '', $dir, $race,
                           $clean->(($m->{headline} || '') . ': ' . ($m->{body} || '')));
     }
     open(my $out, ">", "VPA64CHAT.TXT") or do { print "WARNING: cannot write VPA64CHAT.TXT: $!\n"; return; };
@@ -2086,6 +2125,115 @@ sub makeVPA64ChatFile {
         print $out $_, $nl;
     }
     close $out;
+}
+
+# 0.4.35: the messages players write (planets.nu "activity") come only through
+# the activity list, not with the result's messages - so far they were only in
+# VPA64CHAT.TXT (Alt-D).  They go into the inbox mdata<race>.dat as well, so the
+# message reader (F3) shows every message.  unpack: the messages of this turn
+# and of the turn before (like VGAP, where a message written in turn N arrives
+# with turn N+1); activity: new ones of the current turn.  Each one ends with
+# "NU message #id", so none is added twice.
+# 0.4.35: typographic quotes, dashes and the ellipsis (UTF-8) as plain
+# characters - Latin-1 has none of them, so far they became '?'
+sub nuTypo {
+    my $x = shift;
+    $x =~ s/\xE2\x80[\x98\x99\xB2]/'/g;
+    $x =~ s/\xE2\x80[\x9C\x9D\x9E\xB3]/"/g;
+    $x =~ s/\xE2\x80[\x90-\x95]/-/g;
+    $x =~ s/\xE2\x80\xA6/.../g;
+    $x =~ s/\xC2\xA0/ /g;
+    $x;
+}
+
+sub nuInboxPlayer {
+    my ($parsedReply, $race, $mode) = @_;
+    my $rst = $parsedReply->{rst};
+    return unless ref($rst) eq 'HASH' && $race;
+    my $turn = ($rst->{settings}{turn} || 0) + 0;
+    my $me = $rst->{player} || {};
+    my (%who);
+    foreach my $pl (@{$rst->{players} || []}) {
+        next unless ref($pl) eq 'HASH' && $pl->{accountid};
+        my $r = rstMapOwnerToRace($parsedReply, $pl->{id}) || 0;
+        my $rn = rstMapOwnerToRaceName($parsedReply, $pl->{raceid} || 0); $rn =~ s/^\s+|\s+$//g;
+        $who{$pl->{accountid}} = [$r, $rn, $pl->{username} || ''];
+    }
+    my @items;
+    my $walk; $walk = sub {
+        my $it = shift;
+        return unless ref($it) eq 'HASH';
+        push @items, $it if ($it->{sourcetype} || 0) == 1 && ($it->{sourceid} || 0) != ($me->{accountid} || -1);
+        $walk->($_) foreach (@{$it->{_replies} || []});
+    };
+    my $act = $parsedReply->{activity};
+    $act = $act->{activity} if ref($act) eq 'HASH';
+    $act = [] unless ref($act) eq 'ARRAY';
+    $walk->($_) foreach (@$act);
+    my $minTurn = ($mode eq 'unpack') ? $turn - 1 : $turn;
+    @items = grep { my $t = ($_->{turn} || 0) + 0; $t >= $minTurn && $t <= $turn } @items;
+    return unless @items;
+    # the inbox as it is
+    my $fname = "mdata$race.dat";
+    my @raw;
+    if (open(my $in, "<", $fname)) {
+        binmode $in; local $/; my $d = <$in>; close $in;
+        my $n = length($d) >= 2 ? unpack('v', substr($d, 0, 2)) : 0;
+        for (my $i = 0; $i < $n; ++$i) {
+            my ($o, $l) = unpack('Vv', substr($d, 2 + 6 * $i, 6));
+            push @raw, substr($d, $o - 1, $l) if $o >= 1 && $o - 1 + $l <= length($d);
+        }
+    }
+    my %have;
+    foreach my $m (@raw) {
+        my $t = join('', map { chr((ord($_) - 13) & 255) } split(//, $m));
+        $have{$1} = 1 while $t =~ /NU message #(\d+)/g;
+    }
+    my @new;
+    foreach my $it (sort { ($a->{id} || 0) <=> ($b->{id} || 0) } @items) {
+        my $id = ($it->{id} || 0) + 0;
+        next if !$id || $have{$id}++;
+        my ($fr, $frn, $fu) = @{$who{$it->{sourceid} || 0} || [0, '?', '']};
+        my $date = $it->{dateadded} || ''; $date =~ s/T/ /; $date =~ s/:\d\d(\.\d+)?$//;
+        my $body = $it->{message} || '';                  # 0.4.36: code page 437 already
+        $body =~ s/<br\s*\/?>/\n/gi; $body =~ s/<[^>]*>//g;
+        $body =~ s/&amp;/&/g; $body =~ s/&lt;/</g; $body =~ s/&gt;/>/g; $body =~ s/&quot;/"/g; $body =~ s/&#39;/'/g;
+        # 0.4.36: other entities (&#252; &uuml; ...) as code page 437
+        my %ent = (auml=>0xE4, ouml=>0xF6, uuml=>0xFC, Auml=>0xC4, Ouml=>0xD6, Uuml=>0xDC, szlig=>0xDF, nbsp=>0x20);
+        $body =~ s/&(\w+);/exists $ent{$1} ? latin1ToCp437(chr($ent{$1})) : "&$1;"/ge;
+        $body =~ s/&#(\d+);/my $c = $1; $c < 256 ? latin1ToCp437(chr($c)) : '?'/ge;
+        # VPA64 shows at most 20 lines of 40 characters per message: a long
+        # one is split into parts (1/n), (2/n) ... with the same heading
+        my @body;
+        foreach my $l (split(/\n/, $body)) {
+            foreach my $w (split(/\n/, rstFormatMessage($l))) {
+                $w =~ s/^\s+|\s+$//g;
+                while (length($w) > 40) { push @body, substr($w, 0, 40); $w = substr($w, 40); }
+                push @body, $w;
+            }
+        }
+        shift @body while @body && $body[0] eq '';
+        pop @body while @body && $body[-1] eq '';
+        my $per = 12;                       # 20 lines - 6 heading - 2 for the mark
+        my $parts = int((@body + $per - 1) / $per) || 1;
+        for (my $p = 1; $p <= $parts; ++$p) {
+            my $part = $parts > 1 ? " ($p/$parts)" : '';
+            my @l = (sprintf("(-r%X000)<<< Subspace Message >>>", $fr > 0 && $fr < 16 ? $fr : 0), '',
+                     "From: $frn" . ($fu ne '' ? " ($fu)" : ''),
+                     "To  : " . ((($it->{scope} || 0) == 3) ? "you" : "all players"),
+                     "Turn $it->{turn}" . ($date ne '' ? ", $date" : '') . $part, '',
+                     @body[($p - 1) * $per .. ($p * $per > @body ? $#body : $p * $per - 1)],
+                     '', "NU message #$id$part");
+            push @new, rstEncryptMessage(join("\n", map { substr($_, 0, 40) } @l));
+        }
+    }
+    return unless @new;
+    unpWriteMessages($fname, @raw, @new);
+    # VPA64 remembers the number of messages of the turn in VPA64MSG.DAT and
+    # writes it back into the inbox when it starts; without that cache it
+    # counts again (as at the first start of every turn)
+    unlink "VPA64MSG.DAT", "vpa64msg.dat";
+    print "Inbox: " . scalar(@new) . " player message(s) added to $fname\n";
 }
 
 # 0.4.25: messages written in VPA64 (VPA64CHAT.OUT: turn, race, text - tab
@@ -2102,9 +2250,15 @@ sub mktSendMessages {
         my ($turn, $race, $text) = split /\t/, $l, 3;
         next unless defined $text && $text ne '';
         my $to;
+        my $myid = $parsedReply->{rst}{player}{id} || 0;
+        my $all = ($race == rstMapOwnerToRace($parsedReply, $myid));     # 0.4.33: own row of VPA64 = to all
         foreach my $pl (@{$parsedReply->{rst}{players} || []}) {
             next unless ref($pl) eq 'HASH' && $pl->{id};
-            $to = $pl->{id} if rstMapOwnerToRace($parsedReply, $pl->{id}) == $race;
+            if ($all) {
+                $to = (defined $to ? "$to," : '') . $pl->{id} if $pl->{id} != $myid;
+            } else {
+                $to = $pl->{id} if rstMapOwnerToRace($parsedReply, $pl->{id}) == $race;
+            }
         }
         if (!defined $to) { print "Message to race $race: no such player, not sent.\n"; push @keep, $line; next; }
         my $reply = httpCall("POST /game/sendmessage HTTP/1.0\n",
@@ -2112,7 +2266,7 @@ sub mktSendMessages {
                                             playerid => stateGet('playerid'),
                                             apikey => stateGet('apikey'),
                                             to => "$to,",
-                                            body => latin1ToUtf8($text)));
+                                            body => cp437ToUtf8($text)));       # 0.4.36: VPA64 writes code page 437
         my $r = jsonParse($reply->{BODY});
         if (ref($r) eq 'HASH' && $r->{success}) {
             print "++ Message to player $to sent ++\n";
@@ -2129,6 +2283,97 @@ sub mktSendMessages {
     }
 }
 
+# 0.4.33: the outbox of VPA64 / VGA Planets (MESSn.DAT: word count, then per
+# message long offset (1-based), word length, word from, word to; text +13,
+# line end chr(26)).  Each message goes to its player as an in-game message;
+# sent ones also go to VPA64CHAT.SNT (the diplomacy screen), the outbox keeps
+# only those that failed.  Messages to the host (12) are not sent.
+# 0.4.34: the 40-character lines of a VGAP message as running text - a full line
+# (the next word would not have fit) goes on with the next one, a short line or an
+# empty one ends a paragraph
+sub nuReflow {
+    my $sep = shift;
+    my ($out, $prev) = ('', undef);
+    foreach my $l (@_) {
+        if (!defined $prev) { $out = $l; }
+        elsif ($l eq '') { $out .= $sep if $sep ne ' / '; }
+        else {
+            my ($w) = ($l =~ /^(\S+)/); $w = '' unless defined $w;
+            if ($prev ne '' && length($prev) + 1 + length($w) > 40) { $out .= ' ' . $l; }
+            else { $out .= $sep . $l; }
+        }
+        $prev = $l;
+    }
+    return $out;
+}
+
+sub mktSendOutbox {
+    my $parsedReply = shift;
+    my $myid = $parsedReply->{rst}{player}{id} || 0;
+    my $race = rstMapOwnerToRace($parsedReply, $myid);
+    my $fn = "mess$race.dat";
+    open(my $in, "<", $fn) or return;
+    binmode $in;
+    my $data = ''; { local $/; $data = <$in>; }
+    close $in;
+    return if length($data) < 2;
+    my $n = unpack('v', substr($data, 0, 2));
+    return unless $n > 0;
+    my $turn = $parsedReply->{rst}{settings}{turn} || 0;
+    my @keep; my $sent = 0;
+    for (my $i = 0; $i < $n; ++$i) {
+        my $hp = 2 + $i * 10;
+        last if $hp + 10 > length($data);
+        my ($ofs, $len, $from, $to) = unpack('Vvvv', substr($data, $hp, 10));
+        my $raw = substr($data, $ofs - 1, $len);
+        my $text = join('', map { $_ == 26 ? "\n" : chr(($_ - 13) & 255) } unpack('C*', $raw));
+        my @lines = split /\n/, $text;
+        # the header the message writer puts on top
+        while (@lines && ($lines[0] =~ /^\s*$/ || $lines[0] =~ /^\s*<</ ||
+                          $lines[0] =~ /^\s*(FROM|TO)\s*:/i || $lines[0] =~ /^\s*\(-[a-z0-9]+\)/i)) {
+            shift @lines;
+        }
+        s/\s+$// foreach @lines;
+        pop @lines while @lines && $lines[-1] eq '';
+        if (!@lines) { next; }
+        if ($to < 1 || $to > 11) { print "Outbox message $i to the host: not sent.\n"; next; }
+        my $pid;
+        foreach my $pl (@{$parsedReply->{rst}{players} || []}) {
+            next unless ref($pl) eq 'HASH' && $pl->{id};
+            $pid = $pl->{id} if rstMapOwnerToRace($parsedReply, $pl->{id}) == $to;
+        }
+        if (!defined $pid) { print "Outbox message to race $to: no such player, kept.\n"; push @keep, [$raw, $from, $to]; next; }
+        my $reply = httpCall("POST /game/sendmessage HTTP/1.0\n",
+                             httpBuildQuery(gameid => stateGet('gameid'),
+                                            playerid => stateGet('playerid'),
+                                            apikey => stateGet('apikey'),
+                                            to => "$pid,",
+                                            body => cp437ToUtf8(nuReflow("<br/>", @lines))));   # 0.4.36
+        my $res = jsonParse($reply->{BODY});
+        if (ref($res) eq 'HASH' && $res->{success}) {
+            print "++ Outbox message to player $pid sent ++\n";
+            $sent++;
+            if (open(my $snt, ">>", "VPA64CHAT.SNT")) {
+                print $snt $turn, "\t", $to, "\t", nuReflow(' / ', @lines), "\r\n";
+                close $snt;
+            }
+        } else {
+            print "++ Outbox message to player $pid failed ++ ",
+                  (ref($res) eq 'HASH' && defined $res->{error} ? $res->{error} : ''), "\n";
+            push @keep, [$raw, $from, $to];
+        }
+    }
+    # the outbox keeps the ones that failed
+    my $body = ''; my $head = pack('v', scalar(@keep));
+    my $pos = 2 + 10 * @keep + 1;
+    foreach my $k (@keep) {
+        $head .= pack('Vvvv', $pos, length($k->[0]), $k->[1], $k->[2]);
+        $body .= $k->[0]; $pos += length($k->[0]);
+    }
+    if (open(my $out, ">", $fn)) { binmode $out; print $out $head, $body; close $out; }
+    print "Outbox: $sent message(s) sent", (@keep ? ", " . scalar(@keep) . " kept" : ""), ".\n" if $sent || @keep;
+}
+
 # 0.4.25: "activity --brief" for the VPA64 Suite: is there a new message?
 sub doActivity {
     my $reply = httpCall("POST /account/ingameactivity HTTP/1.0\n",
@@ -2140,10 +2385,13 @@ sub doActivity {
     $list = $list->{activity} if ref($list) eq 'HASH';
     if (ref($list) ne 'ARRAY') { print "++ Did not get a valid result ++\n"; return; }
     my ($max, $n, $priv) = (0, 0, 0);
+    # 0.4.33: one's own messages are not new ones - they do not count
+    my $saved = (-s $opt_rst) ? eval { jsonParse(readFile($opt_rst)) } : undef;
+    my $myacc = (ref($saved) eq 'HASH' && ref($saved->{rst}) eq 'HASH') ? ($saved->{rst}{player}{accountid} || -1) : -1;
     my $count; $count = sub {
         my $it = shift;
         return unless ref($it) eq 'HASH';
-        if (($it->{sourcetype} || 0) == 1) {
+        if (($it->{sourcetype} || 0) == 1 && ($it->{sourceid} || 0) != $myacc) {
             $n++;
             $priv++ if ($it->{scope} || 0) == 3;
             $max = $it->{id} if ($it->{id} || 0) > $max;
@@ -2153,12 +2401,10 @@ sub doActivity {
     $count->($_) foreach (@$list);
     # refresh VPA64CHAT.TXT from the saved result plus the fresh messages; the
     # game files and the orders in them stay untouched
-    if (-s $opt_rst) {
-        my $saved = eval { jsonParse(readFile($opt_rst)) };
-        if (ref($saved) eq 'HASH' && ref($saved->{rst}) eq 'HASH') {
-            $saved->{activity} = $list;
-            makeVPA64ChatFile($saved);
-        }
+    if (ref($saved) eq 'HASH' && ref($saved->{rst}) eq 'HASH') {
+        $saved->{activity} = $list;
+        makeVPA64ChatFile($saved);
+        nuInboxPlayer($saved, rstMapOwnerToRace($saved, $saved->{rst}{player}{id}), 'activity');   # 0.4.35
     }
     print "activity.count=$n\n";
     print "activity.private=$priv\n";
@@ -2182,6 +2428,7 @@ sub makeVPA64NuFile {
     print $out "Turn = $set->{turn}$nl";
     print $out "Player = $rst->{player}{id}$nl";
     print $out "Race = $rst->{player}{raceid}$nl";
+    print $out "NuIniFormat = 31$nl";        # 0.4.31: the VPA64 Suite writes the file again when this is missing or older
     my $race = asearch($rst->{races}, 'id', $rst->{player}{raceid});
     print $out "RaceHulls = ", (defined($race) && defined($race->{hulls}) ? $race->{hulls} : ""), $nl;
     print $out "Artifacts = ", (ref($rst->{artifacts}) eq 'ARRAY' ? scalar(@{$rst->{artifacts}}) : 0), $nl;
@@ -2190,6 +2437,12 @@ sub makeVPA64NuFile {
     # 5 all planets, 6 no winner, 7 last players standing, 8 victory score
     print $out "WinCondition = ", ($rst->{game}{wincondition} || 0) + 0, $nl;
     print $out "MyPP = ", ($rst->{player}{prioritypoints} || 0) + 0, $nl;      # 0.4.25: own priority points
+    # 0.4.33: the game list of the server and the turn delivered disagree
+    print $out "ServerTurn = ", ($rst->{game}{turn} || 0) + 0, $nl;
+    if (($rst->{game}{turn} || 0) && ($set->{turn} || 0) && $rst->{game}{turn} != $set->{turn}) {
+        print "WARNING: planets.nu delivered turn $set->{turn}, but lists the game at turn $rst->{game}{turn}.\n";
+        print "         The turn may be incomplete (e.g. own ships missing) - load it again later.\n";
+    }
     # 0.4.12: next host run.  planets.nu sends 'nexthost' and 'lastloadeddate'
     # (= the server's clock at the moment of this download) in server time.
     # Their difference is the time left; added to this computer's clock it
@@ -2324,8 +2577,8 @@ sub makeVPA64NuFile {
         print $out "$_ = $line{$_}$nl" foreach sort { $a <=> $b } keys %line;
 
         # 0.4.13: hull abilities that change combat (taken from the 'special' text)
-        #   G gravitonic   E elusive   S squadron   P planet immunity
-        print $out "${nl}; hull number in VPA64 = abilities: G gravitonic, E elusive, S squadron, P planet immunity$nl";
+        #   G gravitonic   E elusive   S squadron   P planet immunity   I interdictor (0.4.28)
+        print $out "${nl}; hull number in VPA64 = abilities: G gravitonic, E elusive, S squadron, P planet immunity, I interdictor$nl";
         print $out "[HULLFLAGS]$nl";
         my %flag;
         foreach my $h (@{$rst->{hulls}}) {
@@ -2337,9 +2590,83 @@ sub makeVPA64NuFile {
             $f .= 'E' if $sp =~ /\bElusive\b/i;
             $f .= 'S' if $sp =~ /\bSquadron\b/i;
             $f .= 'P' if $sp =~ /\bPlanet Immunity\b/i;
+            $f .= 'I' if $sp =~ /\bInterdict/i;        # 0.4.28: Aggregator Class Interdictor
             $flag{$slot} = $f if $f ne '';
         }
         print $out "$_ = $flag{$_}$nl" foreach sort { $a <=> $b } keys %flag;
+
+        # 0.4.29: the names of the abilities as a short note (VPA64 4.1.30 shows it
+        # under the hull in blue): the part of 'special' before " - "
+        print $out "${nl}; hull number in VPA64 = names of the special abilities$nl";
+        print $out "[HULLSPECIAL]$nl";
+        my %spec;
+        foreach my $h (@{$rst->{hulls}}) {
+            my $slot = $h->{id} <= 105 ? $h->{id} : stateGet($h->{id});
+            next if !defined($slot) || $slot eq '';
+            my $sp = defined($h->{special}) ? $h->{special} : '';
+            $sp =~ s/[\r\n;=]/ /g;
+            $sp =~ s/[^\x20-\x7e]//g;
+            $sp =~ s/^\s+|\s+$//g;
+            next if $sp eq '' && !$h->{cancloak};
+            my $t = ($sp =~ /^(.{1,60}?)\s+-\s/) ? $1 : $sp;
+            # 0.4.31: cloaking is no 'special' text at planets.nu but a flag
+            if ($h->{cancloak} && $t !~ /\bCloak\b/) {
+                $t = $t eq '' ? 'Cloak' : "Cloak, $t";
+            }
+            $t = substr($t, 0, 40);
+            $spec{$slot} = $t;
+        }
+        print $out "$_ = $spec{$_}$nl" foreach sort { $a <=> $b } keys %spec;
+
+        # 0.4.37: planets.nu's whole text of the abilities of each hull (VPA64 4.1.52
+        # shows it with the white letter of an ability in the build screen)
+        print $out "${nl}; hull number in VPA64 = planets.nu's text of the special abilities$nl";
+        print $out "[HULLSPECIALTEXT]$nl";
+        my %stxt;
+        foreach my $h (@{$rst->{hulls}}) {
+            my $slot = $h->{id} <= 105 ? $h->{id} : stateGet($h->{id});
+            next if !defined($slot) || $slot eq '';
+            my $sp = defined($h->{special}) ? $h->{special} : '';
+            $sp =~ s/[\r\n;=]/ /g;
+            $sp =~ s/[^\x20-\x7e]//g;
+            $sp =~ s/\s+/ /g;
+            $sp =~ s/^\s+|\s+$//g;
+            next if $sp eq '';
+            $stxt{$slot} = substr($sp, 0, 250);
+        }
+        print $out "$_ = $stxt{$_}$nl" foreach sort { $a <=> $b } keys %stxt;
+
+        # 0.4.30: all hulls each race may build (planets.nu 'races' -> 'hulls'), in
+        # the order of planets.nu, as places in HULLSPEC.DAT - VPA64 4.1.31 shows them
+        # with Shift-B and R in the build screen (only to look at)
+        print $out "${nl}; race = all hulls the race may build (places in HULLSPEC.DAT)$nl";
+        print $out "[RACEHULLS]$nl";
+        if (ref($rst->{races}) eq 'ARRAY') {
+            foreach my $r (sort { $a->{id} <=> $b->{id} } @{$rst->{races}}) {
+                next if !$r->{id} || $r->{id} > 12;
+                next if !defined($r->{hulls}) || $r->{hulls} eq '';
+                my (@l, %seen);
+                foreach my $id (split /\s*,\s*/, $r->{hulls}) {
+                    next if $id !~ /^\d+$/;
+                    my $slot = $id <= 105 ? $id : stateGet($id);
+                    next if !defined($slot) || $slot eq '' || $seen{$slot}++;
+                    push @l, $slot;
+                }
+                print $out "$r->{id} = ", join(',', @l), $nl if @l;
+            }
+        }
+    }
+
+    # 0.4.30: the user names of the players
+    print $out "${nl}; player = user name$nl";
+    print $out "[PLAYERS]$nl";
+    if (ref($rst->{players}) eq 'ARRAY') {
+        foreach my $p (sort { $a->{id} <=> $b->{id} } @{$rst->{players}}) {
+            my $n = defined($p->{username}) ? $p->{username} : '';
+            $n =~ s/[\r\n;=]/ /g;
+            $n =~ s/[^\x20-\x7e]/?/g;
+            print $out "$p->{id} = ", substr($n, 0, 20), $nl;
+        }
     }
 
     # 0.4.15: stellar cartography for the map of VPA64 4.1.1
@@ -3481,7 +3808,7 @@ sub rstEncryptMessage {
         if ($ch eq "\n") {
             $result .= chr(26);
         } else {
-            $result .= chr(ord($ch) + 13);
+            $result .= chr((ord($ch) + 13) & 255);      # 0.4.36: wrap high code page 437 bytes
         }
     }
     $result;
@@ -4279,7 +4606,7 @@ sub mktPack {
         $result .= "|||" unless $first;
         $result .= $key;
         $result .= ":::";
-        $result .= latin1ToUtf8($value);
+        $result .= cp437ToUtf8(nuFilesCp437() ? $value : latin1ToCp437($value));   # 0.4.36
         $first = 0;
     }
     $result;
@@ -4467,6 +4794,273 @@ sub doStatus {
 
 ######################################################################
 #
+#  0.4.32: player profiles from planets.nu (VPA64PLAYERS.INI)
+#
+######################################################################
+
+# planets.nu 'countryid' - the classic alphabetic country list
+# (73 France, 80 Germany, 227 Ukraine, 229 United Kingdom, 230 United States)
+our @plCountries; BEGIN { @plCountries = ('',
+ 'Afghanistan','Albania','Algeria','American Samoa','Andorra','Angola','Anguilla',
+ 'Antarctica','Antigua and Barbuda','Argentina','Armenia','Aruba','Australia',
+ 'Austria','Azerbaijan','Bahamas','Bahrain','Bangladesh','Barbados','Belarus',
+ 'Belgium','Belize','Benin','Bermuda','Bhutan','Bolivia','Bosnia and Herzegovina',
+ 'Botswana','Bouvet Island','Brazil','British Indian Ocean Territory','Brunei',
+ 'Bulgaria','Burkina Faso','Burundi','Cambodia','Cameroon','Canada','Cape Verde',
+ 'Cayman Islands','Central African Republic','Chad','Chile','China',
+ 'Christmas Island','Cocos Islands','Colombia','Comoros','Congo','Congo (DR)',
+ 'Cook Islands','Costa Rica','Cote d\'Ivoire','Croatia','Cuba','Cyprus',
+ 'Czech Republic','Denmark','Djibouti','Dominica','Dominican Republic','Ecuador',
+ 'Egypt','El Salvador','Equatorial Guinea','Eritrea','Estonia','Ethiopia',
+ 'Falkland Islands','Faroe Islands','Fiji','Finland','France','French Guiana',
+ 'French Polynesia','French Southern Territories','Gabon','Gambia','Georgia',
+ 'Germany','Ghana','Gibraltar','Greece','Greenland','Grenada','Guadeloupe','Guam',
+ 'Guatemala','Guernsey','Guinea','Guinea-Bissau','Guyana','Haiti',
+ 'Heard and McDonald Islands','Holy See','Honduras','Hong Kong','Hungary',
+ 'Iceland','India','Indonesia','Iran','Iraq','Ireland','Isle of Man','Israel',
+ 'Italy','Jamaica','Japan','Jersey','Jordan','Kazakhstan','Kenya','Kiribati',
+ 'Korea (North)','Korea (South)','Kuwait','Kyrgyzstan','Laos','Latvia','Lebanon',
+ 'Lesotho','Liberia','Libya','Liechtenstein','Lithuania','Luxembourg','Macau',
+ 'Macedonia','Madagascar','Malawi','Malaysia','Maldives','Mali','Malta',
+ 'Marshall Islands','Martinique','Mauritania','Mauritius','Mayotte','Mexico',
+ 'Micronesia','Moldova','Monaco','Mongolia','Montenegro','Montserrat','Morocco',
+ 'Mozambique','Myanmar','Namibia','Nauru','Nepal','Netherlands',
+ 'Netherlands Antilles','New Caledonia','New Zealand','Nicaragua','Niger',
+ 'Nigeria','Niue','Norfolk Island','Northern Mariana Islands','Norway','Oman',
+ 'Pakistan','Palau','Palestinian Territory','Panama','Papua New Guinea',
+ 'Paraguay','Peru','Philippines','Pitcairn','Poland','Portugal','Puerto Rico',
+ 'Qatar','Reunion','Romania','Russia','Rwanda','Saint Helena',
+ 'Saint Kitts and Nevis','Saint Lucia','Saint Pierre and Miquelon',
+ 'Saint Vincent and the Grenadines','Samoa','San Marino','Sao Tome and Principe',
+ 'Saudi Arabia','Senegal','Serbia','Seychelles','Sierra Leone','Singapore',
+ 'Slovakia','Slovenia','Solomon Islands','Somalia','South Africa',
+ 'South Georgia','Spain','Sri Lanka','Sudan','Suriname','Svalbard and Jan Mayen',
+ 'Swaziland','Sweden','Switzerland','Syria','Taiwan','Tajikistan','Tanzania',
+ 'Thailand','Timor-Leste','Togo','Tokelau','Tonga','Trinidad and Tobago',
+ 'Tunisia','Turkey','Turkmenistan','Turks and Caicos Islands','Tuvalu','Uganda',
+ 'Ukraine','United Arab Emirates','United Kingdom','United States',
+ 'US Minor Outlying Islands','Uruguay','Uzbekistan','Vanuatu','Venezuela',
+ 'Vietnam','Virgin Islands (British)','Virgin Islands (US)','Wallis and Futuna',
+ 'Western Sahara','Yemen','Zambia','Zimbabwe') }
+
+# main time zone of a country (winter time); several zones as a range
+our %plTz; BEGIN { %plTz = (
+ 'Germany'=>'UTC+1','Austria'=>'UTC+1','Switzerland'=>'UTC+1','France'=>'UTC+1',
+ 'Belgium'=>'UTC+1','Netherlands'=>'UTC+1','Luxembourg'=>'UTC+1','Italy'=>'UTC+1',
+ 'Spain'=>'UTC+1','Poland'=>'UTC+1','Czech Republic'=>'UTC+1','Slovakia'=>'UTC+1',
+ 'Hungary'=>'UTC+1','Slovenia'=>'UTC+1','Croatia'=>'UTC+1','Serbia'=>'UTC+1',
+ 'Denmark'=>'UTC+1','Sweden'=>'UTC+1','Norway'=>'UTC+1',
+ 'United Kingdom'=>'UTC+0','Ireland'=>'UTC+0','Portugal'=>'UTC+0','Iceland'=>'UTC+0',
+ 'Ukraine'=>'UTC+2','Finland'=>'UTC+2','Estonia'=>'UTC+2','Latvia'=>'UTC+2',
+ 'Lithuania'=>'UTC+2','Greece'=>'UTC+2','Romania'=>'UTC+2','Bulgaria'=>'UTC+2',
+ 'Israel'=>'UTC+2','Turkey'=>'UTC+3','Belarus'=>'UTC+3','Russia'=>'UTC+2..+12',
+ 'United States'=>'UTC-5..-10','Canada'=>'UTC-3.5..-8','Mexico'=>'UTC-6',
+ 'Brazil'=>'UTC-3','Argentina'=>'UTC-3','Chile'=>'UTC-3','Japan'=>'UTC+9',
+ 'Korea (South)'=>'UTC+9','China'=>'UTC+8','Taiwan'=>'UTC+8','Singapore'=>'UTC+8',
+ 'India'=>'UTC+5:30','Australia'=>'UTC+8..+10','New Zealand'=>'UTC+12',
+ 'South Africa'=>'UTC+2') }
+
+sub plGet {
+    my $path = shift;
+    my $reply = httpCall("GET $path HTTP/1.0\n", "", 1);
+    return undef if !$reply || !defined($reply->{BODY}) || $reply->{BODY} eq '';
+    my $r = eval { jsonParse($reply->{BODY}) };
+    return (ref($r) eq 'HASH') ? $r : undef;
+}
+
+sub plDays {
+    # days between two dates "YYYY-MM-DD"
+    my ($a, $b) = @_;
+    require Time::Local;
+    my @x = ($a =~ /^(\d+)-(\d+)-(\d+)/);
+    my @y = ($b =~ /^(\d+)-(\d+)-(\d+)/);
+    return 0 if @x < 3 || @y < 3 || $x[0] < 1970 || $y[0] < 1970;
+    my $ta = Time::Local::timegm(0,0,12,$x[2],$x[1]-1,$x[0]);
+    my $tb = Time::Local::timegm(0,0,12,$y[2],$y[1]-1,$y[0]);
+    return int(($tb - $ta) / 86400 + 0.5);
+}
+
+sub plClean {
+    my $s = shift;
+    $s = '' if !defined($s);
+    $s =~ s/[\r\n;=]/ /g;
+    $s =~ s/[^\x20-\x7e]/?/g;
+    $s =~ s/^\s+|\s+$//g;
+    $s;
+}
+
+our $plLastHist;
+
+# 0.4.33: the games one has played together with another player (both
+# histories), oldest first: "gameid,year,state,myrace,myrank,hisrace,hisrank,slots,name"
+sub plTogether {
+    my ($mine, $his, $skip) = @_;
+    my %m;
+    foreach my $e (@$mine) { my $id = $e->{gameid} || (ref($e->{game}) eq 'HASH' ? $e->{game}{id} : 0); $m{$id} = $e if $id; }
+    my @t;
+    foreach my $e (@$his) {
+        my $g = ref($e->{game}) eq 'HASH' ? $e->{game} : {};
+        my $id = $e->{gameid} || $g->{id} || 0;
+        next if !$id || $id == $skip || !exists $m{$id};
+        my $me = $m{$id};
+        my $gs = $g->{status} || 0;
+        my $state = (($me->{status} || 0) == 2) ? 'idropped' : (($e->{status} || 0) == 2) ? 'hedropped' :
+                    ($gs == 1 || $gs == 2) ? 'running' : 'finished';
+        my $year = substr($me->{datejoined} || $e->{datejoined} || '', 0, 4);
+        push @t, [$me->{datejoined} || '', join(',', $id, $year, $state, ($me->{raceid} || 0), ($me->{finishrank} || 0),
+                                               ($e->{raceid} || 0), ($e->{finishrank} || 0), ($g->{slots} || 0), plClean($g->{name}))];
+    }
+    map { $_->[1] } sort { $a->[0] cmp $b->[0] } @t;
+}
+
+sub plProfile {
+    # one player: returns the lines of his section (without the header)
+    my ($name, $race, $today) = @_;
+    my @l = ("Name = " . plClean($name), "Race = $race");
+    my $p = plGet("/account/loadprofile?username=" . httpEscape(cp437ToUtf8($name)));   # 0.4.36
+    if (!$p || !$p->{success} || ref($p->{account}) ne 'HASH' || !$p->{account}{id}) {
+        push @l, "Error = no profile";
+        return @l;
+    }
+    my $acc = $p->{account};
+    sleep 1;
+    my $h = plGet("/account/history?accountid=$acc->{id}");
+    my @hist = ($h && ref($h->{history}) eq 'ARRAY') ? @{$h->{history}} : ();
+    $plLastHist = \@hist;                # 0.4.33: for the games played together
+
+    my $country = ($acc->{countryid} && $acc->{countryid} < @plCountries) ? $plCountries[$acc->{countryid}] : '';
+    my $tz = ($country ne '' && exists $plTz{$country}) ? $plTz{$country} : '';
+    my $seen = substr($acc->{lastactivity} || '', 0, 10);
+    my $turns = $acc->{turns} || 0;
+    my $missed = $acc->{turnsmissed} || 0;
+    push @l, "Country = $country", "Tz = $tz",
+        "Joined = " . substr($acc->{dateadded} || '', 0, 10),
+        "LastSeen = $seen", "Turns = $turns", "Missed = $missed",
+        "Title = " . plClean($acc->{_title});
+
+    my ($games, $fin, $drop, $run, $wins, $pod, $psum, $pn) = (0) x 8;
+    my ($rg, $rf, $rbest, $rw) = (0) x 4;
+    my @glines;
+    foreach my $e (sort { ($b->{datejoined} || '') cmp ($a->{datejoined} || '') } @hist) {
+        my $g = ref($e->{game}) eq 'HASH' ? $e->{game} : {};
+        my $gs = $g->{status} || 0;
+        my $rank = $e->{finishrank} || 0;
+        my $slots = $g->{slots} || 0;
+        my $state;
+        $games++;
+        if (($e->{status} || 0) == 2) {
+            $drop++; $state = 'dropped';
+        } elsif ($gs == 1 || $gs == 2) {
+            $run++; $state = 'running';
+        } elsif ($gs == 3 && $rank > 0) {
+            $fin++; $state = 'finished';
+            $wins++ if $rank == 1;
+            $pod++ if $rank <= 3;
+            if ($slots > 1) {
+                my $v = 100 * ($slots - $rank) / ($slots - 1);
+                $v = 0 if $v < 0;
+                $v = 100 if $v > 100;
+                $psum += $v; $pn++;
+            }
+        } else {
+            $state = 'ended';
+        }
+        if (($e->{raceid} || 0) == $race) {
+            $rg++;
+            if ($state eq 'finished') {
+                $rf++;
+                $rw++ if $rank == 1;
+                $rbest = $rank if $rbest == 0 || $rank < $rbest;
+            }
+        }
+        push @glines, join(',', ($g->{id} || $e->{gameid} || 0), ($e->{raceid} || 0), $state,
+                           $rank, $slots, ($g->{turn} || 0), plClean($g->{name}))
+            if @glines < 12;
+    }
+    push @l, "Games = $games", "Finished = $fin", "Dropped = $drop", "Running = $run",
+        "Wins = $wins", "Podium = $pod", "AvgPlace = " . ($pn ? int($psum / $pn + 0.5) : 0),
+        "RaceGames = $rg", "RaceFinished = $rf", "RaceBest = $rbest", "RaceWins = $rw";
+
+    # stars
+    my $exp = $turns < 300 ? 0 : $turns < 1000 ? 1 : $turns < 3000 ? 2 : 3;
+    my $skill = 0;
+    if ($fin >= 3) {
+        $skill += 2 if $pod / $fin >= 0.6;
+        $skill += 1 if $pod / $fin >= 0.35 && $pod / $fin < 0.6;
+        $skill += 1 if $wins / $fin >= 0.3;
+        $skill = 2 if $skill > 2;
+    }
+    my $mp = $turns ? 100 * $missed / $turns : 0;
+    my $unrel = ($mp > 5 || $drop >= 2) ? 1 : 0;
+    my $stars = 1 + $exp + $skill - $unrel;
+    $stars = 1 if $stars < 1;
+    $stars = 5 if $stars > 5;
+
+    # verdict
+    my @v;
+    push @v, $turns < 300 ? 'Newcomer' : $turns < 1000 ? 'Some experience' : $turns < 3000 ? 'Experienced' : 'Veteran';
+    push @v, $mp < 2 ? 'very reliable' : $mp < 5 ? 'reliable' : 'misses turns';
+    push @v, "$drop drops" if $drop >= 2;
+    my $d = plDays($seen, $today);
+    push @v, $d <= 0 ? 'active today' : $d <= 3 ? 'active' : $d <= 10 ? "seen $d days ago" : "inactive $d days";
+    push @v, $rf == 0 ? 'new to this race' : $rw > 0 ? 'won with this race' : "this race: best $rbest";
+    my $verdict = join(', ', @v);
+    $verdict = substr($verdict, 0, 70);
+    push @l, "Stars = $stars", "Verdict = $verdict";
+    my $i = 0;
+    push @l, map { $i++; "G$i = $_" } @glines;
+    @l;
+}
+
+sub doPlayers {
+    my $parsedReply = jsonParse(readFile($opt_rst));
+    my $rst = $parsedReply->{rst};
+    die "No result in $opt_rst\n" if ref($rst) ne 'HASH';
+    my @t = gmtime(time);
+    my $today = sprintf("%04d-%02d-%02d", $t[5] + 1900, $t[4] + 1, $t[3]);
+    my $nl = "\r\n";
+    my @out = ("; VPA64 player profiles from planets.nu - written by c2nu.pl $VERSION players",
+               "; public profile data only; update: VPA64 Suite [I] (or perl c2nu.pl players)",
+               "[INFO]", "Date = $today", "Game = " . ($rst->{game}{id} || 0), "");
+    my $first = 1;
+    my (@sec, %hist);
+    my $myid = $rst->{player}{id} || 0;
+    foreach my $p (sort { $a->{id} <=> $b->{id} } @{$rst->{players} || []}) {
+        my $name = defined($p->{username}) ? $p->{username} : '';
+        my $race = $p->{raceid} || 0;
+        my @l;
+        if ($name eq '' || $name =~ /^dead/i) {
+            @l = ("Name = " . plClean($name), "Race = $race", "Error = no player");
+        } else {
+            sleep 1 unless $first;
+            $first = 0;
+            print "Profile of $name...\n";
+            $plLastHist = undef;
+            @l = plProfile($name, $race, $today);
+            $hist{$p->{id}} = $plLastHist if $plLastHist;
+        }
+        push @sec, [$p->{id}, \@l];
+    }
+    # 0.4.33: the games played together with each of the others
+    foreach my $s (@sec) {
+        my ($id, $l) = @$s;
+        if ($id != $myid && $hist{$id} && $hist{$myid}) {
+            my @t = plTogether($hist{$myid}, $hist{$id}, $rst->{game}{id} || 0);
+            push @$l, "Together = " . scalar(@t);
+            my $i = 0;
+            push @$l, map { $i++; "T$i = $_" } @t;
+        }
+        push @out, "[$id]", @$l, "";
+    }
+    open my $f, '>', 'VPA64PLAYERS.INI' or die "Cannot write VPA64PLAYERS.INI: $!\n";
+    binmode $f;
+    print $f join($nl, @out), $nl;
+    close $f;
+    print "VPA64PLAYERS.INI written.\n";
+}
+
+######################################################################
+#
 #  HTTP
 #
 ######################################################################
@@ -4605,17 +5199,57 @@ sub jsonParse {
     jsonParse1(\$str);
 }
 
+
+# 0.4.36: VPA64 works in the DOS code page 437 (its keyboard gives it, its fonts
+# show it); planets.nu in UTF-8.  Every string of the server is turned into
+# code page 437 when the JSON is read; what goes back (orders, names, messages,
+# profile names) is turned into UTF-8 again.  Before, Latin-1 was used: umlauts
+# showed as other letters in VPA64 and arrived wrong on planets.nu.
+our %nuL2C; BEGIN { %nuL2C = (0xA0=>' ', 0xA1=>chr(0xAD), 0xA2=>chr(0x9B), 0xA3=>chr(0x9C), 0xA4=>'?', 0xA5=>chr(0x9D), 0xA6=>'|', 0xA7=>'?', 0xA8=>'"', 0xA9=>'(c)', 0xAA=>chr(0xA6), 0xAB=>chr(0xAE), 0xAC=>chr(0xAA), 0xAD=>'-', 0xAE=>'(R)', 0xAF=>'-', 0xB0=>chr(0xF8), 0xB1=>chr(0xF1), 0xB2=>chr(0xFD), 0xB3=>'3', 0xB4=>"'", 0xB5=>chr(0xE6), 0xB6=>'?', 0xB7=>chr(0xFA), 0xB8=>',', 0xB9=>'1', 0xBA=>chr(0xA7), 0xBB=>chr(0xAF), 0xBC=>chr(0xAC), 0xBD=>chr(0xAB), 0xBE=>'3/4', 0xBF=>chr(0xA8), 0xC0=>'A', 0xC1=>'A', 0xC2=>'A', 0xC3=>'A', 0xC4=>chr(0x8E), 0xC5=>chr(0x8F), 0xC6=>chr(0x92), 0xC7=>chr(0x80), 0xC8=>'E', 0xC9=>chr(0x90), 0xCA=>'E', 0xCB=>'E', 0xCC=>'I', 0xCD=>'I', 0xCE=>'I', 0xCF=>'I', 0xD0=>'D', 0xD1=>chr(0xA5), 0xD2=>'O', 0xD3=>'O', 0xD4=>'O', 0xD5=>'O', 0xD6=>chr(0x99), 0xD7=>'x', 0xD8=>'O', 0xD9=>'U', 0xDA=>'U', 0xDB=>'U', 0xDC=>chr(0x9A), 0xDD=>'Y', 0xDE=>'?', 0xDF=>chr(0xE1), 0xE0=>chr(0x85), 0xE1=>chr(0xA0), 0xE2=>chr(0x83), 0xE3=>'a', 0xE4=>chr(0x84), 0xE5=>chr(0x86), 0xE6=>chr(0x91), 0xE7=>chr(0x87), 0xE8=>chr(0x8A), 0xE9=>chr(0x82), 0xEA=>chr(0x88), 0xEB=>chr(0x89), 0xEC=>chr(0x8D), 0xED=>chr(0xA1), 0xEE=>chr(0x8C), 0xEF=>chr(0x8B), 0xF0=>'d', 0xF1=>chr(0xA4), 0xF2=>chr(0x95), 0xF3=>chr(0xA2), 0xF4=>chr(0x93), 0xF5=>'o', 0xF6=>chr(0x94), 0xF7=>chr(0xF6), 0xF8=>'o', 0xF9=>chr(0x97), 0xFA=>chr(0xA3), 0xFB=>chr(0x96), 0xFC=>chr(0x81), 0xFD=>'y', 0xFE=>'?', 0xFF=>chr(0x98)); }
+our %nuC2U; BEGIN { %nuC2U = (0x80=>0x00C7, 0x81=>0x00FC, 0x82=>0x00E9, 0x83=>0x00E2, 0x84=>0x00E4, 0x85=>0x00E0, 0x86=>0x00E5, 0x87=>0x00E7, 0x88=>0x00EA, 0x89=>0x00EB, 0x8A=>0x00E8, 0x8B=>0x00EF, 0x8C=>0x00EE, 0x8D=>0x00EC, 0x8E=>0x00C4, 0x8F=>0x00C5, 0x90=>0x00C9, 0x91=>0x00E6, 0x92=>0x00C6, 0x93=>0x00F4, 0x94=>0x00F6, 0x95=>0x00F2, 0x96=>0x00FB, 0x97=>0x00F9, 0x98=>0x00FF, 0x99=>0x00D6, 0x9A=>0x00DC, 0x9B=>0x00A2, 0x9C=>0x00A3, 0x9D=>0x00A5, 0x9E=>0x20A7, 0x9F=>0x0192, 0xA0=>0x00E1, 0xA1=>0x00ED, 0xA2=>0x00F3, 0xA3=>0x00FA, 0xA4=>0x00F1, 0xA5=>0x00D1, 0xA6=>0x00AA, 0xA7=>0x00BA, 0xA8=>0x00BF, 0xA9=>0x2310, 0xAA=>0x00AC, 0xAB=>0x00BD, 0xAC=>0x00BC, 0xAD=>0x00A1, 0xAE=>0x00AB, 0xAF=>0x00BB, 0xB0=>0x2591, 0xB1=>0x2592, 0xB2=>0x2593, 0xB3=>0x2502, 0xB4=>0x2524, 0xB5=>0x2561, 0xB6=>0x2562, 0xB7=>0x2556, 0xB8=>0x2555, 0xB9=>0x2563, 0xBA=>0x2551, 0xBB=>0x2557, 0xBC=>0x255D, 0xBD=>0x255C, 0xBE=>0x255B, 0xBF=>0x2510, 0xC0=>0x2514, 0xC1=>0x2534, 0xC2=>0x252C, 0xC3=>0x251C, 0xC4=>0x2500, 0xC5=>0x253C, 0xC6=>0x255E, 0xC7=>0x255F, 0xC8=>0x255A, 0xC9=>0x2554, 0xCA=>0x2569, 0xCB=>0x2566, 0xCC=>0x2560, 0xCD=>0x2550, 0xCE=>0x256C, 0xCF=>0x2567, 0xD0=>0x2568, 0xD1=>0x2564, 0xD2=>0x2565, 0xD3=>0x2559, 0xD4=>0x2558, 0xD5=>0x2552, 0xD6=>0x2553, 0xD7=>0x256B, 0xD8=>0x256A, 0xD9=>0x2518, 0xDA=>0x250C, 0xDB=>0x2588, 0xDC=>0x2584, 0xDD=>0x258C, 0xDE=>0x2590, 0xDF=>0x2580, 0xE0=>0x03B1, 0xE1=>0x00DF, 0xE2=>0x0393, 0xE3=>0x03C0, 0xE4=>0x03A3, 0xE5=>0x03C3, 0xE6=>0x00B5, 0xE7=>0x03C4, 0xE8=>0x03A6, 0xE9=>0x0398, 0xEA=>0x03A9, 0xEB=>0x03B4, 0xEC=>0x221E, 0xED=>0x03C6, 0xEE=>0x03B5, 0xEF=>0x2229, 0xF0=>0x2261, 0xF1=>0x00B1, 0xF2=>0x2265, 0xF3=>0x2264, 0xF4=>0x2320, 0xF5=>0x2321, 0xF6=>0x00F7, 0xF7=>0x2248, 0xF8=>0x00B0, 0xF9=>0x2219, 0xFA=>0x00B7, 0xFB=>0x221A, 0xFC=>0x207F, 0xFD=>0x00B2, 0xFE=>0x25A0, 0xFF=>0x00A0); }
+sub latin1ToCp437 {
+    my $s = shift;
+    return $s unless defined $s;
+    $s =~ s/([\x80-\xFF])/exists $nuL2C{ord $1} ? $nuL2C{ord $1} : '?'/eg;
+    $s;
+}
+sub cp437ToUtf8 {
+    my $s = shift;
+    return $s unless defined $s;
+    $s =~ s{([\x80-\xFF])}{
+        my $u = $nuC2U{ord $1};
+        $u < 0x800 ? chr(0xC0 + ($u >> 6)) . chr(0x80 + ($u & 63))
+                   : chr(0xE0 + ($u >> 12)) . chr(0x80 + (($u >> 6) & 63)) . chr(0x80 + ($u & 63))
+    }eg;
+    $s;
+}
+# 0.4.36: game files written before 0.4.36 hold Latin-1 (their names must be
+# read that way once); unpack leaves VPA64CP437.FLG
+# 0.4.36: one code point (from \uXXXX or &#NNN;) as UTF-8 bytes
+sub nuUniToUtf8 {
+    my $c = shift;
+    return chr($c) if $c < 0x80;
+    return chr(0xC0 | ($c >> 6)) . chr(0x80 | ($c & 63)) if $c < 0x800;
+    return chr(0xE0 | ($c >> 12)) . chr(0x80 | (($c >> 6) & 63)) . chr(0x80 | ($c & 63));
+}
+
+sub nuFilesCp437 { return -e "VPA64CP437.FLG"; }
+
 sub jsonParse1 {
     my $pstr = shift;
     $$pstr =~ m|\G\s*|sgc;
     if ($$pstr =~ m#\G"(([^\\"]+|\\.)*)"#gc) {
         my $s = $1;
+        $s =~ s/\\u([0-9A-Fa-f]{4})/nuUniToUtf8(hex($1))/eg;    # 0.4.36: \u00fc -> UTF-8
         $s =~ s|\\(.)|stateUnquote($1)|eg;
         # Nu data is in UTF-8. Translate what we can to latin-1, because
         # PCC does not handle UTF-8 in game files. Doing it here conveniently
         # handles all places with possible UTF-8, including ship names,
         # messages, and notes.
-        utf8ToLatin1($s);
+        # 0.4.36: and on into code page 437 (see latin1ToCp437)
+        $s = utf8ToLatin1(nuTypo($s));
+        $s =~ s/[\xC4-\xF4][\x80-\xBF]+/?/g;          # what is left of UTF-8: no such letter
+        latin1ToCp437($s);
     } elsif ($$pstr =~ m|\G([-+]?\d+\.\d*)|gc) {
         $1;
     } elsif ($$pstr =~ m|\G([-+]?\.\d+)|gc) {

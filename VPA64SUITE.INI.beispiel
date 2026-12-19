@@ -41,13 +41,13 @@ BackupKeyFiles=1
 ;   10 = Vorgabe   0 = nie fragen   kleinster Wert 2
 AutoCheckMinutes=10
 ; Anzahl der Spiele; es gelten die Abschnitte [Game1] bis [Game<Count>].
-; Wird von [N] und [I] hochgezaehlt. Spiel entfernen: [D] in der Uebersicht
+; Wird von [N] hochgezaehlt. Spiel entfernen: [D] in der Uebersicht
 ; (nimmt den Abschnitt heraus, nummeriert die folgenden um, verringert Count).
 Count=0
 
 ; ---------------------------------------------------------------------------
 ; Die Spiele stehen in den Abschnitten [Game1], [Game2] ... Die Suite legt sie
-; mit [N] (neues Spiel) oder [I] (VGAPSUIT.INI uebernehmen) an.
+; mit [N] (neues Spiel) an.
 ; Bei [N] wird eine startup.zip in das neue Spielverzeichnis entpackt, falls es
 ; sie gibt: zuerst <Spielverzeichnis>\startup.zip, sonst <GamesDir>\startup.zip
 ; (eigene Lizenzen, INI-Dateien ...; vorhandene Dateien bleiben). Die Zeilen:

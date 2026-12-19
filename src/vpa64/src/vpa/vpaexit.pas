@@ -595,6 +595,8 @@ procedure SaveActList;
 
 procedure SaveAll;
   begin
+    if SimActive and Assigned(SimLeaveHook) then SimLeaveHook;    {4.1.48: a crash in a simulated turn}
+    if SimActive then Exit;
     if RWMode then begin
       if not Batch then SaveScr;
       if MaySave and (NewTurn or DataChg
@@ -618,11 +620,13 @@ procedure SaveAll;
       if (MaySave) then ExtFeatSaveAllHook;
       if HConfChg then WriteHConfig;
       SaveActList;
+      if Assigned(SimSaveHook) then SimSaveHook;    {4.1.48: the simulation follows the final orders}
     end;
   end;
 
 procedure SaveChanges;
   begin
+    if SimBlock then begin ch:=2; Exit end;    {4.1.48}
     Clear(0,0,479,479);
     {PORT: BIOS cursor home removed}
     SaveAll;

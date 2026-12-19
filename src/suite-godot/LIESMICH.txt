@@ -1,0 +1,36 @@
+English version: README.txt
+
+VPA64 Suite - Fenster-Suite 0.42 (Godot 4.3)
+============================================
+
+Dieselbe Suite wie vpa64suite.exe, als Fenster-Programm. Sie liest und
+schreibt dieselbe VPA64SUITE.INI (nur einzelne Zeilen) und ruft dieselben
+Programme auf (perl + c2nu.pl/c2connect.pl, VPA64, Randgen64, Randmax64).
+
+Bauen
+-----
+Godot 4.3 stable (godotengine.org) mit den Exportvorlagen. Im Projektordner:
+
+  godot --headless --path . --export-release "Windows Desktop" ../../vpa64suite-gui.exe
+
+Die .exe enthaelt alles (eingebettetes .pck), etwa 85 MB.
+Zum Ausprobieren ohne Export: godot --path .  (VPA64SUITE_DIR=<Suite-Ordner>
+setzen, sonst gilt der Ordner zwei Ebenen ueber dem Projekt.)
+
+Aufbau
+------
+scripts/lang.gd            Autoload L: L.t("deutsch","english")
+scripts/suite.gd           Autoload Suite: INI, Spiele, Pfade, Status, Hostzeit,
+                           Sicherung (ZIP), randmax.ini-Vorlage
+scripts/ini_doc.gd         INI zeilenweise lesen/aendern (wie PutStr)
+scripts/runner.gd          Programm in einem Ordner starten, in eigenem Thread:
+                           Perl-Skripte ueber run_in.pl (im Benutzerordner),
+                           andere Programme ueber eine kleine .bat
+scripts/main.gd            Hauptfenster, Schritte, Dialoge, Abfrage bei planets.nu
+scripts/guide_view.gd      Anleitung (Markdown -> BBCode: markdown_bbcode.gd)
+scripts/settings_editor.gd Einstellungs-Editor (catalog.gd, settings_file.gd),
+                           Kataloge help\*.cat wie die Konsolen-Suite
+tests/                     Tests (headless) und Bildschirmfotos (Xvfb)
+
+Noch nicht enthalten: Nachrichten lesen, Statistik, fehlende Zuege nachholen,
+Kampfsimulator, Spiel samt Ordner loeschen.

@@ -1,0 +1,79 @@
+German version: NU-CLIENT-REFERENZ.txt
+
+VPA64 - rules from the planets.nu client (nu.js) as a reference
+===============================================================
+As of: nu.js of 14.12.2026, NU_CLIENT_BUILD_CHECK = 1451.
+The file itself belongs to planets.nu and is NOT in the package. This only
+records which rule in VPA64 goes back to which function of the client, so
+that it can be checked specifically against a new nu.js. The host runs on
+the server; the client only contains display, warnings and the combat
+sequence (VCR).
+
+Star map (VPA64 4.1.1, nugame.pas / vpa2.pas StellarWarning)
+  getSegmentRadiation, getRadiation   radiation = ceil(temp/100*(1-d/sqrt(mass)))
+  radiationEffect                     Robots 0, radiationShieldedHulls 0,
+                                      cloaked /2, hulls 29 and 31 /3
+  isNeutronStar                       core radius 5..10
+  nebulaIntensityAt, nebulaVisibility density (at least 15), visibility =
+                                      floor(4000/(density+1))
+  getBlackHoleBand                    band = ceil((d-core)/band width), 9 bands
+  (warning "Warp speed too high ...") destination in band n and warp > n
+  deathPathSegment                    core of star/black hole: d <= radius+1;
+                                      debris disk: d <= debrisdisk+1 for
+                                      isTooBigForDebrisDisk, not for race 8
+  isTooBigForDebrisDisk               mass >= 200 or hull 14, 17, 18, 109
+  debrisdisks                         only planets with debrisdisk > 1 carry
+                                      the radius
+
+Planetoids (vpadata.pas)
+  maxSupported with debrisdisk > 0    0 clans, with starbase 500; Fury/Robot/
+                                      Rebel/Colonies above 80 degrees 60;
+                                      Rebel up to 19 degrees 90000
+  colGrowth                           0 (not yet in the forecast in VPA64)
+  starbase cost basetype 2            70 Dur, 242 Trit, 160 Moly, 480 mc
+  mining                              factor *= 2 with starbase
+  starbaseScreen                      no tech, no torpedoes, no SpaceDock
+
+Combat (tcombat.pas / vcs.pas NuRules)
+  FireTorp                            hit if random 1..100 >= TorpMissPercent
+                                      of the TARGET (default 35)
+  getShipCombatObject                 squadron hulls (squadronHulls 1065, 1071,
+                                      2065, 2071): 90; single gunboats (65,
+                                      71): torpedomissrateforsinglegunboats;
+                                      both: CrewDefensePercent = 100 +
+                                      elusivefighterdefense; Fed +
+                                      frigateHulls: -fedfrigatefighterdefense
+  FighterShootLeft/Right              fighter shot hits if random 1..100 >
+                                      defense
+  runShipSim                          Quantum (type 11) against gravitonicHulls
+                                      (44, 45, 46):
+                                      quantumtorpedomissrateforgravitonics;
+                                      bonus mass +360 if fighters on the left
+                                      and mass >= 140 on the right
+  getTorpRange                        combatrange, otherwise 340 for type 11,
+                                      otherwise 300
+  (not reproduced)                    squadron: after "destroyed" damage 0,
+                                      shield 100, one beam less, new combat
+                                      with new random values
+  mineUnitsPerTorp                    type * type (also in the new torpedo set)
+
+Web mines (vpa2.pas NuWebImmune)
+  crystalwebimmunity                  0 immune to all webs, 1 to webs of
+                                      non-Crystals, 2 only to own
+
+Planet formulas planets.nu (VPA64 4.1.9)
+  Source: planets.nu "How to play" - Taxes, Happiness and Growth - Details;
+          calculator https://www.vgaplanets.ca/vga-planets-calculator
+          (vgapcalc.js)
+  Native happiness           as THost, additionally +5 in a nebula with
+                             visibility < 50 ly (vpadata.pas NHappyChange)
+  Overpopulation             supported = Round(Supplies/4); died =
+                             Ceil((Clans - maximum - supported)/10); supplies
+                             consumed = 1 + (Clans - maximum - supported)
+                             div 400 (extfeat.pas ColonistGrowth)
+  Planetoid                  no growth; maximum 0 / 500 with station
+  Aligned since 4.1.11       Amorphous eat 100 - happiness - tax change
+                             (VPA: 95 - happiness, at least 5); Crystal with
+                             "Improved Desert Habitation" (Temp*Temp/4000);
+                             no native growth on uncolonized planets
+Further sources, only noted: Nu Replayer (github.com/ChallengeSY/nu-replayer)

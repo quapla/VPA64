@@ -32,6 +32,10 @@ var   NuInfo      : boolean;                         { VPA64NU.INI was read }
       NuWormholes : longint;
       NuHasRel    : boolean;                         { 4.1.21: section [RELATIONS] was read }
       NuWinCond   : longint;
+      NuVicTurns  : longint;                         { 4.1.36: victory countdown - turns still to hold (message reader, VPA64WIN<n>.INI) }
+      NuVicMine   : boolean;                         {         we are the ones who hold }
+      NuSrvTurn   : longint;                         {         turn of the game list of the server }
+      NuWinColor  : longint;                         {         colour for NuWinInfo }
       NuMyPP      : longint;                         { 4.1.22: own priority points (c2nu 0.4.25) }
       NuHasScore  : boolean;                         { 4.1.22: section [SCORES] was read }
       { 4.1.22: score board: planets, starbases, war ships, freighters, military score,
@@ -45,7 +49,12 @@ var   NuInfo      : boolean;                         { VPA64NU.INI was read }
       { 4.0.29: combat range of the 11 torpedo types and hull abilities that
         matter in combat (c2nu 0.4.13 writes [TORPS] and [HULLFLAGS]) }
       NuTorpRange : array [1..11] of longint;
-      NuHullFlags : array [1..NuMaxHull] of byte;    { 1 gravitonic, 2 elusive, 4 squadron, 8 planet immunity }
+      NuHullFlags : array [1..NuMaxHull] of byte;
+      NuRaceHullN : array [1..12] of byte;                { 4.1.31: all hulls a race may build (c2nu 0.4.30 [RACEHULLS]) }
+      NuRaceHull  : array [1..12,1..64] of word;          {         as places in HULLSPEC.DAT }
+      NuPlName    : array [1..30] of string[20];          { 4.1.31: user names (c2nu 0.4.30 [PLAYERS]) }
+      NuHullSpec  : array [1..NuMaxHull] of string[40];  { 4.1.30: short note of the abilities }
+      NuHullTxt   : array [1..NuMaxHull] of string[250]; { 4.1.52: planets.nu's text of the abilities (c2nu 0.4.37) }    { 1 gravitonic, 2 elusive, 4 squadron, 8 planet immunity }
       NuHasFlags  : boolean;                          { section [HULLFLAGS] was read }
 
 { 4.1.1: stellar cartography (c2nu 0.4.15 writes [STARS], [NEBULAS], [BLACKHOLES], [DEBRIS]) }
@@ -62,6 +71,7 @@ type  TNuStellar = record
                      name      : string[20];
                    end;
 const NuShowK   : boolean = True;        { map layer on (Shift+K) }
+const NuShowB   : boolean = False;       { 4.1.40: map layer homeworld sectors (Shift+B) }
 var   NuSt      : array [1..NuStMax] of TNuStellar;
       NuStN     : longint;
       NuDebris  : array [1..NuMaxPlan] of smallint;  { planet -> 0 no planetoid, 1 planetoid, >1 planetoid with the radius of its disk }
@@ -113,6 +123,9 @@ function  NuRelName (level:longint) : shortstring;
 function  NuIsRaceHull (nuhull:longint) : boolean;   { hull belongs to the player's race }
 function  NuHullOf (place:longint) : longint;
 function  NuHullGravitonic (place:longint) : boolean;   { 4.0.29 }
+function  NuHullInterdictor (place:longint) : boolean;  { 4.1.29: Aggregator Class Interdictor (2026) }
+function  NuHullSpecial (place:longint) : string;        { 4.1.30: '' if none }
+function  NuHullText (place:longint) : string;           { 4.1.52: '' if none }
 function  NuHullElusive (place:longint) : boolean;      { 4.0.29: squadron hulls and, where the game says so, single gunboats }
 
 implementation
@@ -136,12 +149,17 @@ procedure Reset0;
     FillChar(NuAdv,SizeOf(NuAdv),0);
     for i:=1 to NuMaxHull do if i<=105 then NuHullId[i]:=i else NuHullId[i]:=0;
     NuArtifacts:=0; NuWormholes:=0; NuWinCond:=0; NuMyPP:=0;
+    NuVicTurns:=0; NuVicMine:=False; NuSrvTurn:=0;
     NuHasScore:=False; FillChar(NuScore,SizeOf(NuScore),0);
     FillChar(NuBonus,SizeOf(NuBonus),0); NuGoalName:=''; FillChar(NuGoal,SizeOf(NuGoal),0);
     NuHasRel:=False; FillChar(NuRel,SizeOf(NuRel),0);
     for i:=1 to 11 do NuTorpRange[i]:=300;
     NuTorpRange[11]:=340;                 { Quantum Torpedo }
     FillChar(NuHullFlags,SizeOf(NuHullFlags),0);
+    FillChar(NuHullSpec,SizeOf(NuHullSpec),0);
+    FillChar(NuHullTxt,SizeOf(NuHullTxt),0);
+    FillChar(NuRaceHullN,SizeOf(NuRaceHullN),0); FillChar(NuRaceHull,SizeOf(NuRaceHull),0);
+    FillChar(NuPlName,SizeOf(NuPlName),0);
     NuHasFlags:=False;
     NuStN:=0; NuDebrisN:=0; NuHasStellar:=False; NuDebrisAdded:=False;
     NuWormN:=0; NuHasWorm:=False; NuWormAdded:=False;
@@ -504,6 +522,35 @@ procedure NuLoad (const fn:string);
           if (code=0) and (p>0) then NuTorpRange[n]:=p;
         end;
       end
+      else if sec='RACEHULLS' then          { 4.1.31, c2nu.pl 0.4.30: race = place,place,... }
+      begin
+        Val(k,n,code);
+        if (code=0) and (n>=1) and (n<=12) then
+          while (Trim(v)<>'') and (NuRaceHullN[n]<64) do
+          begin
+            p:=CutNum(v);
+            if (p>=1) and (p<=NuMaxHull) then
+            begin
+              Inc(NuRaceHullN[n]);
+              NuRaceHull[n,NuRaceHullN[n]]:=p;
+            end;
+          end;
+      end
+      else if sec='PLAYERS' then            { 4.1.31, c2nu.pl 0.4.30: player = user name }
+      begin
+        Val(k,n,code);
+        if (code=0) and (n>=1) and (n<=30) then NuPlName[n]:=Copy(Trim(v),1,20);
+      end
+      else if sec='HULLSPECIALTEXT' then    { 4.1.52, c2nu.pl 0.4.37 }
+      begin
+        Val(k,n,code);
+        if (code=0) and (n>=1) and (n<=NuMaxHull) then NuHullTxt[n]:=Copy(v,1,250);
+      end
+      else if sec='HULLSPECIAL' then        { 4.1.30, c2nu.pl 0.4.29 }
+      begin
+        Val(k,n,code);
+        if (code=0) and (n>=1) and (n<=NuMaxHull) then NuHullSpec[n]:=Copy(v,1,40);
+      end
       else if sec='HULLFLAGS' then
       begin
         NuHasFlags:=True;
@@ -516,6 +563,7 @@ procedure NuLoad (const fn:string);
           if Pos('E',v)>0 then NuHullFlags[n]:=NuHullFlags[n] or 2;
           if Pos('S',v)>0 then NuHullFlags[n]:=NuHullFlags[n] or 4;
           if Pos('P',v)>0 then NuHullFlags[n]:=NuHullFlags[n] or 8;
+          if Pos('I',v)>0 then NuHullFlags[n]:=NuHullFlags[n] or 16;   { 4.1.29 }
         end;
       end
       else if sec='SETTINGS' then
@@ -533,6 +581,7 @@ procedure NuLoad (const fn:string);
         if k='ARTIFACTS' then begin Val(v,n,code); if code=0 then NuArtifacts:=n end
         else if k='WORMHOLES' then begin Val(v,n,code); if code=0 then NuWormholes:=n end
         else if k='WINCONDITION' then begin Val(v,n,code); if code=0 then NuWinCond:=n end
+        else if k='SERVERTURN' then begin Val(v,n,code); if code=0 then NuSrvTurn:=n end
         else if k='MYPP' then begin Val(v,n,code); if code=0 then NuMyPP:=n end
         else if k='RACEHULLS' then
         begin
@@ -617,6 +666,7 @@ function NuWinInfo (planets:longint) : string;
       s1,s2,s3 : string;
   begin
     NuWinInfo:='';
+    NuWinColor:=7;                               { LightGray }
     if not NuInfo then Exit;
     np:=NuSetInt('numplanets');
     case NuWinCond of
@@ -635,6 +685,23 @@ function NuWinInfo (planets:longint) : string;
               end;
               if planets>=solo then s3:=s3+', reached'
               else begin Str(solo-planets,s1); s3:=s3+', '+s1+' to go' end;
+              { 4.1.36: the victory countdown of planets.nu }
+              if NuVicTurns>0 then
+              begin
+                Str(NuVicTurns,s1);
+                Str(solo,s2);
+                if NuVicMine then
+                begin
+                  s3:='Win: '+s2+' planets reached - hold '+s1+' more turn';
+                  if NuVicTurns>1 then s3:=s3+'s';
+                  NuWinColor:=10;               { LightGreen }
+                end
+                else begin
+                  s3:='Win: '+s2+' planets - ENEMY WINS IN '+s1+' TURN';
+                  if NuVicTurns>1 then s3:=s3+'S';
+                  NuWinColor:=12;               { LightRed }
+                end;
+              end;
               NuWinInfo:=s3;
             end;
       3 : NuWinInfo:='Win: military score';
@@ -747,6 +814,27 @@ function NuHullGravitonic (place:longint) : boolean;
       h:=NuHullId[place];                 { older VPA64NU.INI: the three classic hulls }
       NuHullGravitonic:=(h=44) or (h=45) or (h=46);
     end;
+  end;
+
+{ 4.1.29: the hull can set the Interdict mission - flag I from c2nu.pl 0.4.28,
+  else hull 123 of planets.nu, the Aggregator Class Interdictor }
+function NuHullInterdictor (place:longint) : boolean;
+  begin
+    NuHullInterdictor:=False;
+    if (place<1) or (place>NuMaxHull) then Exit;
+    NuHullInterdictor:=(NuHullFlags[place] and 16<>0) or (NuHullId[place]=123);
+  end;
+
+function NuHullText (place:longint) : string;
+  begin
+    NuHullText:='';
+    if (place>=1) and (place<=NuMaxHull) then NuHullText:=NuHullTxt[place];
+  end;
+
+function NuHullSpecial (place:longint) : string;
+  begin
+    NuHullSpecial:='';
+    if (place>=1) and (place<=NuMaxHull) then NuHullSpecial:=NuHullSpec[place];
   end;
 
 function NuHullElusive (place:longint) : boolean;

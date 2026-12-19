@@ -25,7 +25,7 @@ const   NUM_SHIPS    = 2047;  {4.0: was 999; 2047 is the most the lock word (Loc
           Version = '3.83*';
        {$ELSE}
           NUM_PLANETS = 2047;      {4.0: was 500}
-          Version = '4.1.28';
+          Version = '4.1.60';
        {$ENDIF}
 
 
@@ -954,6 +954,7 @@ procedure ReadTurnList;
 function  LoadTurnData (t:tptr) : boolean;
 procedure NewTurnData (t:tptr);
 procedure SetTurn (t:int);
+procedure SetSPlan;                    {4.1.48: for the simulation}
 function  CreateMark (var m:MapMark) : int;
 procedure EraseMark (k:int);
 procedure SetMarkText (k:int; var s:string);
@@ -993,6 +994,21 @@ type  TIonDrag = record
 function  IonDragAt (sx,sy,moves:int; var d:TIonDrag) : boolean;
 function  IonFixed (sh:int; var dx,dy:int) : boolean;
 procedure IonFixSet (sh,dx,dy:int; on:boolean);
+function  InterdictField (n:int; var range,strength:longint; var sure:boolean) : boolean;
+function  InterdictInfo (n:int; var txt:string; var col:int) : boolean;
+function  NuShipScan : int;                                      {4.1.42}
+function  EnemySees (x,y,range:int) : int;                       {4.1.42}
+function  EnemySeesShip (n:int) : int;                           {4.1.43}
+const     EscMax = 400;                                          {4.1.46}
+var       EscN : int;
+          EscX,EscY,EscWX,EscWY : array [1..EscMax] of int;
+procedure EscCompute (n,w:int);                                  {4.1.46}
+function  EscAngle (x,y:int) : double;                           {4.1.46}
+function  NuHypWellMiss (n:int) : int;                           {4.1.46}
+function  HardenedMines (mineowner:int) : boolean;
+procedure HostMove (dx,dy,travel:int; var ex,ey:int);
+function  EscapePoint (n:int; var wx,wy,ex,ey:int) : boolean;
+function  EnemyHere (n:int) : int;
 function  IfChanged (xt:xtype; n:int) : boolean;
 function  IsShipFunc (const sh:SRec; f:HullFuncs):boolean;
 function  IsShipFunc3 (const sh:SRec; a,b,c:int):boolean;
@@ -1051,10 +1067,24 @@ function  GetOptimalWarp(pShip: sptr): integer;
 function Unity_Disassemble(Unity_Planet : pptr) : int;
 procedure CutShipNames(var s : string);
 
+{ 4.1.48: the future simulation (unit Simul). While a simulated turn is on
+  screen, TEnd^.data holds it and today is its turn; SimBlock stops what
+  would write anything but the simulation file. }
+type  SimRiskArr = array [1..NUM_SHIPS] of shortint;     { % lost in a fight, -1 none }
+      TSimProc   = procedure;
+      TSimBDis   = function (id:int; var b:BRec) : boolean;
+var   SimActive  : boolean;
+      SimK       : int;                  { T+k shown }
+      SimRisk    : ^SimRiskArr;
+      SimLeaveHook,SimSaveHook,SimDrawHook : TSimProc;
+      SimBDisHook : TSimBDis;
+function  SimBlock : boolean;            { in a simulated turn: a note and Yes }
+function  SimRiskOf (id:int) : int;
+
 Implementation
 
 uses    NuGame, {4.1.1}
-        Screen,ExtFeat,VPA3,Building
+        Screen,ExtFeat,VPA3,Building,Keyboard
 {$IFDEF VPACC},
         VPACC,Hullfunc
 {$ENDIF};
@@ -1314,6 +1344,8 @@ procedure LoadBDis (id:int; var b:BRec);
   var   i       : int;
         f       : file;
   begin
+    if SimActive and Assigned(SimBDisHook) then     {4.1.48: the start of the simulated turn}
+      if SimBDisHook(id,b) then Exit;
     i:=BDSearch(id);            { MUST be i<>0 }
     OpenRW(f,xFName[Ba]+plstr+'.DIS',Yes);
     Seek(f,BDis^[i].fpos);
@@ -2869,6 +2901,7 @@ PROCEDURE CalcMove (var sh:SRec; tow_sh:sptr; limit_fuel:boolean);
       mkt,k : long;
       _damage : int;
     begin
+      if Building.SimRun then Exit;     {4.1.50: the simulation's RunHost did all this before the move}
       with p^ do
       begin
       {Ship cannot Alchemy and Rafinery at once}
@@ -3352,6 +3385,7 @@ procedure IonFixSet (sh,dx,dy:int; on:boolean);
   var i,k : int;
       t   : text;
   begin
+    if SimActive then Exit;     {4.1.48: not in a simulated turn}
     IonFixLoad;
     k:=0;
     for i:=1 to IonFixN do if IonFixL[i].sh=sh then k:=i;
@@ -3380,12 +3414,353 @@ procedure IonFixSet (sh,dx,dy:int; on:boolean);
     Close(t);
   end;
 
+{ 4.1.29: planets.nu, Aggregator Class Interdictor.  With the Interdict
+  mission (planets.nu 33, here 34) the ship stays put and holds a field of
+  radius warp^2 ly.  Ships with a hull mass below the field strength cannot
+  move away from it, and no ship can be towed inside it.  The strength is
+  (engine warp)^4 / warp^2: transwarp at warp 9 81 kt over 81 ly, at warp 7
+  134 kt over 49 ly.  Foreign ships: their mission and engines are not known -
+  a stopped-looking interdictor with a warp set may hold a field, the strength
+  then assumed for transwarp (sure = No). }
+function InterdictField (n:int; var range,strength:longint; var sure:boolean) : boolean;
+  var sh : sptr;
+      e,w : longint;
+  begin
+    InterdictField:=No; range:=0; strength:=0; sure:=No;
+    if not ADDON.NU then Exit;
+    if (n<1) or (n>NUM_SHIPS) then Exit;
+    sh:=TTurn^.data^.ship[n];
+    if sh=nil then Exit;
+    if not NuHullInterdictor(sh^.hull) then Exit;
+    w:=sh^.warp;
+    if (w<1) or (w>9) then Exit;
+    if (sh^.owner=player) and (sh^.mission<>-1) then
+    begin
+      if sh^.mission<>34 then Exit;
+      if sh^.fuel<=0 then Exit;
+      e:=sh^.El; if (e<1) or (e>9) then e:=9;
+      if w>e then w:=e;
+      sure:=Yes;
+    end
+    else e:=9;
+    range:=w*w;
+    strength:=(e*e*e*e+(w*w) div 2) div (w*w);
+    InterdictField:=Yes;
+  end;
+
+{ 4.1.42: planets.nu - the range in which ships are seen (shipscanrange) }
+function NuShipScan : int;
+  begin
+    NuShipScan:=300;
+    if ADDON.NU and (NuSetInt('shipscanrange')>0) then NuShipScan:=NuSetInt('shipscanrange');
+  end;
+
+{ 4.1.42: an enemy ship of this turn (number > 0) or an enemy planet (- number)
+  within range of x,y; 0 = none }
+function EnemySees (x,y,range:int) : int;
+  var i : int;
+  begin
+    EnemySees:=0;
+    with TTurn^.data^ do
+    begin
+      for i:=1 to NUM_SHIPS do
+        if (ship[i]<>nil) and (ship[i]^.owner>0) and (ship[i]^.owner<>player) and
+           (ship[i]^.when=TTurn^.turn) and (Distance(x,y,ship[i]^.x,ship[i]^.y)<=range) then
+        begin EnemySees:=i; Exit end;
+      if range>=NuShipScan then
+        for i:=1 to NUM_PLANETS do
+          if (planet[i]<>nil) and (planet[i]^.owner>0) and (planet[i]^.owner<=11) and (planet[i]^.owner<>player) and
+             (xyplan[i,1]>0) and (Distance(x,y,xyplan[i,1],xyplan[i,2])<=range) then
+          begin EnemySees:=-i; Exit end;
+    end;
+  end;
+
+{ 4.1.43: who of the enemy sees own ship n (as EnemySees; 0 = nobody): ships and
+  planets see ships within shipscanrange; inside a nebula only within the
+  visibility there; a cloaking ship is not seen (in a nebula only advanced cloak) }
+function EnemySeesShip (n:int) : int;
+  var vr,nk,i : int;
+      cl : boolean;
+  begin
+    EnemySeesShip:=0;
+    if TTurn^.data^.ship[n]=nil then Exit;
+    with TTurn^.data^.ship[n]^ do
+    begin
+      vr:=NuShipScan;
+      nk:=NuNebulaIntensity(x,y);
+      if nk>0 then vr:=Min(vr,NuNebulaVisibility(nk));
+      cl:=IsShipFunc3(TTurn^.data^.ship[n]^,SPC_Cloak,SPC_HardenedCloak,SPC_AdvancedCloak) and
+          ShipIsCloaking(owner,mission) and (fuel>0) and
+          ((nk=0) or ShipOrHullDoes(ship_id,int(SPC_AdvancedCloak),-1,-1));
+      if cl then Exit;
+      EnemySeesShip:=EnemySees(x,y,vr);
+      { EnemySees takes the planets only at the full scan range }
+      if (vr<NuShipScan) then
+        with TTurn^.data^ do
+          for i:=1 to NUM_PLANETS do
+            if (planet[i]<>nil) and (planet[i]^.owner>0) and (planet[i]^.owner<=11) and (planet[i]^.owner<>player) and
+               (xyplan[i,1]>0) and (Distance(x,y,xyplan[i,1],xyplan[i,2])<=vr) then
+            begin EnemySeesShip:=-i; Exit end;
+    end;
+  end;
+
+{ 4.1.29: the line for the ship screen.  Red: an own ship is held by a foreign
+  field or tows inside a field; yellow: perhaps (foreign interdictor, mission
+  unknown); green: the field of an own interdictor. }
+function InterdictInfo (n:int; var txt:string; var col:int) : boolean;
+  var sh,o : sptr;
+      i : int;
+      r,st : longint;
+      sure : boolean;
+      d0,d1,hm : long;
+  begin
+    InterdictInfo:=No; txt:=''; col:=0;
+    if not ADDON.NU then Exit;
+    sh:=TTurn^.data^.ship[n];
+    if (sh=nil) or (sh^.owner<>player) or (sh^.mission=-1) then Exit;
+    hm:=Hulls[sh^.hull].mass;
+    for i:=1 to NUM_SHIPS do
+      if (i<>n) and InterdictField(i,r,st,sure) then
+      begin
+        o:=TTurn^.data^.ship[i];
+        d0:=Distance(sh^.x,sh^.y,o^.x,o^.y);
+        if d0>r then Continue;
+        if sh^.mission=7 then              { tow - blocked by every field }
+        begin
+          txt:='TOW BLOCKED (field '+NStr0(i)+')'; col:=LightRed;
+          InterdictInfo:=Yes; Exit;
+        end;
+        if (o^.owner<>player) and (hm<st) and (sh^.warp>0) and ((sh^.wx<>0) or (sh^.wy<>0)) and
+           (Abs(sh^.wx)<5000) and (Abs(sh^.wy)<5000) then
+        begin
+          d1:=Distance(sh^.x+sh^.wx,sh^.y+sh^.wy,o^.x,o^.y);
+          if d1>d0 then
+          begin
+            if sure then begin txt:='INTERDICTED by '+NStr0(i); col:=LightRed end
+            else begin txt:='Interdict? ship '+NStr0(i)+' '+NStr0(r)+'ly'; col:=Yellow end;
+            InterdictInfo:=Yes; Exit;
+          end;
+        end;
+      end;
+    if InterdictField(n,r,st,sure) then
+    begin
+      txt:='Field '+NStr0(r)+'ly <'+NStr0(st)+'kt'; col:=LightGreen;
+      InterdictInfo:=Yes;
+    end;
+  end;
+
+{ 4.1.29: where a ship with warp w ends for the waypoint dx,dy (THost and
+  planets.nu, normal engines): within w^2 ly it gets there, else it moves along
+  the major axis round(w^2*major/dist) and along the minor axis
+  round(that*minor/major) - so it can end a bit beyond w^2 ly. }
+procedure HostMove (dx,dy,travel:int; var ex,ey:int);
+  var ax,ay,ma,mi : longint;
+      d : double;
+      swap : boolean;
+  begin
+    ex:=dx; ey:=dy;
+    if longint(dx)*dx+longint(dy)*dy<=sqr(longint(travel)) then Exit;
+    ax:=Abs(dx); ay:=Abs(dy);
+    swap:=ay>ax;
+    if swap then begin ma:=ay; mi:=ax end else begin ma:=ax; mi:=ay end;
+    d:=Sqrt(1.0*ma*ma+1.0*mi*mi);
+    ma:=Trunc(1.0*travel*ma/d+0.5);
+    if ax+ay=0 then Exit;
+    if swap then mi:=Trunc(ma*(1.0*ax/ay)+0.5) else mi:=Trunc(ma*(1.0*ay/ax)+0.5);
+    if swap then begin ex:=mi; ey:=ma end else begin ex:=ma; ey:=mi end;
+    if dx<0 then ex:=-ex;
+    if dy<0 then ey:=-ey;
+  end;
+
+{ 4.1.29: escape point.  An enemy at the same place intercepts the ship: it
+  flies to where the ship ends.  With a long waypoint the ship can end beyond
+  w^2 ly on a point that the enemy, flying there with the same warp, misses by
+  1 ly through the rounding of HostMove (the same points as in McNimble's
+  Toolkit for planets.nu by Kero van Gelder, evasionDeltas; gravitonic ships
+  with twice the reach against gravitonic interceptors).  Such a long waypoint also breaks a
+  tow (waypoint longer than w^2, 25 kt fuel, two engines, warp not below the
+  tower's).  Chosen: the escape point nearest in direction to the waypoint set
+  now, with the shortest long waypoint that leads there. }
+function EscapePoint (n:int; var wx,wy,ex,ey:int) : boolean;
+  var sh : sptr;
+      w,tr,r,x,y,fx,fy,gx,gy : int;
+      a0,a,best : double;
+      bl,l,lim : longint;
+  function AT2 (y,x:double) : double;   { ArcTan2 without the Math unit }
+    begin
+      if x>0 then AT2:=ArcTan(y/x)
+      else if x<0 then begin if y>=0 then AT2:=ArcTan(y/x)+Pi else AT2:=ArcTan(y/x)-Pi end
+      else if y>0 then AT2:=Pi/2 else if y<0 then AT2:=-Pi/2 else AT2:=0;
+    end;
+  begin
+    EscapePoint:=No;
+    sh:=TTurn^.data^.ship[n];
+    if (sh=nil) or (sh^.warp<1) or (sh^.warp>9) then Exit;
+    if (sh^.wx=0) and (sh^.wy=0) then Exit;
+    w:=sh^.warp;
+    tr:=w*w;
+    if ADDON.NU and NuHullGravitonic(sh^.hull) then tr:=2*tr;   { gravitonic: twice as far, the escape points too }
+    a0:=AT2(sh^.wy,sh^.wx);
+    lim:=sqr(longint(tr))+tr div 5+1;   { at least 0.1 ly longer than the reach }
+    r:=2*tr+3;
+    best:=99; bl:=MaxLongint;
+    for x:=-r to r do
+      for y:=-r to r do
+      begin
+        l:=longint(x)*x+longint(y)*y;
+        if (l<lim) or (l>sqr(longint(r))) then Continue;
+        HostMove(x,y,tr,fx,fy);
+        HostMove(fx,fy,tr,gx,gy);
+        if (gx=fx) and (gy=fy) then Continue;      { the enemy gets there too }
+        a:=Abs(AT2(fy,fx)-a0);
+        if a>Pi then a:=2*Pi-a;
+        if (a<best-1e-9) or ((Abs(a-best)<1e-9) and (l<bl)) then
+        begin
+          best:=a; bl:=l;
+          wx:=x; wy:=y; ex:=fx; ey:=fy;
+          EscapePoint:=Yes;
+        end;
+      end;
+  end;
+
+{ 4.1.46: planets.nu - own ship n jumps (HYP) to a point exactly 3 ly beside a
+  planet on a straight line (dx or dy = 3): the warp well does not pull it in,
+  the ship stays 3 ly away.  Result: that planet, 0 = no such case }
+function NuHypWellMiss (n:int) : int;
+  var sh : sptr;
+      tx,ty,i,dx,dy : int;
+  begin
+    NuHypWellMiss:=0;
+    if not ADDON.NU then Exit;
+    sh:=TTurn^.data^.ship[n];
+    if (sh=nil) or (sh^.owner<>player) or (sh^.warp=0) or (sh^.fcode<>'HYP') then Exit;
+    if not (HyperDrive and IsShipFunc(sh^,hfHyperDrive)) then Exit;
+    if (sh^.wx=0) and (sh^.wy=0) then Exit;
+    tx:=sh^.x+sh^.wx; ty:=sh^.y+sh^.wy;
+    with TTurn^.data^ do
+    begin
+      for i:=1 to NUM_PLANETS do
+        if (xyplan[i,1]=tx) and (xyplan[i,2]=ty) then Exit;      { right on a planet }
+      for i:=1 to NUM_PLANETS do
+        if (xyplan[i,1]>0) and ((i>NuMaxPlan) or (NuDebris[i]=0)) then
+        begin
+          dx:=Abs(xyplan[i,1]-tx); dy:=Abs(xyplan[i,2]-ty);
+          if ((dx=3) and (dy=0)) or ((dx=0) and (dy=3)) then begin NuHypWellMiss:=i; Exit end;
+        end;
+    end;
+  end;
+
+{ 4.1.46: angle of x,y (-Pi..Pi) }
+function EscAngle (x,y:int) : double;
+  begin
+    if x>0 then EscAngle:=ArcTan(y/x)
+    else if x<0 then begin if y>=0 then EscAngle:=ArcTan(y/x)+Pi else EscAngle:=ArcTan(y/x)-Pi end
+    else if y>0 then EscAngle:=Pi/2 else if y<0 then EscAngle:=-Pi/2 else EscAngle:=0;
+  end;
+
+{ 4.1.46: all escape points of ship n at warp w (see EscapePoint): EscX/EscY
+  where the ship ends, EscWX/EscWY the shortest waypoint that leads there;
+  sorted by the angle }
+procedure EscCompute (n,w:int);
+  var sh : sptr;
+      tr,r,x,y,fx,fy,gx,gy,i,j : int;
+      l,lim : longint;
+      ang : array [1..EscMax] of double;
+      bl  : array [1..EscMax] of longint;
+      t : int;
+      td : double;
+      tl : longint;
+  begin
+    EscN:=0;
+    sh:=TTurn^.data^.ship[n];
+    if (sh=nil) or (w<1) or (w>9) then Exit;
+    tr:=w*w;
+    if ADDON.NU and NuHullGravitonic(sh^.hull) then tr:=2*tr;
+    lim:=sqr(longint(tr))+tr div 5+1;
+    r:=2*tr+3;
+    for x:=-r to r do
+      for y:=-r to r do
+      begin
+        l:=longint(x)*x+longint(y)*y;
+        if (l<lim) or (l>sqr(longint(r))) then Continue;
+        HostMove(x,y,tr,fx,fy);
+        HostMove(fx,fy,tr,gx,gy);
+        if (gx=fx) and (gy=fy) then Continue;
+        j:=0;
+        for i:=1 to EscN do if (EscX[i]=fx) and (EscY[i]=fy) then begin j:=i; Break end;
+        if j=0 then
+        begin
+          if EscN>=EscMax then Continue;
+          inc(EscN); j:=EscN;
+          EscX[j]:=fx; EscY[j]:=fy; bl[j]:=MaxLongint;
+          ang[j]:=EscAngle(fx,fy);
+        end;
+        if l<bl[j] then begin bl[j]:=l; EscWX[j]:=x; EscWY[j]:=y end;
+      end;
+    for i:=2 to EscN do                    { by the angle }
+    begin
+      j:=i;
+      while (j>1) and (ang[j-1]>ang[j]) do
+      begin
+        td:=ang[j]; ang[j]:=ang[j-1]; ang[j-1]:=td;
+        tl:=bl[j]; bl[j]:=bl[j-1]; bl[j-1]:=tl;
+        t:=EscX[j]; EscX[j]:=EscX[j-1]; EscX[j-1]:=t;
+        t:=EscY[j]; EscY[j]:=EscY[j-1]; EscY[j-1]:=t;
+        t:=EscWX[j]; EscWX[j]:=EscWX[j-1]; EscWX[j-1]:=t;
+        t:=EscWY[j]; EscWY[j]:=EscWY[j-1]; EscWY[j-1]:=t;
+        dec(j);
+      end;
+    end;
+  end;
+
+{ 4.1.29: a foreign ship on the same place (it could intercept or tow) }
+function EnemyHere (n:int) : int;
+  var sh,o : sptr;
+      i : int;
+  begin
+    EnemyHere:=0;
+    sh:=TTurn^.data^.ship[n];
+    if sh=nil then Exit;
+    for i:=1 to NUM_SHIPS do
+    begin
+      o:=TTurn^.data^.ship[i];
+      if (i<>n) and (o<>nil) and (o^.owner<>player) and (o^.owner>0) and
+         (o^.x=sh^.x) and (o^.y=sh^.y) and (o^.when=TTurn^.turn) then begin EnemyHere:=i; Exit end;
+    end;
+  end;
+
+{ 4.1.29: planets.nu "hardenedmines\": fighters cannot sweep mines of the Robots }
+function HardenedMines (mineowner:int) : boolean;
+  begin
+    HardenedMines:=ADDON.NU and (mineowner>=1) and (mineowner<=11) and
+                   (Race[mineowner]=9) and NuSetOn('hardenedmines');
+  end;
+
 procedure ChangeData (xt:xtype; n:int);
   begin
     dec(n);
     Changed[xt,n div 8]:=Changed[xt,n div 8] or (1 shl (n and 7));
     DataChg:=Yes;
-    ExtFeatChangeDataHook(xt, n+1);
+    if not SimActive then ExtFeatChangeDataHook(xt, n+1);   {4.1.48}
+  end;
+
+{ 4.1.48 }
+function SimBlock : boolean;
+  begin
+    SimBlock:=SimActive;
+    if not SimActive then Exit;
+    SetViewPort(0,0,639,479,ClipOn);
+    Clear(0,468,479,479);
+    SetColor(LightRed);
+    OutTextXY(0,468,'Simulation: not here - = goes back. (key)');
+    ReadKey;
+    Clear(0,468,479,479);
+  end;
+
+function SimRiskOf (id:int) : int;
+  begin
+    SimRiskOf:=-1;
+    if SimActive and (SimRisk<>nil) and (id>=1) and (id<=NUM_SHIPS) then SimRiskOf:=SimRisk^[id];
   end;
 
 function IfChanged (xt:xtype; n:int) : boolean;
@@ -3821,6 +4196,7 @@ procedure RmxPut (pid:int; const orders:string; fest:boolean);
       else if r<>'' then nl:=nl+' # '+r;
     end;
   begin
+    if SimBlock then Exit;      {4.1.48}
     if pid<=0 then Exit;
     RmxPid:=-1;
     {$I-}

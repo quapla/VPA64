@@ -1,0 +1,157 @@
+# VPA64 Suite - Einstellungskatalog fuer VPA64ADDON.INI (je Spiel)
+# Quelle: vpa/vpa4.pas Ini_Init_Addon, vpa/ini.pas (GetIniFile, ini_getvalue),
+# Verwendung von Addon.* in vpa/*.pas; c2nu.pl makeVPAfiles / stateVPA.
+#
+# Hinweise fuer den Editor:
+# - Datei im Spielordner. VPA64 liest sie beim Start (StartVPA ->
+#   Ini_Read(ini_file_addon)). Eine fruehere VPAADDON.INI wird genommen, wenn
+#   sie neuer ist (V64Newer).
+# - VPA64 und c2nu schreiben Yes/No; VPA64 versteht Yes/On/True als An, alles
+#   andere (auch "1") als Aus. Fehlt eine Zeile: Aus bzw. 0.
+# - c2nu (Befehl unpack = Zug holen) schreibt bei jedem Holen eines
+#   planets.nu-Zuges NU und alle NU-*-Schluessel neu in den Abschnitt [HOST];
+#   Aenderungen von Hand gehen dabei verloren -> readonly.
+
+@file      VPA64ADDON.INI
+@format    ini
+@title.de  Zusätze und Host-Regeln dieses Spiels
+@title.en  Add-ons and host rules of this game
+@intro.de  VPA64ADDON.INI sagt VPA64, mit welchen Zusatzregeln das Spiel läuft: Add-ons für klassische Hosts (Unity, Starbase+, Teleport, Orbiter) und die besonderen Regeln von planets.nu.
+@intro.de  Die Datei liegt im Spielordner und gilt nur für dieses Spiel. VPA64 liest sie beim Start; eine Änderung wirkt beim nächsten Start von VPA64.
+@intro.de  Bei planets.nu-Spielen füllt die Suite den Abschnitt [Host] bei jedem Holen eines Zuges selbst aus den Spieleinstellungen aus – diese Werte muss und kann man nicht von Hand ändern. Die Add-ons unter [Addon] gibt es bei planets.nu nicht; sie bleiben dort aus.
+@intro.en  VPA64ADDON.INI tells VPA64 which extra rules the game uses: add-ons for classic hosts (Unity, Starbase+, Teleport, Orbiter) and the special rules of planets.nu.
+@intro.en  The file lives in the game folder and applies to this game only. VPA64 reads it at start-up; a change takes effect the next time VPA64 starts.
+@intro.en  For planets.nu games the suite fills in the [Host] section itself from the game settings every time a turn is fetched – these values need not and cannot be changed by hand. The add-ons under [Addon] do not exist on planets.nu; leave them off there.
+
+# ---------------------------------------------------------------------------
+@group planets.nu (setzt die Suite) | planets.nu (set by the suite)
+# ---------------------------------------------------------------------------
+
+== Host/NU
+type:      readonly
+default:   Off
+short.de:  Spiel läuft auf planets.nu
+short.en:  Game runs on planets.nu
+de:        Hauptschalter für alles, was bei planets.nu anders ist als beim klassischen Host: Sterne, Nebel und Trümmerscheiben auf der Karte, Missionen und Basisbefehle nach planets.nu-Regeln, Spielerprofile, Siegbedingungen, Sensor-Sweep-Warnungen und vieles mehr.
+en:        Master switch for everything that differs on planets.nu from the classic host: stars, nebulas and debris disks on the map, missions and starbase orders according to planets.nu rules, player profiles, victory conditions, sensor sweep warnings and much more.
+effect.de: Die Suite setzt es beim Holen jedes planets.nu-Zuges auf Yes. Bei einem Spiel mit klassischem Host fehlt die Zeile (= Aus).
+effect.en: The suite sets it to Yes whenever a planets.nu turn is fetched. In a game with a classic host the line is missing (= off).
+
+== Host/NU-UnlimitedFuel
+type:      readonly
+default:   Off
+short.de:  planets.nu: unbegrenzter Treibstoff
+short.en:  planets.nu: unlimited fuel
+de:        Spieleinstellung von planets.nu, bei der Schiffe keinen Treibstoff verbrauchen.
+en:        planets.nu game setting under which ships use no fuel.
+effect.de: VPA64 zeigt den Treibstoff als „(max)“, bietet keine Treibstoff-Umladung an und rechnet Flüge ohne Verbrauch; zu hoher Warp wird hellmagenta markiert.
+effect.en: VPA64 shows fuel as “(max)”, offers no fuel transfers and calculates flights without consumption; a too high warp is marked light magenta.
+
+== Host/NU-UnlimitedAmmo
+type:      readonly
+default:   Off
+short.de:  planets.nu: unbegrenzte Munition
+short.en:  planets.nu: unlimited ammunition
+de:        Spieleinstellung von planets.nu, bei der Schiffe immer volle Torpedos und Jäger haben.
+en:        planets.nu game setting under which ships always carry full torpedoes and fighters.
+effect.de: VPA64 zeigt die Munition als „(max)“ und bietet kein Nachkaufen von Torpedos oder Jägern an.
+effect.en: VPA64 shows ammunition as “(max)” and does not offer to buy more torpedoes or fighters.
+
+== Host/NU-NoSupplies
+type:      readonly
+default:   Off
+short.de:  planets.nu: keine Vorräte (Supplies), alles mit Geld
+short.en:  planets.nu: no supplies, everything with money
+de:        Spieleinstellung von planets.nu ohne Vorräte (Supplies): Fabriken bringen direkt Geld, und Bauten, Torpedos und Jäger werden mit Megacredits statt mit Vorräten bezahlt.
+en:        planets.nu game setting without supplies: factories produce money directly, and structures, torpedoes and fighters are paid with megacredits instead of supplies.
+effect.de: VPA64 blendet die Vorräte aus und rechnet Einkommen und Baukosten mit Geld.
+effect.en: VPA64 hides supplies and calculates income and building costs in money.
+
+# Wirkungslos laut Code: Addon.NUDTA wird gelesen, aber nirgends benutzt.
+== Host/NU-DirectTransferAmmo
+type:      readonly
+default:   Off
+short.de:  planets.nu: Munition direkt übergeben (ohne Wirkung)
+short.en:  planets.nu: direct ammo transfer (no effect)
+de:        Spieleinstellung von planets.nu, nach der Torpedos und Jäger direkt zwischen Schiffen übergeben werden dürfen. VPA64 liest den Wert, benutzt ihn aber noch nicht.
+en:        planets.nu game setting allowing torpedoes and fighters to be handed directly between ships. VPA64 reads the value but does not use it yet.
+effect.de: Keine.
+effect.en: None.
+
+# unsicher: Der Code zeigt mit NU-DirectTransferMC ein Geldfeld im
+# Schiff-zu-Schiff-Transfer, setzt die Menge aber noch fest auf 0
+# ("not for transfer yet").
+== Host/NU-DirectTransferMC
+type:      readonly
+default:   Off
+short.de:  planets.nu: Geld direkt an Schiffe übergeben
+short.en:  planets.nu: direct money transfer to ships
+de:        Spieleinstellung von planets.nu, nach der Megacredits direkt von Schiff zu Schiff übergeben werden dürfen.
+en:        planets.nu game setting allowing megacredits to be handed directly from ship to ship.
+effect.de: VPA64 zeigt beim Umladen zwischen Schiffen die Geldzeile an; die Übergabe selbst ist in VPA64 noch nicht fertig.
+effect.en: VPA64 shows the money line when transferring between ships; the transfer itself is not finished in VPA64 yet.
+
+== Host/NU-NuIonStorms
+type:      readonly
+default:   Off
+short.de:  planets.nu: Ionensturm-Wolken
+short.en:  planets.nu: ion storm clouds
+de:        Bei planets.nu bilden mehrere Ionenstürme eine Wolke; ihre Spannung wird an jedem Ort zusammengezählt und nimmt zum Rand hin ab.
+en:        On planets.nu several ion storms form a cloud; their voltage is added up at each point and decreases towards the edge.
+effect.de: VPA64 rechnet Spannung und Abdrift von Schiffen nach dieser Regel und meldet in Umschalt-F11 zusätzlich „I-Cloud“.
+effect.en: VPA64 calculates voltage and ship drift by this rule and additionally reports “I-Cloud” in Shift-F11.
+
+# ---------------------------------------------------------------------------
+@group Add-ons für klassische Hosts | Add-ons for classic hosts
+# ---------------------------------------------------------------------------
+
+== Addon/Unity
+type:      onoff
+default:   Off
+short.de:  Add-on Unity (THost)
+short.en:  Unity add-on (THost)
+de:        Schaltet ein, wenn der Host das Add-on Unity benutzt. VPA64 rechnet dann dessen Sonder-Codes mit, z. B. DA1–DA9 der Borg (Kolonisten in Vorräte zerlegen), den AHP-Sprung (690–710 Lj), die Alchemie-Codes ABT/ABD/ABM und die Geld-Codes bdh und bd1–bd9.
+en:        Switch on if the host uses the Unity add-on. VPA64 then takes its special codes into account, e.g. the Borg DA1–DA9 (turn colonists into supplies), the AHP jump (690–710 ly), the alchemy codes ABT/ABD/ABM and the money codes bdh and bd1–bd9.
+effect.de: Planeten- und Schiffswerte, Sprungkreise und die Fehlerliste (P-DA_MAX, S-AHPFuel/S-AHPDist) berücksichtigen Unity. Bei planets.nu aus lassen.
+effect.en: Planet and ship values, jump circles and the mistakes list (P-DA_MAX, S-AHPFuel/S-AHPDist) take Unity into account. Leave off on planets.nu.
+
+== Addon/Starbase+
+type:      onoff
+default:   Off
+short.de:  Add-on Starbase+ (Geld zwischen Basen)
+short.en:  Starbase+ add-on (money between bases)
+de:        Schaltet ein, wenn der Host das Add-on Starbase+ benutzt. Damit schicken Sternenbasen mit den Planeten-Codes TM1–TM5 (1000–5000 MC) Geld an die Basis mit dem Code RMT; jede der beiden Basen braucht mindestens 20 Techstufen (alle vier Bereiche zusammengezählt).
+en:        Switch on if the host uses the Starbase+ add-on. With it, starbases with the planet codes TM1–TM5 (1000–5000 MC) send money to the base with the code RMT; each of the two bases needs at least 20 tech levels (all four areas added up).
+effect.de: Die Fehlerliste (Umschalt-F11) prüft dann RMT und TM1–TM5 und meldet, wie viel Geld ankommt. Bei planets.nu aus lassen.
+effect.en: The mistakes list (Shift-F11) then checks RMT and TM1–TM5 and reports how much money arrives. Leave off on planets.nu.
+
+== Starbase+/MaxMoney
+type:      int 0 5000
+default:   0
+short.de:  Starbase+: höchster Betrag je Überweisung
+short.en:  Starbase+: maximum amount per transfer
+de:        Höchster Betrag in MC, den eine Basis mit Starbase+ auf einmal schicken darf (so wie im Host eingestellt). Ein TM-Code, der mehr schicken würde, zählt nicht.
+en:        Largest amount in MC a base may send at once with Starbase+ (as set in the host). A TM code that would send more does not count.
+effect.de: Nur wichtig, wenn Starbase+ an ist. Bei 0 hält VPA64 jede Überweisung für zu groß und meldet „TM- Max MM“.
+effect.en: Only matters if Starbase+ is on. At 0 VPA64 considers every transfer too large and reports “TM- Max MM”.
+example:   5000
+
+== Addon/Teleport
+type:      onoff
+default:   Off
+short.de:  Add-on Teleport (Mineralien zwischen Basen)
+short.en:  Teleport add-on (minerals between bases)
+de:        Schaltet ein, wenn der Host das Teleport-Add-on benutzt: Sternenbasen senden und empfangen Mineralien, gesteuert über Planeten-Codes.
+en:        Switch on if the host uses the Teleport add-on: starbases send and receive minerals, controlled by planet codes.
+effect.de: VPA64 zeigt die Teleport-Verbindungen auf der Karte (Umschalt-V), bietet den Teleport-Manager an und meldet in Umschalt-F11 Sender ohne Empfänger und umgekehrt. Bei planets.nu aus lassen.
+effect.en: VPA64 shows the teleport links on the map (Shift-V), offers the teleport manager and reports senders without a receiver and vice versa in Shift-F11. Leave off on planets.nu.
+
+== Addon/Orbiter
+type:      onoff
+default:   Off
+short.de:  Add-on Orbiter (Planeten kreisen)
+short.en:  Orbiter add-on (planets orbit)
+de:        Schaltet ein, wenn der Host das Add-on Orbiter benutzt, bei dem Planeten auf Bahnen um die Kartenmitte wandern.
+en:        Switch on if the host uses the Orbiter add-on, under which planets move on orbits around the centre of the map.
+effect.de: Die Taste i über einem Planeten zeigt dann seine Umlaufbahn (wenn dort kein Schiff zu reparieren ist). Bei planets.nu aus lassen.
+effect.en: The key i over a planet then shows its orbit (if there is no ship to repair there). Leave off on planets.nu.

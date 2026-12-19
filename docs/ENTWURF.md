@@ -109,3 +109,49 @@ zur Erinnerung da, ebenso 4 (Lizenzen); offen ist 6 (Repository-Aufbau).
 1. Auf echtem Windows mit je einem NU- und einem PlanetsCentral-Spiel durchspielen.
 2. Gepackte Ergebnisdateien, Ally-Züge, alte Züge nachziehen.
 3. Entscheidung zu Perl und Oberfläche, dann Lizenzfragen klären und veröffentlichen.
+
+
+## Nachtrag 0.31 (19.12.2026)
+
+- Sprache Deutsch/Englisch: Unit `suitelang.pas`, jeder sichtbare Text als
+  `T('deutsch','english')`; `[Global] Language=DE|EN`, beim ersten Start
+  gefragt, `[L]` wechselt. Gespeicherte Werte (Status usw.) bleiben deutsch.
+- Eigene Vollbild-Anzeigen über einen zweiten Konsolenpuffer (`suitecon.pas`):
+  Markdown-Anzeige der Anleitung (`suiteview.pas`, LIESMICH.md/README.md) und
+  Einstellungs-Editor (`suiteedit.pas`).
+- Der Editor liest je Datei einen zweisprachigen Katalog `help\<Datei>.cat`
+  (Format: `help\FORMAT.txt`) und ändert nur die Wertzeile. Dieselben Kataloge
+  sollen später eine Windows-App bedienen.
+
+## Nachtrag 0.32 (19.12.2026)
+
+- Menüs im normalen Fenster (`ConNormalWindow`), Anleitung und Editor
+  maximieren es (`ConOpen`) und geben es zurück (`ConClose`).
+- `+`/`-` ändern dort die Schriftgröße (`ConZoom`, SetCurrentConsoleFontEx;
+  Rasterschrift wird dabei Consolas); gemerkt in `[Global] FontSize`.
+- Aufrufe von `*.pl` laufen über `RunDots`: Ausgabe gesammelt, alle 0,5 s ein
+  Punkt, danach die Ausgabe. `RunCapture` (Zugprüfung) zeigt ebenso Punkte.
+
+## Nachtrag 0.33 (19.12.2026)
+
+- Windows Terminal (erkannt an `WT_SESSION`): kein Maximieren und keine
+  Schriftänderung über die Konsolen-API; stattdessen drückt `ConOpen` `F11`
+  (nur wenn das Fenster nicht schon den ganzen Bildschirm deckt) und
+  `Strg+Ziffernblock-Plus` je Stufe aus `[Global] TerminalZoom`; `ConClose`
+  drückt `Strg+0` und `F11` zurück. Größe immer aus dem aktiven Puffer.
+
+## Nachtrag 0.34
+
+- Windows Terminal: keine gedrückten Tasten mehr (das Terminal nahm `F11`
+  und `Strg+Plus` von `keybd_event` nicht an). Größe beim Öffnen aus dem
+  Fenster des alten Puffers, danach aus den Größenereignissen; die
+  Tastenzeile nennt `F11` und `Strg+/-`. `TerminalZoom` entfällt.
+
+## Nachtrag 0.35
+
+- Terminal-Erkennung: `WT_SESSION` gesetzt **oder** das Konsolenfenster ist
+  nicht `ConsoleWindowClass` (bei Start über eine Verknüpfung übergibt
+  Windows 11 an das Terminal; das Fenster ist dann `PseudoConsoleWindow`).
+  Maximieren und `GetLargestConsoleWindowSize` nur für die echte
+  Konsole; beim Öffnen gilt die Fenstergröße nach dem Maximieren, die
+  größte Größe nur nach einer Schriftänderung.
