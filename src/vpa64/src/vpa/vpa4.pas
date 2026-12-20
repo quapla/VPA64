@@ -412,6 +412,7 @@ var CMistakes : record
 	 oneclan,accurate,ion : boolean;
    stellar,planetoid : boolean; {4.1.2}
    radiation,wormhole : boolean; {4.1.14}
+   seen,psweep,hypwell,interd : boolean; {4.1.67}
 end;                                        { true = disable component }
 
 var VPAHELP : record
@@ -430,6 +431,7 @@ begin
    ini_add(ini_file_cmistakes,'Planets','P-BldBase','',ini_size_boolinv,@CMistakes.base);   
 	 ini_add(ini_file_cmistakes,'Planets','P-OneClan','',ini_size_boolinv,@CMistakes.oneclan);   
    ini_add(ini_file_cmistakes,'Planets','P-Planetoid','',ini_size_boolinv,@CMistakes.planetoid); {4.1.2}
+   ini_add(ini_file_cmistakes,'Planets','P-Sweep','',ini_size_boolinv,@CMistakes.psweep);  {4.1.67}
    ini_add(ini_file_cmistakes,'Base','B-RMT_TMx','',ini_size_boolinv,@CMistakes.rmt_tmx);
    ini_add(ini_file_cmistakes,'Base','B-No_Bld','',ini_size_boolinv,@CMistakes.build);
    ini_add(ini_file_cmistakes,'Base','B-Teleport','',ini_size_boolinv,@CMistakes.teleport);
@@ -448,8 +450,11 @@ begin
    ini_add(ini_file_cmistakes,'Ships','S-Clone','',ini_size_boolinv,@CMistakes.clone);   
    ini_add(ini_file_cmistakes,'Ships','S-Glorypop','',ini_size_boolinv,@CMistakes.pop);   
    ini_add(ini_file_cmistakes,'Ships','S-Glorytrg','',ini_size_boolinv,@CMistakes.trg);   
+   ini_add(ini_file_cmistakes,'Ships','S-IonStorm','',ini_size_boolinv,@CMistakes.ion);   {4.1.67: was Setup and never asked}
+   ini_add(ini_file_cmistakes,'Ships','S-Seen','',ini_size_boolinv,@CMistakes.seen);      {4.1.67}
+   ini_add(ini_file_cmistakes,'Ships','S-HypWell','',ini_size_boolinv,@CMistakes.hypwell); {4.1.67}
+   ini_add(ini_file_cmistakes,'Ships','S-Interd','',ini_size_boolinv,@CMistakes.interd);   {4.1.67}
    ini_add(ini_file_cmistakes,'Setup','Accurate Pill/RGA','',ini_size_bool,@CMistakes.accurate);   
-   ini_add(ini_file_cmistakes,'Setup','S-IonStorm','',ini_size_bool,@CMistakes.ion);   
 end; { Ini_Init_CMistakes }
  
 procedure Ini_Init_Addon;
@@ -657,7 +662,7 @@ begin
                      ids[mline]:=i;
                      inc(mline);
                   end;
-                  if ADDON.NU and (defense<16) and (colonists>0) and       {4.1.42: sensor sweep of a near enemy ship}
+                  if ADDON.NU and (not CMistakes.psweep) and (defense<16) and (colonists>0) and       {4.1.42: sensor sweep of a near enemy ship}
                      ((factories>15) or (mines>20)) and                       {   - only with industry: NU rule}
                      (NuNebulaIntensity(TTurn^.data^.xyplan[i,1],TTurn^.data^.xyplan[i,2])=0) and  {4.1.43: no sweep in a nebula}
                      (EnemySees(TTurn^.data^.xyplan[i,1],TTurn^.data^.xyplan[i,2],200)>0) then begin
@@ -760,6 +765,7 @@ begin
 
                 { 4.1.27: ion storm drag next turn - red: not aimed against it (Alt-I),
                   yellow: aimed; red also for ships that fly into a storm }
+                if CMistakes.ion then idr.volt:=0 else                 {4.1.67: switch S-IonStorm}
                 if IonDragAt(x,y,1,idr) then begin
                   if IonFixed(i,xx,yy) and (idr.volt<400) then begin
                     AddMenuItem('S-DragFix:'+Nstr(i),Yellow,No);
@@ -781,22 +787,22 @@ begin
                   AddMenuItem('  Voltage:'+Nstr(idr.volt),Green,No);
                   ids[mline]:=1000+i; inc(mline);
                 end
-                else if (warp>0) and ((wx<>0) or (wy<>0)) and (Abs(wx)<5000) and (Abs(wy)<5000) and
+                else if (not CMistakes.ion) and (warp>0) and ((wx<>0) or (wy<>0)) and (Abs(wx)<5000) and (Abs(wy)<5000) and
                         IonDragAt(x+wx,y+wy,2,idr) then begin
                   AddMenuItem('S-IonIn  :'+Nstr(i),Red,No);
                   ids[mline]:=1000+i; inc(mline);
                 end;
-                if NuHypWellMiss(i)>0 then                         {4.1.46: HYP 3 ly beside a planet}
+                if (not CMistakes.hypwell) and (NuHypWellMiss(i)>0) then                         {4.1.46: HYP 3 ly beside a planet}
                 begin
                   AddMenuItem('S-HypWell:'+Nstr(i),Red,No);
                   ids[mline]:=1000+i; inc(mline);
                 end;
-                if ADDON.NU and (EnemySeesShip(i)<>0) then        {4.1.42: the enemy sees it; 4.1.43 cloak, nebula}
+                if ADDON.NU and (not CMistakes.seen) and (EnemySeesShip(i)<>0) then        {4.1.42: the enemy sees it; 4.1.43 cloak, nebula}
                 begin
                   AddMenuItem('S-Seen   :'+Nstr(i),Yellow,No);
                   ids[mline]:=1000+i; inc(mline);
                 end;
-                if InterdictInfo(i,itx,itc) and (itc<>LightGreen) then   {4.1.29}
+                if (not CMistakes.interd) and InterdictInfo(i,itx,itc) and (itc<>LightGreen) then   {4.1.29}
                 begin
                   if Copy(itx,1,3)='TOW' then AddMenuItem('S-TowBlk :'+Nstr(i),IIF(itc=Yellow,Yellow,Red),No)
                   else AddMenuItem('S-Interd :'+Nstr(i),IIF(itc=Yellow,Yellow,Red),No);
@@ -1587,6 +1593,7 @@ procedure BaseInfo;
         myrace  : int;
         ue      : PUtil39QueueEntry;
         no_c    : boolean;
+        nbq,ibq : longint;   {4.1.71}
   begin
     if ltype<>LockP then Exit;
     number:=lock and LockLo;
@@ -1642,7 +1649,16 @@ procedure BaseInfo;
          hull_nr := 0;
         ue := GetQueueEntry(number);
         if (ue<>nil) and (hull_nr<>0) then begin
-          if hull_nr<>ue^.hull then SetColor(Red) else SetColor(Green);
+          if hull_nr<>ue^.hull then SetColor(LightGray)          {4.1.71: the position no longer applies}
+          else begin                                         {4.1.71 (VPA-Linux b346f94): share of all bases}
+            nbq:=0;
+            for ibq:=1 to 11 do inc(nbq,TTurn^.score[ibq][4]);
+            if nbq<=0 then SetColor(White)
+            else if ue^.qpos*100>nbq*50 then SetColor(LightRed)
+            else if ue^.qpos*100>nbq*25 then SetColor(Yellow)
+            else if ue^.qpos*100>nbq*10 then SetColor(LightGreen)
+            else SetColor(White);
+          end;
           SetTextJustify(RightText, TopText);
           OutTextXY(MX0 + 144, BL2 + 16, '@' + NStr(ue^.qpos));
           SetTextJustify(LeftText, TopText);

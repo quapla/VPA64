@@ -1,6 +1,6 @@
 English version: README.txt
 
-VPA64 Suite - Fenster-Suite 0.42 (Godot 4.3)
+VPA64 Suite - Fenster-Suite 0.43 (Godot 4.3)
 ============================================
 
 Dieselbe Suite wie vpa64suite.exe, als Fenster-Programm. Sie liest und

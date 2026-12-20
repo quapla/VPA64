@@ -25,7 +25,7 @@ const   NUM_SHIPS    = 2047;  {4.0: was 999; 2047 is the most the lock word (Loc
           Version = '3.83*';
        {$ELSE}
           NUM_PLANETS = 2047;      {4.0: was 500}
-          Version = '4.1.60';
+          Version = '4.1.71';
        {$ENDIF}
 
 
@@ -273,6 +273,12 @@ type
         ShipExpData   = array[1..NUM_SHIPS] of shortint;
         PlanetExpData = array[1..NUM_PLANETS] of shortint;
         BuildQData    = array[0..NUM_PLANETS] of int;      {0: Last Base that built, 1..NUM: 1 = built}
+        {4.1.71: PHost repair report (UTIL.DAT record 56), kept in the REPR block of the database.
+         Taken from VPA-Linux 56d6239, (c) 2026 Pablo Romano Gomez (MPL 2.0); same layout there.}
+        RepairRec     = record
+                          sid, reason, unitid, damage, crew : int;
+                        end;
+        RepairArr     = array[1..NUM_SHIPS] of RepairRec;
         boolptr = ^boolean;
 
 type
@@ -299,6 +305,8 @@ type
                             shipexp        : ^ShipExpData;
                             planetexp      : ^PlanetExpData;
                             buildQ         : ^BuildQData;       {last Base that built}
+                            repnum         : int;               {4.1.71: # of repair reports (REPR)}
+                            repair         : ^RepairArr;        {4.1.71: only repnum entries allocated}
                           end;
 
         Score4          =       array [1..4] of int;
@@ -483,6 +491,10 @@ const
         PEXP_TAG = $50584550;   { PEXP } 
         SEXP_TAG = $50584553;   { SEXP }
         BQ_TAG  = $51444c42;    { BLDQ } 
+        NS_TAG  = $4353554E;    { NUSC  4.1.66: NuScore and NuBonus of the turn }
+        FL_TAG  = $454C4946;    { FILE  4.1.66: a working file of the turn - name, then the bytes }
+        RP_TAG  = $52504552;    { REPR  4.1.71: PHost repair reports, N*10 bytes (as in VPA-Linux 56d6239) }
+        DBFileN = 6;            { 4.1.66: the working files kept with every turn }
 
         TurnVer : int = 0;
 
@@ -952,7 +964,12 @@ function  OpenW (var f:file; name:filename; mustbe:boolean) : boolean;
 procedure CloseData (var f:file);
 procedure ReadTurnList;
 function  LoadTurnData (t:tptr) : boolean;
+function  DBFileName (k:int) : string;            {4.1.66}
+function  DBFileThere (const fn:string) : boolean;  {4.1.66}
+function  DBGetBlock (t:tptr; tag:long; const name:string; var p:pointer; var size:long) : boolean;   {4.1.66}
+procedure DBRestoreFiles;                         {4.1.66: files the folder lacks come from the DB}
 procedure NewTurnData (t:tptr);
+procedure DisposeTurnData (t:tptr);    {4.1.66: in the interface}
 procedure SetTurn (t:int);
 procedure SetSPlan;                    {4.1.48: for the simulation}
 function  CreateMark (var m:MapMark) : int;
@@ -992,10 +1009,19 @@ type  TIonDrag = record
         ion,volt,dist,dx,dy,prob : int;
       end;
 function  IonDragAt (sx,sy,moves:int; var d:TIonDrag) : boolean;
+{ 4.1.71: ion storm rules of THost (Host 3.22.003+) and PHost, see IonWarpRange }
+function  IonWarpRange (ion:iptr; var w1,w2:int) : int;
+function  IonWarpChance (ion:iptr; w:int) : int;
+procedure IonNextPos (ion:iptr; moves:int; var px,py:int);
+function  IonDrags (ion:iptr) : boolean;
 function  IonFixed (sh:int; var dx,dy:int) : boolean;
 procedure IonFixSet (sh,dx,dy:int; on:boolean);
 function  InterdictField (n:int; var range,strength:longint; var sure:boolean) : boolean;
 function  InterdictInfo (n:int; var txt:string; var col:int) : boolean;
+function  SubspaceMove (n:int) : boolean;                              {4.1.62: HYP or chunnel}
+function  HeldBy (n:int; var by:int) : boolean;                        {4.1.62: held by a field of another owner}
+function  TowBlockedBy (n:int) : int;                                  {4.1.62: the field that stops this tow}
+function  InterdictCatch (i,warp:int; var range,strength:longint) : int;   {4.1.62: foreign ships caught}
 function  NuShipScan : int;                                      {4.1.42}
 function  EnemySees (x,y,range:int) : int;                       {4.1.42}
 function  EnemySeesShip (n:int) : int;                           {4.1.43}
@@ -1026,6 +1052,8 @@ procedure PutPlanetExperience(pid, exp : int);
 function  BuildQ(pid : int):int;
 procedure NewBuildQData(t : tptr);
 procedure PutBuildQ(pid, exp : int);
+procedure ClearRepairs(t : tptr);                           {4.1.71}
+procedure AddRepair(t : tptr; const r : RepairRec);         {4.1.71}
 function ControlPosition(xt:xtype; id:int):long;
 function  UnderTow (id:int) : int;       { tower's id or 0 }
 function  InGravityWell(pid:int;x,y:int):boolean;
@@ -1081,9 +1109,12 @@ var   SimActive  : boolean;
 function  SimBlock : boolean;            { in a simulated turn: a note and Yes }
 function  SimRiskOf (id:int) : int;
 
+procedure StartLog (const what:string);   {4.1.62: VPA64START.LOG, time of each start phase}
+const     StartShow : boolean = False;      {4.1.62: also show the phase in the graphics window}
+
 Implementation
 
-uses    NuGame, {4.1.1}
+uses    SysUtils, NuGame, {4.1.1}
         Screen,ExtFeat,VPA3,Building,Keyboard
 {$IFDEF VPACC},
         VPACC,Hullfunc
@@ -1588,6 +1619,41 @@ procedure PutBuildQ(pid, exp : int);
       TEnd^.data^.buildq^[pid] := exp;
     end;
   end;
+
+{4.1.71: repair reports of a turn. Taken from VPA-Linux 56d6239,
+ (c) 2026 Pablo Romano Gomez (MPL 2.0).}
+procedure ClearRepairs(t : tptr);
+  begin
+    if (t=nil) or (t^.data=nil) then Exit;
+    with t^.data^ do
+    begin
+      if repair<>nil then FreeMem(repair, long(repnum)*SizeOf(RepairRec));
+      repair:=nil;
+      repnum:=0;
+    end;
+  end;
+
+{4.1.71: one more report; the data come unchecked from UTIL.DAT or the database,
+ ship ids out of range are dropped}
+procedure AddRepair(t : tptr; const r : RepairRec);
+  var   p       : ^RepairArr;
+  begin
+    if (t=nil) or (t^.data=nil) then Exit;
+    if (r.sid<1) or (r.sid>NUM_SHIPS) then Exit;
+    with t^.data^ do
+    begin
+      if repnum>=NUM_SHIPS then Exit;
+      GetMem(p, long(repnum+1)*SizeOf(RepairRec));
+      if repair<>nil then
+      begin
+        Move(repair^, p^, long(repnum)*SizeOf(RepairRec));
+        FreeMem(repair, long(repnum)*SizeOf(RepairRec));
+      end;
+      repair:=p;
+      inc(repnum);
+      repair^[repnum]:=r;
+    end;
+  end;
   
   
 {function  ExperienceLevelName(exp:int):string;
@@ -1671,6 +1737,7 @@ procedure ConvertDatabase6;
     end;
   begin
     Writeln('Converting VPA database to the 4.0 format (one time)...');
+    {4.1.71: also databases of VPA-Linux (version 6 as well); its REPR blocks are copied as they are}
     bak:=addir+dbname+'6';
     Assign(dst,bak); Erase(dst); if IOResult<>0 then ;
     Assign(src,addir+dbname); Rename(src,bak);
@@ -1680,7 +1747,7 @@ procedure ConvertDatabase6;
     if IOResult<>0 then RunError(252);
     GetMem(buf,BufSize);
     ok:=Yes; skipped:=0; skipturns:=0;
-    BlockWrite(dst,DBHeader,DBHeadLen);
+    BlockWrite(dst,DBHeader,SizeOf(DBHeader)); BlockWrite(dst,DBVersion,1);   {4.1.71: VPA-Linux e43c6d5}
     Seek(src,DBHeadLen);
     while ok and not Eof(src) do
     begin
@@ -1890,6 +1957,7 @@ procedure DisposeTurnData (t:tptr);
       if shipexp<>nil then Dispose(shipexp);
       if planetexp<>nil then Dispose(planetexp);
     end;
+    ClearRepairs(t);                    {4.1.71}
     Dispose(t^.data);
     t^.data:=nil;
   end;
@@ -1916,12 +1984,121 @@ function FreeDataMemory (size:long; critical:boolean) : boolean;
   end;
 
 
+function DBFileThere (const fn:string) : boolean;   {4.1.66}
+  var f : file;
+  begin
+    if IOResult<>0 then ;
+    Assign(f,fn);
+    {$I-} Reset(f,1); {$I+}
+    DBFileThere:=(IOResult=0);
+    {$I-} Close(f); {$I+}
+    if IOResult<>0 then ;
+  end;
+
+{ 4.1.66: the working files that belong to the history of the game }
+function DBFileName (k:int) : string;
+  begin
+    case k of
+      1 : DBFileName:='VPA64CHAT.TXT';
+      2 : DBFileName:='VPA64CHAT.SNT';
+      3 : DBFileName:='VPA64CHAT.SEE';
+      4 : DBFileName:='VPA64SECT'+plstr+'.INI';
+      5 : DBFileName:='VPA64DIP.INI';
+      6 : DBFileName:='VPA64NOTE.INI';
+      else DBFileName:='';
+    end;
+  end;
+
+{ 4.1.66: a block of a turn in the database (FILE blocks: the one with this
+  name); p is new memory of size bytes (the caller frees it with FreeMem) }
+function DBGetBlock (t:tptr; tag:long; const name:string; var p:pointer; var size:long) : boolean;
+  var f : file;
+      tb : TBlock;
+      b : DBlock;
+      fend : long;
+      nm : string;
+      l : byte;
+  begin
+    DBGetBlock:=No; p:=nil; size:=0;
+    if (t=nil) or (t^.fpos<=0) then Exit;
+    if IOResult<>0 then ;
+    Assign(f,addir+dbname);
+    {$I-} Reset(f,1); {$I+}
+    if IOResult<>0 then Exit;
+    {$I-}
+    if t^.fpos+SizeOf(tb)>FileSize(f) then begin Close(f); if IOResult<>0 then ; Exit end;   {4.1.67: turn not saved yet}
+    Seek(f,t^.fpos);
+    BlockRead(f,tb,SizeOf(tb));
+    if (IOResult<>0) or (tb.tag<>T_TAG) or (tb.size<0) then begin Close(f); if IOResult<>0 then ; Exit end;
+    fend:=t^.fpos+SizeOf(tb)+tb.size;
+    if fend>FileSize(f) then fend:=FileSize(f);
+    while FilePos(f)+SizeOf(b)<=fend do
+    begin
+      BlockRead(f,b,SizeOf(b));
+      if (IOResult<>0) or (b.size<0) or (FilePos(f)+b.size>fend) then Break;
+      if b.tag=tag then
+      begin
+        if tag=FL_TAG then
+        begin
+          BlockRead(f,l,1); nm[0]:=chr(l);
+          if l>0 then BlockRead(f,nm[1],l);
+          if UpperCase(nm)<>UpperCase(name) then begin Seek(f,FilePos(f)+b.size-1-l); Continue end;
+          size:=b.size-1-l;
+        end
+        else size:=b.size;
+        if size<0 then Break;
+        if size>0 then begin GetMem(p,size); BlockRead(f,p^,size) end;
+        DBGetBlock:=(IOResult=0);
+        Break;
+      end;
+      Seek(f,FilePos(f)+b.size);
+    end;
+    Close(f);
+    {$I+}
+    if IOResult<>0 then ;
+  end;
+
+{ 4.1.66: given only the database (a friend, a new folder) - the working files
+  come back from the last turn that has them }
+procedure DBRestoreFiles;
+  var k : int;
+      t : tptr;
+      p : pointer;
+      size : long;
+      g : file;
+  begin
+    for k:=1 to DBFileN do
+    begin
+      if DBFileThere(addir+DBFileName(k)) then Continue;
+      t:=TEnd;
+      while t<>nil do
+      begin
+        if DBGetBlock(t,FL_TAG,DBFileName(k),p,size) then
+        begin
+          Assign(g,addir+DBFileName(k));
+          {$I-} Rewrite(g,1); {$I+}
+          if IOResult=0 then
+          begin
+            if size>0 then BlockWrite(g,p^,size);
+            Close(g);
+            if IOResult<>0 then ;
+            Writeln('Restored ',DBFileName(k),' from the database (turn ',t^.turn,')');
+          end;
+          if p<>nil then FreeMem(p,size);
+          Break;
+        end;
+        t:=t^.prev;
+      end;
+    end;
+  end;
+
 function LoadTurnData (t:tptr) : boolean;
   var   i,k     : word; { word, not int }
         b       : DBlock;
         fp      : long;
         f       : file;
         isxyplan: boolean;
+        rep     : RepairRec;            {4.1.71}
   function NoMem (m:word) : boolean;
     begin
       NoMem:=No;
@@ -2098,6 +2275,18 @@ function LoadTurnData (t:tptr) : boolean;
           NewBuildQData(t);
           i := MinL(b.size, SizeOf(BuildQ^)); {4.0: was NUM_PLANETS+1 bytes, i.e. only half of the table}
           BlockRead(f,BuildQ^,i);
+          Seek(f,fp+b.size);
+        end else
+        if b.tag=RP_TAG then            {4.1.71: repair reports (also from VPA-Linux databases)}
+        begin
+          ClearRepairs(t);
+          k:=b.number;
+          if long(k)*SizeOf(RepairRec)>b.size then k:=b.size div SizeOf(RepairRec);
+          for i:=1 to k do
+          begin
+            BlockRead(f,rep,SizeOf(RepairRec));
+            AddRepair(t,rep);
+          end;
           Seek(f,fp+b.size);
         end else
         if b.tag<>T_TAG then
@@ -2359,7 +2548,9 @@ function GetShipsOverPlanet (id, myrace:int) : int;
             end; 
             if (showF) then begin	                                        {Mission after Move, only if ShowF}
               if (UnderTow(k)>0) then h:=TTurn^.data^.ship[UnderTow(k)]^; {being towed}
-              CalcMove(h,StdTowPtr(h),No);  
+              if (h.hull<>-1) and (h.mission<>-1) and (h.fuel<>-1) and     {4.1.71: VPA-Linux 05e8fb9 -}
+                 (h.mass<>-1) and (h.warp<>-1) and (h.El<>-1) then         {  Engines[-1]/Hulls[-1] otherwise}
+                CalcMove(h,StdTowPtr(h),No);
             end;
             if (h.x=x) and (h.y=y) and (h.weapons>0) and (h.fuel>0) then begin {after move}
   {Pill}		  if (h.mission in [9, ExtMissionsStartAt+11]) and (Race[RealShipOwner(k)]=4)
@@ -2451,7 +2642,7 @@ function NHappyChange (id:int; accurate:boolean) : int;
   begin
     with plan^ do begin
       temp:=100-climate; {should be predicted}
-      if (colonists=0) then r:=race[player] else r:=race[owner];
+      if (colonists=0) or (owner<1) or (owner>NUM_RACES) then r:=race[player] else r:=race[owner];   {4.1.71: VPA-Linux ec0461f}
       if (r=0) then r:=race[player];
       grow:=0; supp:=0;
       colo := colonists; 
@@ -3270,12 +3461,127 @@ procedure RandomFCode (var s:fcstr);
     s[3]:=FCChar[Random(62)];
   end;
 
-{ 4.1.27: ion storm drag of a position.  planets.nu cloudy storms add up
+{ 4.1.27: ion storm drag of a position (4.1.71: planets.nu only, THost and
+  PHost in IonDragHost).  planets.nu cloudy storms add up
   (weighted by the distance from the centre), otherwise the strongest storm
   counts; a growing storm from 143 MeV on is taken as 150.  The direction is
   that of the storm whose centre is nearest (cloudy) or the strongest one.
   prob: chance in % that a ship aimed against the drag ends in the gravity
   well of its target, the heading of the storm changing by up to 10 degrees. }
+{ 4.1.71: ion storm rules for THost and PHost.
+  Speed rules of Host 3.22.003 and later, the same in PHost - derived from PCC2,
+  Stefan Reuther's ion storm description (ion.html), (c) Stefan Reuther; PHost:
+  phost4doc formulas.html.  Taken from VPA-Linux 9a1fab3 (IonFcGetWarps),
+  (c) 2026 Pablo Romano Gomez, MPL 2.0:
+    more than 250 MeV: warp 8, else radius below 200: warp 6,
+    else warp 2 (20%), 3 (48%) or 4 (32%) at random.
+  Returns the likely warp, w1..w2 the possible ones.  planets.nu: its own warp. }
+function IonWarpRange (ion:iptr; var w1,w2:int) : int;
+  begin
+    if Addon.NU then
+    begin
+      w1:=ion^.warp; w2:=w1;
+    end
+    else if ion^.voltage>250 then begin w1:=8; w2:=8 end
+    else if ion^.radius<200 then begin w1:=6; w2:=6 end
+    else begin w1:=2; w2:=4 end;
+    if w1=w2 then IonWarpRange:=w1 else IonWarpRange:=3;
+  end;
+
+{ 4.1.71: chance in % that the storm moves at warp w next turn }
+function IonWarpChance (ion:iptr; w:int) : int;
+  var w1,w2 : int;
+  begin
+    IonWarpRange(ion,w1,w2);
+    if (w<w1) or (w>w2) then IonWarpChance:=0
+    else if w1=w2 then IonWarpChance:=100
+    else if w=2 then IonWarpChance:=20
+    else if w=3 then IonWarpChance:=48
+    else IonWarpChance:=32;
+  end;
+
+{ 4.1.71: likely centre after 1 or 2 moves (likely warp, heading unchanged) }
+procedure IonNextPos (ion:iptr; moves:int; var px,py:int);
+  var w,w1,w2 : int;
+      d       : real;
+  begin
+    w:=IonWarpRange(ion,w1,w2);
+    d:=1.0*w*w*moves;
+    px:=ion^.x+Round(Sin(ion^.heading*Pi/180.0)*d);
+    py:=ion^.y+Round(Cos(ion^.heading*Pi/180.0)*d);
+  end;
+
+{ 4.1.71: does the storm drag ships next turn (THost/PHost)?  The same test for
+  the Alt-I distance mode, S-Drag, the map and the simulation.
+  HOST: storms of 150 MeV or more (class 4 and 5, ion.html); a growing storm
+  from 143 MeV on is counted, as in VPA-Linux daa69b4 (the order of growth and
+  ship effects is not documented for HOST).
+  PHost: more than 150 MeV, and the voltage changes before the effects
+  (MoveIonStorms before IonStormEffects, pcontrol.html): growing storms gain
+  2*Random(6) (0..10), weakening ones lose 4..14 MeV (formulas.html).  Counted
+  when it is more likely than not: growing from 145, weakening from 159 MeV. }
+function IonDrags (ion:iptr) : boolean;
+  var v : int;
+  begin
+    v:=ion^.voltage;
+    if PHOST then
+    begin
+      if ion^.grow then IonDrags:=v>=145 else IonDrags:=v>=159;
+    end
+    else IonDrags:=(v>=150) or (ion^.grow and (v>=143));
+  end;
+
+{ 4.1.71: THost/PHost part of IonDragAt.  The storm moves at its likely warp
+  (IonWarpRange); prob counts all possible warps (with their chance) and
+  headings (+-10 degrees). }
+function IonDragHost (sx,sy,moves:int; var d:TIonDrag) : boolean;
+  var i,best,c,w,w1,w2,wl : int;
+      px,py            : int;
+      dd               : long;
+      g,dr,ex,ey,sum   : real;
+      drag,res         : boolean;
+  begin
+    IonDragHost:=No; res:=No;
+    best:=0;
+    with TTurn^.data^ do
+      for i:=1 to 50 do
+        if ion[i]<>nil then
+        begin
+          IonNextPos(ion[i],moves,px,py);
+          dd:=Sqr(long(px)-sx)+Sqr(long(py)-sy);
+          if dd>long(ion[i]^.radius)*ion[i]^.radius then Continue;
+          drag:=IonDrags(ion[i]);
+          if (best=0) or (drag and not res) or
+             ((drag=res) and (ion[i]^.voltage>ion[best]^.voltage)) then
+          begin
+            best:=i; res:=drag;
+          end;
+        end;
+    if best=0 then Exit;
+    IonDragHost:=res;
+    d.ion:=best;
+    with TTurn^.data^.ion[best]^ do
+    begin
+      d.volt:=voltage;
+      if res and (d.volt<150) then d.volt:=150;   { growing: dragging next turn }
+      wl:=IonWarpRange(TTurn^.data^.ion[best],w1,w2);
+      dr:=0.75*wl*wl;
+      d.dist:=Round(dr);
+      d.dx:=Round(Sin(heading*Pi/180.0)*dr);
+      d.dy:=Round(Cos(heading*Pi/180.0)*dr);
+      if Gravity then g:=GravityRange+0.5 else g:=0.5;
+      sum:=0;
+      for w:=w1 to w2 do
+        for c:=-10 to 10 do
+        begin
+          ex:=Sin((heading+c)*Pi/180.0)*0.75*w*w-d.dx;
+          ey:=Cos((heading+c)*Pi/180.0)*0.75*w*w-d.dy;
+          if Sqrt(ex*ex+ey*ey)<=g then sum:=sum+IonWarpChance(TTurn^.data^.ion[best],w);
+        end;
+      d.prob:=Round(sum/21);
+    end;
+  end;
+
 function IonDragAt (sx,sy,moves:int; var d:TIonDrag) : boolean;
   var i,v,best,c,n : int;
       px,py        : long;
@@ -3286,6 +3592,7 @@ function IonDragAt (sx,sy,moves:int; var d:TIonDrag) : boolean;
     IonDragAt:=No;
     best:=0; bd:=0;
     if (TTurn=nil) or (TTurn^.data=nil) then Exit;
+    if not Addon.NU then begin IonDragAt:=IonDragHost(sx,sy,moves,d); Exit end;   {4.1.71: THost/PHost}
     with TTurn^.data^ do
       for i:=1 to 50 do
         if ion[i]<>nil then
@@ -3507,9 +3814,114 @@ function EnemySeesShip (n:int) : int;
 { 4.1.29: the line for the ship screen.  Red: an own ship is held by a foreign
   field or tows inside a field; yellow: perhaps (foreign interdictor, mission
   unknown); green: the field of an own interdictor. }
-function InterdictInfo (n:int; var txt:string; var col:int) : boolean;
+{ 4.1.62: ship n leaves by hyperjump (friendly code HYP, warp set) or through
+  a chunnel (warp 0, friendly code = number of the target ship): both pass
+  any interdiction field }
+function SubspaceMove (n:int) : boolean;
+  var sh : sptr;
+      fcs : string[3];
+      tgt,code : long;
+  begin
+    SubspaceMove:=No;
+    sh:=TTurn^.data^.ship[n];
+    if (sh=nil) or (sh^.owner<>player) then Exit;
+    if HyperDrive and IsShipFunc(sh^,hfHyperDrive) and (sh^.fcode='HYP') and (sh^.warp>0) then
+    begin SubspaceMove:=Yes; Exit end;
+    if Chunnel and (sh^.warp=0) and IsShipFunc(sh^,hfChunneling) then
+    begin
+      fcs:=sh^.fcode;
+      while (Length(fcs)>0) and (fcs[Length(fcs)]=' ') do Delete(fcs,Length(fcs),1);
+      Val(fcs,tgt,code);
+      if (fcs<>'') and (code=0) and (tgt>=1) and (tgt<=NUM_SHIPS) then
+        if TTurn^.data^.ship[tgt]<>nil then SubspaceMove:=Yes;
+    end;
+  end;
+
+{ 4.1.62: ship n (any owner) wants to move away from a field of another owner
+  and is lighter than its strength: held.  Own ships: their waypoint; foreign
+  ships: their heading as seen.  by = the interdictor }
+function HeldBy (n:int; var by:int) : boolean;
   var sh,o : sptr;
       i : int;
+      r,st : longint;
+      sure : boolean;
+      d0,d1,hm : long;
+      tx,ty : int;
+  begin
+    HeldBy:=No; by:=0;
+    if not ADDON.NU then Exit;
+    sh:=TTurn^.data^.ship[n];
+    if (sh=nil) or (sh^.hull<1) or (sh^.hull>NUM_HULLS) then Exit;
+    if SubspaceMove(n) then Exit;
+    if sh^.warp<=0 then Exit;
+    if sh^.owner=player then
+    begin
+      if (sh^.mission=-1) or ((sh^.wx=0) and (sh^.wy=0)) or (Abs(sh^.wx)>=5000) or (Abs(sh^.wy)>=5000) then Exit;
+      tx:=sh^.x+sh^.wx; ty:=sh^.y+sh^.wy;
+    end
+    else begin
+      if (sh^.mission<>-1) or (sh^.when<>TTurn^.turn) then Exit;     { heading not seen }
+      tx:=sh^.x+Round(sh^.warp*sh^.warp*Sin(sh^.enemy*Pi/180));
+      ty:=sh^.y+Round(sh^.warp*sh^.warp*Cos(sh^.enemy*Pi/180));
+    end;
+    hm:=Hulls[sh^.hull].mass;
+    for i:=1 to NUM_SHIPS do
+      if (i<>n) and InterdictField(i,r,st,sure) then
+      begin
+        o:=TTurn^.data^.ship[i];
+        if o^.owner=sh^.owner then Continue;
+        d0:=Distance(sh^.x,sh^.y,o^.x,o^.y);
+        if (d0>r) or (hm>=st) then Continue;
+        d1:=Distance(tx,ty,o^.x,o^.y);
+        if d1>d0 then begin HeldBy:=Yes; by:=i; Exit end;
+      end;
+  end;
+
+{ 4.1.62: an own tow inside any interdiction field does not work; the field }
+function TowBlockedBy (n:int) : int;
+  var sh,o : sptr;
+      i : int;
+      r,st : longint;
+      sure : boolean;
+  begin
+    TowBlockedBy:=0;
+    if not ADDON.NU then Exit;
+    sh:=TTurn^.data^.ship[n];
+    if (sh=nil) or (sh^.owner<>player) or (sh^.mission<>7) then Exit;
+    for i:=1 to NUM_SHIPS do
+      if (i<>n) and InterdictField(i,r,st,sure) then
+      begin
+        o:=TTurn^.data^.ship[i];
+        if Distance(sh^.x,sh^.y,o^.x,o^.y)<=r then begin TowBlockedBy:=i; Exit end;
+      end;
+  end;
+
+{ 4.1.62: own interdictor i at warp w: radius, strength and how many foreign
+  ships seen this turn lie in the field and are lighter (they can only stay
+  or come closer) }
+function InterdictCatch (i,warp:int; var range,strength:longint) : int;
+  var sh : sptr;
+      j,n,e : int;
+  begin
+    InterdictCatch:=0; range:=0; strength:=0;
+    sh:=TTurn^.data^.ship[i];
+    if (sh=nil) or (warp<1) or (warp>9) then Exit;
+    e:=sh^.El; if (e<1) or (e>9) then e:=9;
+    if warp>e then warp:=e;
+    range:=warp*warp;
+    strength:=(long(e)*e*e*e+(warp*warp) div 2) div (warp*warp);
+    n:=0;
+    with TTurn^.data^ do
+      for j:=1 to NUM_SHIPS do
+        if (ship[j]<>nil) and (j<>i) and (ship[j]^.owner<>player) and (ship[j]^.owner>0) and
+           (ship[j]^.when=TTurn^.turn) and (ship[j]^.hull>=1) and (ship[j]^.hull<=NUM_HULLS) then
+          if (Distance(ship[j]^.x,ship[j]^.y,sh^.x,sh^.y)<=range) and (Hulls[ship[j]^.hull].mass<strength) then inc(n);
+    InterdictCatch:=n;
+  end;
+
+function InterdictInfo (n:int; var txt:string; var col:int) : boolean;
+  var sh,o : sptr;
+      i,by : int;
       r,st : longint;
       sure : boolean;
       d0,d1,hm : long;
@@ -3517,7 +3929,24 @@ function InterdictInfo (n:int; var txt:string; var col:int) : boolean;
     InterdictInfo:=No; txt:=''; col:=0;
     if not ADDON.NU then Exit;
     sh:=TTurn^.data^.ship[n];
-    if (sh=nil) or (sh^.owner<>player) or (sh^.mission=-1) then Exit;
+    if sh=nil then Exit;
+    if sh^.owner<>player then
+    begin               { 4.1.62: a foreign ship in an own field }
+      if (sh^.when<>TTurn^.turn) or (sh^.hull<1) or (sh^.hull>NUM_HULLS) then Exit;
+      for i:=1 to NUM_SHIPS do
+        if (i<>n) and InterdictField(i,r,st,sure) and sure then
+        begin
+          o:=TTurn^.data^.ship[i];
+          if Distance(sh^.x,sh^.y,o^.x,o^.y)>r then Continue;
+          if Hulls[sh^.hull].mass<st then
+          begin txt:='held by '+NStr0(i)+' (W'+NStr0(o^.warp)+', <'+NStr0(st)+'kt)'; col:=LightRed end
+          else begin txt:='in field '+NStr0(i)+', too heavy'; col:=LightGray end;
+          InterdictInfo:=Yes; Exit;
+        end;
+      Exit;
+    end;
+    if sh^.mission=-1 then Exit;
+    if SubspaceMove(n) then Exit;           { 4.1.62: HYP / chunnel pass the field }
     hm:=Hulls[sh^.hull].mass;
     for i:=1 to NUM_SHIPS do
       if (i<>n) and InterdictField(i,r,st,sure) then
@@ -3538,6 +3967,8 @@ function InterdictInfo (n:int; var txt:string; var col:int) : boolean;
           begin
             if sure then begin txt:='INTERDICTED by '+NStr0(i); col:=LightRed end
             else begin txt:='Interdict? ship '+NStr0(i)+' '+NStr0(r)+'ly'; col:=Yellow end;
+            if IsShipFunc3(sh^,SPC_Cloak,SPC_HardenedCloak,SPC_AdvancedCloak) and ShipIsCloaking(sh^.owner,sh^.mission) then
+              txt:=txt+' (cloaked)';           { 4.1.62: held all the same, only not seen }
             InterdictInfo:=Yes; Exit;
           end;
         end;
@@ -4462,6 +4893,32 @@ procedure CutShipNames(var s : string);
       end;
       if ls>18 then ls:=18;
       while ls<18 do s:=s+' ';
+  end;
+
+{ 4.1.62: one line per start phase with the seconds since the first one }
+const StartT0 : double = 0;
+procedure StartLog (const what:string);
+  var f : text;
+      t : double;
+      s : string[12];
+  begin
+    t:=SysUtils.Now*86400.0;
+    Assign(f,'VPA64START.LOG');
+    {$I-}
+    if StartT0=0 then begin StartT0:=t; Rewrite(f) end
+    else begin Append(f); if IOResult<>0 then Rewrite(f) end;
+    if IOResult<>0 then Exit;
+    Str(t-StartT0:7:2,s);
+    Writeln(f,s,' s  ',what);
+    Close(f);
+    {$I+}
+    if IOResult<>0 then;
+    if StartShow then
+    begin
+      SetViewPort(0,0,GetMaxX,GetMaxY,ClipOn);
+      SetFillStyle(SolidFill,Black); Bar(0,460,479,479);
+      SetColor(LightGray); OutTextXY(4,466,'VPA64 starting: '+what+' ...');
+    end;
   end;
 
 end.

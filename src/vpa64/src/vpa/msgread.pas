@@ -301,6 +301,22 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
     end;
   end;
 
+  { 4.1.71 (VPA-Linux a65026e): the header (-d0XXX) points to the planet of the
+    base; several planets can share a name and GetPlanet takes the first }
+  function HeaderPlanetMatches : boolean;
+    var pn      : int;
+    begin
+      HeaderPlanetMatches:=No;
+      if (msgobj and LockHi)<>LockP then Exit;
+      pn:=msgobj and LockLo;
+      if (pn<1) or (pn>NUM_PLANETS) then Exit;
+      s:=Copy(mm.text[k],i,40);
+      Trim(s);
+      s1:=PlanName^[pn];
+      Trim(s1);
+      HeaderPlanetMatches:=(s=s1) or ((Length(s1)>=19) and (Copy(s,1,Length(s1))=s1));
+    end;
+
   function GetPlanet : int;
     var pn      : int;
     begin
@@ -930,7 +946,12 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
                     if (Owner <> -1) then begin
                       p.owner:=owner;
                       eplan[id].owner:=owner;
-                    end;
+                    end
+                    { 4.1.71 (VPA-Linux bb13291): the report names no owner (Super Spy) and the record
+                      says ours (or a race we have data of): that is an old turn - forget it, else the
+                      planet counts as ours today and the real owner's reports are thrown away }
+                    else if (p.owner>=-1) and (p.owner<=RACE_UNKNOWN) and ((p.owner=player) or IsData[p.owner]) then
+                      p.owner:=-1;
                     if planet[id]=nil then
                       begin CheckMem(SizeOf(PRec)); New(planet[id]) end;
                     planet[id]^:=p;
@@ -1014,7 +1035,8 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
                     msgobj:=id or LockP;
                     DataChg:=Yes;
                   end;
-        'B'     : begin                       { Store building bases, Quapla }
+        'B'     : if (id>=1) and (id<=NUM_PLANETS) and (planet[id]<>nil) then   {4.1.71: VPA-Linux a1b7069}
+                  begin                       { Store building bases, Quapla }
                       DataChg:=Yes;
                       CutShipNames(ShipName);                   {ShipName:= Built Ship }                      
                       for i := 1 to NUM_HULLS do 
@@ -1232,10 +1254,14 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
         mexptr    : MineExplosionRecordPtr;
         util_ion  : Util17Ionstorm ABSOLUTE util_buf;
         util_surr : Util19Surrender ABSOLUTE util_buf;
+        util_rep  : Util56Repair ABSOLUTE util_buf;   {4.1.71}
+        rep       : RepairRec;                        {4.1.71}
         
     begin
       UTIL_DAT:='UTIL'+pls+'.DAT';
       if not OpenRW(f,UTIL_DAT,No) then Exit;
+      {4.1.71: PHost only - UTIL.DAT read again: its repair reports replace those from the database}
+      if (race=player) and PHOST and not Addon.NU then ClearRepairs(TEnd);
       Writeln('Reading ',addir,UTIL_DAT,'...');
       abend:=No;
       msgdate:=today;
@@ -1569,6 +1595,16 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
                     AddSpecialDef(util_sdef);
                   end;
 {$ENDIF}
+          56    : if (race=player) and PHOST and (not Addon.NU) and (uh.rsize>=SizeOf(util_rep)) then
+                  begin                 {4.1.71: repair report (PHost 3.4k/4.0i+), taken from VPA-Linux 56d6239}
+                    BlockRead(f,util_rep,SizeOf(util_rep));
+                    rep.sid:=util_rep.sid;
+                    rep.reason:=util_rep.reason;
+                    rep.unitid:=util_rep.repairer_id;
+                    rep.damage:=util_rep.damage;
+                    rep.crew:=util_rep.crew;
+                    AddRepair(TEnd,rep);
+                  end;
           40    : begin                       { Web drain complete }
                     BlockRead(f,util_drain,Sizeof(util_drain));
                     if (TEnd^.data^.ship[util_drain.sid]<>NIL) and
@@ -1875,7 +1911,8 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
             mfName      : begin name1:=GetName; name2:=name1 end;
             mfShipName  : ShipName:=GetShipName;
             mfPlanet    : begin
-                            if (mt=mSurrender) or (mt=mSpaceDock) then msgobj:=0; { yes, from text }
+                            if mt=mSurrender then msgobj:=0; { yes, from text }
+                            if (mt=mSpaceDock) and not HeaderPlanetMatches then msgobj:=0;   {4.1.71: VPA-Linux a65026e}
                             id:=GetPlanet;
                             InitRec;
                           end;

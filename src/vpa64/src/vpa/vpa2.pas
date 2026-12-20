@@ -347,11 +347,61 @@ function FieldName (i:int) : string;
 { 4.1.58: the straight course of ship h at warp w to px,py touches a foreign
   mine field (each host run's stretch against that run's pre-decay circle):
   a web would stop the ship, mines may hit it; 0 = free, else the field }
-function CourseFieldX (h:sptr; w,px,py,skip:int) : int;
+{ 4.1.61: what the own ships on Mine Sweep near field i (in its sweep range
+  now) take from it per host run; set by CalcOwnSweep }
+var   OwnSw     : array [1..NUM_MINES] of long;
+      CourseRun : int;                  { host run in which CourseFieldX met the field }
+
+procedure CalcOwnSweep;
+  var i,j,mi : int;     {4.1.63: no "with ship^" here - a local m was the ship's M (molybdenum)!}
+      dm    : double;
+      sh    : sptr;
+  begin
+    for i:=1 to NUM_MINES do
+    begin
+      OwnSw[i]:=0;
+      if FieldFoe(i) then
+        for j:=1 to NUM_SHIPS do
+        begin
+          sh:=TTurn^.data^.ship[j];
+          if sh=nil then Continue;
+          mi:=sh^.mission; if mi>=900 then dec(mi,900);
+          if (sh^.owner<>player) or (sh^.when<>turn) or (mi<>2) or (sh^.fuel<=0) or (sh^.weapons<=0) or (sh^.Wl<=0) then Continue;
+          with TTurn^.data^.mines[i]^ do
+            dm:=Sqrt(Sqr(1.0*sh^.x-x)+Sqr(1.0*sh^.y-y))-Sqrt(1.0*units);
+          if TTurn^.data^.mines[i]^.web and 1=1 then
+          begin
+            if dm<1 then inc(OwnSw[i],long(sh^.weapons)*sh^.Wl*sh^.Wl*WebSweepRate);
+          end
+          else if dm<SweepRange then inc(OwnSw[i],long(sh^.weapons)*sh^.Wl*sh^.Wl*SweepRate);
+        end;
+    end;
+  end;
+
+{ 4.1.61: radius of field i a ship meets while moving in host run j: before
+  that run's decay; with sweep also minus the own sweeping of runs 1..j }
+function FieldRunR (i,j:int; sweep:boolean) : double;
+  var u : long;
+      r : int;
+      wb : boolean;
+  begin
+    u:=TTurn^.data^.mines[i]^.units; wb:=(TTurn^.data^.mines[i]^.web and 1=1);
+    FieldRunR:=0;
+    for r:=1 to j do
+    begin
+      if sweep then dec(u,OwnSw[i]);
+      if u<=0 then Exit;
+      if r<j then u:=DecayMineUnits(u,wb);
+      if u<=0 then Exit;
+    end;
+    FieldRunR:=Sqrt(1.0*u);
+  end;
+
+function CourseFieldX (h:sptr; w,px,py,skip:int; sweep:boolean) : int;
   var i,j,k : int;
       tr,len,ux,uy,s0,s1,t,dx,dy,r : double;
   begin
-    CourseFieldX:=0;
+    CourseFieldX:=0; CourseRun:=0;
     if (w<1) or (w>9) then w:=9;
     tr:=1.0*w*w;
     if ADDON.NU and NuHullGravitonic(h^.hull) then tr:=2*tr;
@@ -368,14 +418,14 @@ function CourseFieldX (h:sptr; w,px,py,skip:int) : int;
             t:=(x-h^.x)*ux+(y-h^.y)*uy;            { nearest point of the stretch }
             if t<s0 then t:=s0; if t>s1 then t:=s1;
             dx:=h^.x+t*ux-x; dy:=h^.y+t*uy-y;
-            r:=FieldR(units,j-1,web and 1=1);
-            if (r>0) and (dx*dx+dy*dy<=r*r) then begin CourseFieldX:=i; Exit end;
+            r:=FieldRunR(i,j,sweep);
+            if (r>0) and (dx*dx+dy*dy<=r*r) then begin CourseFieldX:=i; CourseRun:=j; Exit end;
           end;
   end;
 
 function CourseField (h:sptr; w,px,py:int) : int;
   begin
-    CourseField:=CourseFieldX(h,w,px,py,0);
+    CourseField:=CourseFieldX(h,w,px,py,0,No);
   end;
 
 { 4.1.58: a point inside field i: the course to it stays outside i until
@@ -441,27 +491,38 @@ function AlsoSwept (i,px,py,k:int) : int;
   only with a course outside every foreign field; sorted by the angle.
   A web without such a point: the points up to 1 ly inside it where the
   ship sweeps it (WebPI: red - the ship enters the web) }
-var   WebPBlocked : int;                        { points left out for the course }
+var   WebPBlocked : int;                        { points whose course crosses a field (4.1.61: kept) }
       WebPO       : array [1..4000] of int;     { the second field swept there }
       WebPI       : array [1..4000] of boolean; { inside the web }
+      WebPC       : array [1..4000] of int;     { 4.1.61: field in the course, 0 = none }
+      WebPR       : array [1..4000] of int;     { 4.1.61: host run in which it is met }
+      WebPS       : array [1..4000] of boolean; { 4.1.61: still in the way after own sweeping }
+      WebPF       : array [1..4000] of int;     { 4.1.63: the field of the point }
+      FPAppend    : boolean;                    { 4.1.63: FieldPoints adds to the points there are (globals start False) }
 
 procedure FieldPoints (h:sptr; w,i:int);
-  var cx,cy,r,px,py,k,a,b,pass : int;
+  var cx,cy,r,px,py,k,a,b,pass,bl,br,n0 : int;
       u0 : long;
       rg,d,rk : double;
-      wb,bo : boolean;
+      wb,bo,st,inI : boolean;
       t : single;
   begin
-    WebPBlocked:=0;
-    WebPN:=0;
+    if not FPAppend then
+    begin
+      WebPBlocked:=0;
+      WebPN:=0;
+    end;
+    n0:=WebPN;
+    CalcOwnSweep;
     cx:=TTurn^.data^.mines[i]^.x;
     cy:=TTurn^.data^.mines[i]^.y;
     u0:=TTurn^.data^.mines[i]^.units;
     wb:=FieldIsWeb(i); rg:=FieldRange(i);
     r:=Trunc(Sqrt(u0))+Trunc(rg)+2;
+    inI:=Sqr(1.0*h^.x-cx)+Sqr(1.0*h^.y-cy)<=u0;       {4.1.63: the ship stands in this field}
     for pass:=1 to 2 do
     begin
-      if (pass=2) and ((WebPN>0) or not wb) then Break;
+      if (pass=2) and ((WebPN>n0) or not wb) then Break;
       for px:=cx-r to cx+r do
         for py:=cy-r to cy+r do
         begin
@@ -470,32 +531,39 @@ procedure FieldPoints (h:sptr; w,i:int);
           if pass=1 then
           begin
             if not SweepSpot(cx,cy,px,py,u0,k,wb,rg) then Continue;
-            if CourseField(h,w,px,py)<>0 then begin inc(WebPBlocked); Continue end;
+            bl:=CourseFieldX(h,w,px,py,0,No); br:=CourseRun; st:=No;      {4.1.61: a warning only}
+            if bl<>0 then begin inc(WebPBlocked); st:=CourseFieldX(h,w,px,py,0,Yes)<>0 end;
           end
           else begin
             d:=Sqrt(Sqr(1.0*px-cx)+Sqr(1.0*py-cy));
             rk:=FieldR(u0,k,wb);                   { the web when it is swept }
             if (rk<=0) or (d>rk) or (d<=rk-1) then Continue;
-            if CourseFieldX(h,w,px,py,i)<>0 then Continue;
-            if not ShortInside(h,w,px,py,i) then Continue;
+            if not inI and not ShortInside(h,w,px,py,i) then Continue;
+            bl:=CourseFieldX(h,w,px,py,i,No); br:=CourseRun; st:=No;      {4.1.63: a warning only}
+            if bl<>0 then begin inc(WebPBlocked); st:=CourseFieldX(h,w,px,py,i,Yes)<>0 end;
           end;
           inc(WebPN);
           WebPX[WebPN]:=px; WebPY[WebPN]:=py;
           WebPA[WebPN]:=EscAngle(px-cx,py-cy);
           WebPO[WebPN]:=AlsoSwept(i,px,py,k);
           WebPI[WebPN]:=(pass=2);
+          WebPC[WebPN]:=bl; WebPR[WebPN]:=br; WebPS[WebPN]:=st;
+          WebPF[WebPN]:=i;
         end;
     end;
-    for a:=2 to WebPN do                      { by the angle }
+    for a:=n0+2 to WebPN do                   { by the angle, within this field }
     begin
       b:=a;
-      while (b>1) and (WebPA[b-1]>WebPA[b]) do
+      while (b>n0+1) and (WebPA[b-1]>WebPA[b]) do
       begin
         t:=WebPA[b]; WebPA[b]:=WebPA[b-1]; WebPA[b-1]:=t;
         k:=WebPX[b]; WebPX[b]:=WebPX[b-1]; WebPX[b-1]:=k;
         k:=WebPY[b]; WebPY[b]:=WebPY[b-1]; WebPY[b-1]:=k;
         k:=WebPO[b]; WebPO[b]:=WebPO[b-1]; WebPO[b-1]:=k;
         bo:=WebPI[b]; WebPI[b]:=WebPI[b-1]; WebPI[b-1]:=bo;
+        k:=WebPC[b]; WebPC[b]:=WebPC[b-1]; WebPC[b-1]:=k;
+        k:=WebPR[b]; WebPR[b]:=WebPR[b-1]; WebPR[b-1]:=k;
+        bo:=WebPS[b]; WebPS[b]:=WebPS[b-1]; WebPS[b-1]:=bo;
         dec(b);
       end;
     end;
@@ -517,13 +585,13 @@ procedure PanLine (c:byte; const s:string);
   begin
     t:=s;
     repeat
-      if Length(t)<=19 then begin w:=t; t:='' end
+      if Length(t)<=18 then begin w:=t; t:='' end       {4.1.63: from MX0, 18 characters}
       else begin
-        p:=20; while (p>1) and (t[p]<>' ') do dec(p);
-        if p<=1 then p:=20;
+        p:=19; while (p>1) and (t[p]<>' ') do dec(p);
+        if p<=1 then p:=19;
         w:=Copy(t,1,p-1); t:=Copy(t,p+1,255);
       end;
-      if PanY+8<dll-3 then begin SetColor(c); OutTextXY(MX0-8,PanY,w) end;
+      if PanY+8<dll-3 then begin SetColor(c); OutTextXY(MX0,PanY,w) end;
       inc(PanY,10);
     until t='';
   end;
@@ -557,17 +625,31 @@ function SweepUnits (h:sptr; i:int) : long;
   Enter takes it (tx,ty = that point), Esc keeps tx,ty as it was.  Only
   what goes wrong is said: no sweeping, or the field is not swept away.
   Result Yes = a point was taken }
+var   FldN : int;                              { 4.1.63: the fields at the pointer }
+      Fld  : array [1..16] of int;
+
 function WebChoose (h:sptr; w:int; var tx,ty:int; i:int) : boolean;
-  var k,j,sx,sy,x2,y2,nt,n2 : int;
+  var rk : double;
+      k,j,sx,sy,x2,y2,nt,n2,fi,ax,ay,lk : int;
       d,bd,su,ul : long;
       kk : word;
       c  : byte;
+      take : boolean;
+      lt : longint;
+      fs : string;
   begin
     WebChoose:=No;
-    if (i=0) or not FieldFoe(i) then Exit;
+    if FldN=0 then begin FldN:=1; Fld[1]:=i end;
     if (w<1) or (w>9) then w:=9;
-    FieldPoints(h,w,i);
+    WebPBlocked:=0; WebPN:=0;
+    FPAppend:=Yes;
+    for j:=1 to FldN do
+      if FieldFoe(Fld[j]) then FieldPoints(h,w,Fld[j]);
+    FPAppend:=No;
     if WebPN=0 then Exit;
+    fs:='';
+    for j:=1 to FldN do fs:=fs+' '+FieldName(Fld[j]);
+    lk:=0; lt:=0; take:=No;
     k:=1; bd:=MaxLongint; n2:=0;
     for j:=1 to WebPN do
     begin
@@ -575,9 +657,11 @@ function WebChoose (h:sptr; w:int; var tx,ty:int; i:int) : boolean;
       if d<bd then begin bd:=d; k:=j end;
       if WebPO[j]>0 then inc(n2);
     end;
-    su:=SweepUnits(h,i);
     WebChoosing:=Yes;
+    ClickKeys:=Yes;
     repeat
+      fi:=WebPF[k];
+      su:=SweepUnits(h,fi);
       DrawMap(Yes);
       SetViewPort(0,0,479,479,ClipOn);
       Abs2Scr(h^.x,h^.y,sx,sy);
@@ -585,8 +669,9 @@ function WebChoose (h:sptr; w:int; var tx,ty:int; i:int) : boolean;
         if Abs2Scr(WebPX[j],WebPY[j],x2,y2) then
         begin
           if WebPI[j] then c:=LightRed
+          else if WebPS[j] then c:=Brown                   {4.1.61: course still through a field}
           else if WebPO[j]>0 then c:=LightCyan
-          else if FieldIsWeb(i) then c:=Yellow
+          else if FieldIsWeb(WebPF[j]) then c:=Yellow
           else c:=DarkGray;
           PutPixel(x2,y2,c);
         end;
@@ -604,34 +689,59 @@ function WebChoose (h:sptr; w:int; var tx,ty:int; i:int) : boolean;
       PanCoord(WebPX[k],WebPY[k]);
       nt:=WebTurns(h,w,WebPX[k]-h^.x,WebPY[k]-h^.y);
       PanClear;
-      if FieldIsWeb(i) then PanLine(Yellow,'Sweep web '+FieldName(i))
-                       else PanLine(Yellow,'Sweep mines '+FieldName(i));
+      if FieldIsWeb(fi) then PanLine(Yellow,'Sweep web '+FieldName(fi))
+                        else PanLine(Yellow,'Sweep mines '+FieldName(fi));
+      if FldN>1 then PanLine(LightGray,'fields:'+fs);
       PanLine(LightGray,'point '+NStr0(k)+' of '+NStr0(WebPN));
       PanLine(White,NStr0(WebPX[k])+','+NStr0(WebPY[k]));
       PanLine(LightGray,NStr0(Round(Sqrt(Sqr(1.0*WebPX[k]-h^.x)+Sqr(1.0*WebPY[k]-h^.y))))+' ly, arrives T+'+NStr0(nt));
       if WebPO[k]>0 then PanLine(LightCyan,'also sweeps '+FieldName(WebPO[k]));
+      if WebPC[k]>0 then                                                        {4.1.61}
+      begin
+        rk:=FieldRunR(WebPC[k],WebPR[k],Yes);
+        if WebPS[k] then PanLine(LightRed,'course through '+FieldName(WebPC[k])+' (T+'+NStr0(WebPR[k])+', R'+NStr0(Round(rk))+' then)')
+        else if rk<=0 then PanLine(Yellow,'course through '+FieldName(WebPC[k])+': swept away by your sweepers by then')
+        else PanLine(Yellow,'course through '+FieldName(WebPC[k])+': shrinks to R'+NStr0(Round(rk))+', course free');
+      end;
       if su=0 then PanLine(LightRed,'no sweeping: mission is not Mine Sweep (or no fuel)')
       else begin
-        ul:=WebUnitsAfter(TTurn^.data^.mines[i]^.units,nt);       { the field when it is swept }
-        if not FieldIsWeb(i) then
+        ul:=WebUnitsAfter(TTurn^.data^.mines[fi]^.units,nt);      { the field when it is swept }
+        if not FieldIsWeb(fi) then
         begin
-          ul:=TTurn^.data^.mines[i]^.units; j:=nt;
+          ul:=TTurn^.data^.mines[fi]^.units; j:=nt;
           while (j>0) and (ul>0) do begin ul:=DecayMineUnits(ul,No); dec(j) end;
         end;
-        if ul>su then PanLine(Yellow,FieldName(i)+': '+NStr0(ul-su)+' units left after the first sweep');
+        if ul>su then PanLine(Yellow,FieldName(fi)+': '+NStr0(ul-su)+' units left after the first sweep');
       end;
+      if StartField(h)>0 then                                                   {4.1.63: a warning}
+        PanLine(LightRed,'the ship stands in '+FieldName(StartField(h))+': the way out may hit');
       inc(PanY,6);
       if WebPI[k] then PanLine(LightRed,'red: inside the web');
       if n2>0 then PanLine(LightCyan,'cyan: 2 fields');
+      if WebPBlocked>0 then PanLine(Brown,'dark: course through a field');
       inc(PanY,6);
       PanLine(LightGray,'<- -> choose');
       PanLine(LightGray,'PgUp/PgDn: 10');
       PanLine(LightGray,'Tab, wheel: zoom');
-      PanLine(LightGray,'Enter: take');
+      PanLine(LightGray,'Click: choose');
+      PanLine(LightGray,'Ctrl-Enter, double click: take');
       PanLine(LightGray,'Esc: back');
       WheelZoom:=Yes;                   { the wheel zooms here too }
       kk:=ReadKey;
       WheelZoom:=No;
+      if (kk=13) or (kk=10) then take:=Yes;
+      if kk=$FD00 then                  {4.1.63: a click chooses the nearest point; again, or with Ctrl: take}
+      begin
+        Scr2Abs(MouseX,MouseY,ax,ay);
+        j:=k; bd:=MaxLongint;
+        for nt:=1 to WebPN do
+        begin
+          d:=long(WebPX[nt]-ax)*(WebPX[nt]-ax)+long(WebPY[nt]-ay)*(WebPY[nt]-ay);
+          if d<bd then begin bd:=d; j:=nt end;
+        end;
+        if (KbdFlags and KbdCtrl<>0) or ((j=lk) and (MsTimer-lt>=0) and (MsTimer-lt<500)) then take:=Yes;
+        k:=j; lk:=j; lt:=MsTimer;
+      end;
       if (kk=9) or (kk=$0F00) or (kk=$9400) or (kk=$FB00) or (kk=$FC00) then
         if Abs2Scr(WebPX[k],WebPY[k],x2,y2) then begin MouseX:=x2; MouseY:=y2 end;   { zoom around the chosen point }
       case kk of
@@ -643,10 +753,11 @@ function WebChoose (h:sptr; w:int; var tx,ty:int; i:int) : boolean;
         $0F00,$FC00 : if ratioN>1 then Zoom(255);
         $9400       : Zoom(0);
       end;
-    until (kk=13) or (kk=27);
+    until take or (kk=27);
+    ClickKeys:=No;
     WebChoosing:=No;
     PanClear;
-    if kk=13 then
+    if take then
     begin
       tx:=WebPX[k]; ty:=WebPY[k];
       WebChoose:=Yes;
@@ -677,9 +788,64 @@ function FieldAt (px,py:int; webs:boolean) : int;
   the pointer moves), by the pointer: in a foreign web or mine field the
   sweep point chooser (4.1.58: for normal mines too).  No = neither (or the
   escape point is set: Alt-E takes it back) - then the escape points come }
+{ 4.1.62: Alt-E on an own Aggregator Class Interdictor: per warp the radius,
+  the mass limit and the foreign ships (seen this turn) the field would hold;
+  arrows choose, Enter sets the warp, Esc leaves }
+procedure InterdictTable (n:int);
+  var hs : sptr;
+      k,j,e,xx,yy,nh : int;
+      r,st : longint;
+      kk : word;
+      ln : string;
+      s1,s2,s3 : string[6];
+  begin
+    hs:=TTurn^.data^.ship[n];
+    e:=hs^.El; if (e<1) or (e>9) then e:=9;
+    k:=hs^.warp; if (k<1) or (k>e) then k:=e;
+    repeat
+      DrawMap(Yes);
+      InterdictCatch(n,k,r,st);
+      SetViewPort(0,0,479,479,ClipOn);
+      Abs2Scr(hs^.x,hs^.y,xx,yy);
+      SetColor(White);
+      DrawWCircle(xx,yy,r*ratio2 div ratio1);
+      SetViewPort(0,0,GetMaxX,GetMaxY,ClipOn);
+      PanClear;
+      PanLine(Yellow,'Interdict field');
+      PanLine(LightGray,'W   ly    kt held');
+      for j:=1 to e do
+      begin
+        nh:=InterdictCatch(n,j,r,st);
+        Str(r:3,s1); Str(st:5,s2); Str(nh:3,s3);
+        ln:=NStr0(j)+' '+s1+' '+s2+'  '+s3;
+        PanLine(IIF(j=k,White,DarkGray),ln);
+      end;
+      if hs^.mission<>34 then PanLine(LightRed,'mission is not Interdict');
+      if hs^.fuel<=0 then PanLine(LightRed,'no fuel');
+      PanLine(LightGray,'Up/Down: warp');
+      PanLine(LightGray,'Enter: set, Esc');
+      kk:=ReadKey;
+      case kk of
+        $4800,$4B00 : if k>1 then dec(k);
+        $5000,$4D00 : if k<e then inc(k);
+      end;
+    until (kk=13) or (kk=27);
+    PanClear;
+    if kk=13 then
+    begin
+      hs^.warp:=k;
+      ChangeData(Sh,n);
+    end;
+    DrawMap(Yes);
+    force:=n or LockS;
+    ForceKey:=13;
+  end;
+
 function WebAltE : boolean;
   var n,w,tx,ty,i,ox,oy : int;
       hs : sptr;
+      r,st : longint;
+      sure : boolean;
   procedure Say (c:byte; const s1:string);
     begin
       PanClear;
@@ -694,6 +860,23 @@ function WebAltE : boolean;
     hs:=TTurn^.data^.ship[n];
     if (hs=nil) or (hs^.owner<>player) or (hs^.when<>turn) then Exit;
     if IonFixed(n+10000,ox,oy) then Exit;
+    if NuHullInterdictor(hs^.hull) then                          {4.1.62: the field table}
+    begin
+      WebAltE:=Yes;
+      InterdictTable(n);
+      Exit;
+    end;
+    for i:=1 to NUM_SHIPS do                                     {4.1.62: held by a foreign field}
+      if (i<>n) and InterdictField(i,r,st,sure) then
+        if (TTurn^.data^.ship[i]^.owner<>player) and
+           (Distance(hs^.x,hs^.y,TTurn^.data^.ship[i]^.x,TTurn^.data^.ship[i]^.y)<=r) and
+           (Hulls[hs^.hull].mass<st) then
+        begin
+          WebAltE:=Yes;
+          Say(LightRed,'In the field of ship '+NStr0(i)+' ('+NStr0(r)+' ly, <'+NStr0(st)+' kt'+Copy(', assumed',1,10*Ord(not sure))+
+              '): the ship can only stay or come closer - escape points do not help. Out: hyperjump (HYP) or a chunnel.');
+          Exit;
+        end;
     Scr2Abs(MouseX,MouseY,tx,ty);
     w:=hs^.warp; if (w<1) or (w>9) then w:=9;
     i:=FieldAt(tx,ty,Yes);
@@ -701,17 +884,25 @@ function WebAltE : boolean;
     if i=0 then Exit;
     WebAltE:=Yes;
     if not FieldFoe(i) then begin Say(Yellow,'Web '+FieldName(i)+': your race is not caught in it'); Exit end;
+    FldN:=1; Fld[1]:=i;                                          {4.1.63: every foreign field at the pointer}
+    for ox:=1 to NUM_MINES do
+      if (ox<>i) and FieldFoe(ox) and (FldN<16) then
+        with TTurn^.data^.mines[ox]^ do
+          if Sqr(1.0*tx-x)+Sqr(1.0*ty-y)<=units then begin inc(FldN); Fld[FldN]:=ox end;
     if (hs^.weapons=0) or (hs^.Wl=0) then begin Say(LightRed,'This ship has no beams: it sweeps nothing'); Exit end;
     if WebChoose(hs,w,tx,ty,i) then
     begin
+      FldN:=0;
       hs^.wx:=tx-hs^.x; hs^.wy:=ty-hs^.y;
       if hs^.warp=0 then hs^.warp:=w;
       ChangeData(Sh,n);
+      if distlock<>0 then begin distlock:=0; Clear(483,dll-1,639,479) end;   {4.1.63: the distance mode ends}
       DrawMap(Yes);
       force:=n or LockS;
       ForceKey:=13;
     end
     else begin
+      FldN:=0;
       DrawMap(Yes);
       if WebPN=0 then
         if StartField(hs)>0 then Say(Yellow,'The ship stands in '+FieldName(StartField(hs))+' (it sweeps it from there); every course out may hit')
@@ -1311,6 +1502,17 @@ var   SecDone  : boolean;                          {4.1.40: homeworld sectors, c
       SecHW    : array [0..30] of int;
       SecWhy   : string[60];
       SecLab   : array [0..30] of string[20];         {4.1.42: names the player gave}
+      SecSet   : array [0..30] of int;                {4.1.66: homeworld set by hand (Ctrl-L), 0 = the guess}
+      SecRad   : array [0..30] of int;                {4.1.70: radius of the homeworld circle, ly (81)}
+      SecPanK  : int;                                 {4.1.66: the slice shown in the panel + 1, 0 none}
+      SecEvOK  : boolean;                             {4.1.66: the evidence of the ships seen is computed}
+      SecNoAuto: boolean;                             {4.1.66: VPA64SECTn.INI auto=0 - no guess from ships}
+      SecEv    : array [0..30,1..11] of double;       {4.1.66: weight of each race in each slice}
+      SecEvT   : array [0..30,1..11] of int;          {4.1.66: first turn a ship of it was seen there}
+      SecEvH   : array [0..30,1..11] of int;          {4.1.66: its hull}
+      SecBest  : array [0..30] of int;                {4.1.68: the race of the slice - each race in one slice}
+      SecTaken : array [1..11] of boolean;            {4.1.68: race given (by hand or the evidence)}
+      SecLX,SecLY,SecLW : array [0..30] of int;       {4.1.68: where the slice names are on the screen}
 
 {4.1.42: VPA64SECT<n>.INI - "slice=name", slice 1..30 counted from our own}
 procedure SecLabLoad;
@@ -1318,7 +1520,8 @@ procedure SecLabLoad;
       l : string;
       p,k,code : int;
   begin
-    for k:=0 to 30 do SecLab[k]:='';
+    for k:=0 to 30 do begin SecLab[k]:=''; SecSet[k]:=0; SecRad[k]:=81 end;
+    SecNoAuto:=No;
     if IOResult<>0 then ;
     Assign(t,addir+'VPA64SECT'+plstr+'.INI');
     {$I-} Reset(t); {$I+}
@@ -1329,6 +1532,23 @@ procedure SecLabLoad;
       if IOResult<>0 then Break;
       p:=Pos('=',l);
       if (p<2) or (l[1]=';') then Continue;
+      if (Copy(l,1,5)='auto=') or (Copy(l,1,5)='AUTO=') then begin SecNoAuto:=(Copy(l,6,1)='0'); Continue end;   {4.1.66}
+      if (Length(l)>2) and (UpCase(l[1])='H') and (UpCase(l[2])='W') then                {4.1.66: hw<slice>=planet}
+      begin
+        Val(Copy(l,3,p-3),k,code);
+        if (code=0) and (k>=1) and (k<=30) then begin Val(Copy(l,p+1,6),SecSet[k],code); if code<>0 then SecSet[k]:=0 end;
+        Continue;
+      end;
+      if (Length(l)>1) and (UpCase(l[1])='R') and (l[2] in ['0'..'9']) then             {4.1.70: r<slice>=radius}
+      begin
+        Val(Copy(l,2,p-2),k,code);
+        if (code=0) and (k>=0) and (k<=30) then
+        begin
+          Val(Copy(l,p+1,4),SecRad[k],code);
+          if (code<>0) or (SecRad[k]<10) or (SecRad[k]>999) then SecRad[k]:=81;
+        end;
+        Continue;
+      end;
       Val(Copy(l,1,p-1),k,code);
       if (code=0) and (k>=1) and (k<=30) then SecLab[k]:=Copy(l,p+1,20);
     end;
@@ -1348,6 +1568,11 @@ procedure SecLabSave;
     WriteLn(t,'; slice 1 is +1 on the map, the last one is -1; yours is not named');
     for k:=1 to 30 do
       if SecLab[k]<>'' then WriteLn(t,k,'=',SecLab[k]);
+    for k:=1 to 30 do                                  {4.1.66: homeworlds set by hand}
+      if SecSet[k]>0 then WriteLn(t,'hw',k,'=',SecSet[k]);
+    for k:=0 to 30 do                                  {4.1.70: circles not 81 ly}
+      if SecRad[k]<>81 then WriteLn(t,'r',k,'=',SecRad[k]);
+    if SecNoAuto then WriteLn(t,'auto=0');
     Close(t);
   end;
 
@@ -1377,6 +1602,19 @@ function SecRaceText (s:string) : string;
     for i:=1 to Length(s) do s[i]:=LowerCase(s[i]);
     for i:=1 to 15 do
       if Pos(K[i],s)>0 then begin SecRaceText:=N[i]; Exit end;
+  end;
+
+{4.1.68: the race a text names (slice name, map marker), 0 none }
+function SecRaceId (s:string) : int;
+  const K : array [1..15] of string[6] = ('fed','liz','bird','fury','fasc','priv','cyb','borg','crys',
+                                          'emp','rob','reb','col','horw','klin');
+        R : array [1..15] of int = (1,2,3,4,4,5,6,6,7,8,9,10,11,0,4);
+  var i : int;
+  begin
+    SecRaceId:=0;
+    for i:=1 to Length(s) do s[i]:=LowerCase(s[i]);
+    for i:=1 to 15 do
+      if Pos(K[i],s)>0 then begin SecRaceId:=R[i]; Exit end;
   end;
 
 {4.1.40: the pattern of the planets around a homeworld}
@@ -1476,8 +1714,10 @@ procedure SecCompute;
           end;
         end;
       SecHW[k]:=best;
+      if (SecSet[k]>0) and (SecSet[k]<=NUM_PLANETS) then SecHW[k]:=SecSet[k];   {4.1.66: set by hand}
     end;
     SecOK:=Yes;
+    SecEvOK:=No;                                 {4.1.66: computed again when needed}
   end;
 
 {4.1.41: the race seen most in each slice (planets with a known owner) }
@@ -1542,6 +1782,109 @@ function SecMarkRace (k:int) : string;
           if rn<>'' then begin SecMarkRace:=rn; Exit end;
         end;
     end;
+  end;
+
+{4.1.66: the initials of a hull: Lizard Class Cruiser - LCC }
+function HullShort (h:int) : string;
+  var s,r : string;
+      i : int;
+  begin
+    r:='';
+    if (h<1) or (h>NUM_HULLS) then begin HullShort:='?'; Exit end;
+    s:=' '+Hulls[h].name;
+    for i:=2 to Length(s) do
+      if (s[i-1]=' ') and (s[i]<>' ') and (Length(r)<4) then r:=r+UpCase(s[i]);
+    HullShort:=r;
+  end;
+
+{4.1.66: which race came from which slice - every foreign ship the first time
+  it was seen (all turns in the database). A ship seen in turn t can be at
+  most 81 ly x t from its homeworld; the nearer and the earlier, the more it
+  counts. }
+procedure SecEvidence;
+  var t : tptr;
+      i,k,r,h,tu : int;
+      seen : array [1..NUM_SHIPS] of byte;
+      hx,hy,d,lim,w,step : double;
+      loaded : boolean;
+      fixed : array [0..30] of boolean;
+      bw : double;
+      bk,br : int;
+  begin
+    SecEvOK:=Yes;
+    FillChar(SecBest,SizeOf(SecBest),0);
+    FillChar(SecTaken,SizeOf(SecTaken),0);
+    FillChar(SecEv,SizeOf(SecEv),0);
+    FillChar(SecEvT,SizeOf(SecEvT),0);
+    FillChar(SecEvH,SizeOf(SecEvH),0);
+    if SecNoAuto or not SecOK then Exit;
+    FillChar(seen,SizeOf(seen),0);
+    step:=2*Pi/SecN;
+    t:=TRoot;
+    while t<>nil do
+    begin
+      loaded:=No;
+      if t^.data=nil then loaded:=LoadTurnData(t);
+      if t^.data<>nil then
+        for i:=1 to NUM_SHIPS do
+          with t^.data^ do
+            if (ship[i]<>nil) and (ship[i]^.owner>=1) and (ship[i]^.owner<=11) and (ship[i]^.owner<>player)
+               and (ship[i]^.when=t^.turn) and (seen[i]<>ship[i]^.owner) then
+            begin
+              seen[i]:=ship[i]^.owner;
+              r:=ship[i]^.owner; h:=ship[i]^.hull; tu:=t^.turn; if tu<1 then tu:=1;
+              lim:=81.0*tu+81;
+              for k:=1 to SecN-1 do
+              begin
+                if SecHW[k]>0 then begin hx:=xyplan[SecHW[k],1]; hy:=xyplan[SecHW[k],2] end
+                else begin hx:=SecCX+SecR0*Cos(SecA0+k*step); hy:=SecCY+SecR0*Sin(SecA0+k*step) end;
+                d:=Sqrt(Sqr(ship[i]^.x-hx)+Sqr(ship[i]^.y-hy));
+                if d>=lim then Continue;
+                w:=(1-d/lim)/tu;
+                if (h>=1) and (h<=NUM_HULLS) and (Hulls[h].weapons=0) and (Hulls[h].launchers=0) and
+                   (Hulls[h].bays=0) then w:=w*0.2;      {4.1.68: freighters - every race has them}
+                SecEv[k,r]:=SecEv[k,r]+w;
+                if (SecEvT[k,r]=0) or (tu<SecEvT[k,r]) then begin SecEvT[k,r]:=tu; SecEvH[k,r]:=h end;
+              end;
+            end;
+      if loaded and (t<>TEnd) and (t<>TTurn) then DisposeTurnData(t);
+      t:=t^.next;
+    end;
+    { 4.1.68: each race in one slice only - the races you gave a slice (name,
+      map marker) and your own first, then the strongest evidence }
+    FillChar(fixed,SizeOf(fixed),0);
+    if (player>=1) and (player<=11) then SecTaken[player]:=Yes;
+    for k:=1 to SecN-1 do
+    begin
+      if SecLab[k]<>'' then begin fixed[k]:=Yes; r:=SecRaceId(SecLab[k]) end
+      else r:=SecRaceId(SecMarkRace(k));
+      if (r>=1) and (r<=11) then begin SecTaken[r]:=Yes; fixed[k]:=Yes end;
+    end;
+    repeat
+      bw:=0; bk:=0; br:=0;
+      for k:=1 to SecN-1 do
+        if (not fixed[k]) and (SecBest[k]=0) then
+          for r:=1 to 11 do
+            if (not SecTaken[r]) and (SecEv[k,r]>bw) then begin bw:=SecEv[k,r]; bk:=k; br:=r end;
+      if bk>0 then begin SecBest[bk]:=br; SecTaken[br]:=Yes end;
+    until bk=0;
+  end;
+
+{4.1.66: the race the ships point to for slice k: "Lizards? T7 LCC", '' none }
+function SecEvText (k:int; var rn:string) : boolean;
+  var r,best : int;
+      tot : double;
+      s : string;
+  begin
+    SecEvText:=No; rn:='';
+    if not SecEvOK then SecEvidence;
+    if (k<1) or (k>30) then Exit;
+    best:=SecBest[k];                    {4.1.68: each race in one slice}
+    tot:=0;
+    if (best<1) or (best>11) then Exit;
+    s:=RaceName[best]; Trim(s);
+    rn:=s+'? T'+NStr0(SecEvT[k,best])+' '+HullShort(SecEvH[k,best]);
+    SecEvText:=Yes;
   end;
 
 procedure DrawSectors (erase:boolean);   {4.1.40: Shift-B}
@@ -1680,12 +2023,12 @@ procedure DrawSectors (erase:boolean);   {4.1.40: Shift-B}
       SetLineStyle(SolidLn,0,NormWidth);
       { the homeworld of slice k: found (circle of warp 9 = 81 ly) or expected (cross) }
       ak:=SecA0+k*step;
-      r:=81*ratio2 div ratio1;
+      r:=SecRad[k]*ratio2 div ratio1;            {4.1.70}
       if SecHW[k]>0 then
       begin
         Abs2Scr(TTurn^.data^.xyplan[SecHW[k],1],TTurn^.data^.xyplan[SecHW[k],2],xx,yy);
         if k=0 then SC(LightGreen) else SC(LightRed);
-        if k=0 then DrawWCircle(xx,yy,r) else DashDotWCircle(xx,yy,r);
+        if (k=0) or (SecSet[k]>0) then DrawWCircle(xx,yy,r) else DashDotWCircle(xx,yy,r);   {4.1.66: set by hand - solid}
       end
       else begin
         Abs2Scr(Round(SecCX+SecR0*Cos(ak)),Round(SecCY+SecR0*Sin(ak)),xx,yy);
@@ -1701,24 +2044,253 @@ procedure DrawSectors (erase:boolean);   {4.1.40: Shift-B}
       else begin
       if k>0 then rn:=SecMarkRace(k);              {4.1.41: your map marker decides}
       if rn<>'' then t:=t+' '+rn
-      else if (k>0) and (who[k]>0) then            {4.1.41: else the race seen most there}
+      else if (k>0) and SecEvText(k,rn) then t:=t+' '+rn     {4.1.66: the ships seen}
+      else if (k>0) and (who[k]>0) and ((who[k]>11) or not SecTaken[who[k]]) then   {4.1.41: else the race seen most there; 4.1.68 not given elsewhere}
       begin
         rn:=RaceName[who[k]]; Trim(rn);
         t:=t+' '+rn+'?';
       end;
       end;
-      Abs2Scr(Round(SecCX+(SecR0+130)*Cos(ak)),Round(SecCY+(SecR0+130)*Sin(ak)),xx,yy);
+      if SecHW[k]>0 then                           {4.1.68: the name at its own circle}
+      begin
+        Abs2Scr(TTurn^.data^.xyplan[SecHW[k],1],TTurn^.data^.xyplan[SecHW[k],2],xx,yy);
+        yy:=yy-r-8;
+      end
+      else begin
+        Abs2Scr(Round(SecCX+SecR0*Cos(ak)),Round(SecCY+SecR0*Sin(ak)),xx,yy);
+        yy:=yy-12;
+      end;
       if (k>0) and (SecLab[k]<>'') then SC(White) else SC(IIF(k=0,LightGreen,Brown));
       xx:=xx-Length(t)*4;                          {4.1.42: the whole name inside the map}
       if xx+Length(t)*8>477 then xx:=477-Length(t)*8;
       if xx<2 then xx:=2;
       if yy<6 then yy:=6;
       if yy>470 then yy:=470;
+      SecLX[k]:=xx; SecLY[k]:=yy-4; SecLW[k]:=Length(t)*8;   {4.1.68}
       OutTextXY(xx,yy-4,t);
       t:='';
       OutTextXY(xx-Length(t)*4,yy-4,t);
     end;
     SetViewPort(0,0,639,479,ClipOn);
+  end;
+
+{4.1.66: the slice whose homeworld circle (81 ly) holds the point, -1 none }
+function SecAtPoint (ax,ay:int) : int;
+  var k : int;
+      hx,hy,step : double;
+  begin
+    SecAtPoint:=-1;
+    if not SecDone then SecCompute;
+    if not SecOK then Exit;
+    step:=2*Pi/SecN;
+    for k:=0 to SecN-1 do
+    begin
+      if SecHW[k]>0 then begin hx:=TTurn^.data^.xyplan[SecHW[k],1]; hy:=TTurn^.data^.xyplan[SecHW[k],2] end
+      else begin hx:=SecCX+SecR0*Cos(SecA0+k*step); hy:=SecCY+SecR0*Sin(SecA0+k*step) end;
+      if Sqr(ax-hx)+Sqr(ay-hy)<=1.0*SecRad[k]*SecRad[k] then begin SecAtPoint:=k; Exit end;   {4.1.70}
+    end;
+  end;
+
+{4.1.68: the slice whose name is under the pointer, -1 none }
+function SecAtLabel : int;
+  var k : int;
+  begin
+    SecAtLabel:=-1;
+    if not SecOK then Exit;
+    for k:=0 to SecN-1 do
+      if (SecLW[k]>0) and (MouseX>=SecLX[k]) and (MouseX<SecLX[k]+SecLW[k]) and
+         (MouseY>=SecLY[k]-2) and (MouseY<=SecLY[k]+9) then begin SecAtLabel:=k; Exit end;
+  end;
+
+function SecName (k:int) : string;          {4.1.66: "+2", "-1", "you"}
+  begin
+    if k=0 then SecName:='you'
+    else if k<=SecN div 2 then SecName:='+'+NStr0(k)
+    else SecName:='-'+NStr0(SecN-k);
+  end;
+
+{4.1.66: the panel on the right for slice k }
+procedure SecPanel (k:int);
+  var rn,src : string;
+      who : array [0..30] of int;
+      p : int;
+  begin
+    PanClear;
+    PanLine(Yellow,'Slice '+SecName(k));
+    if k>0 then
+    begin
+      rn:=''; src:='';
+      if SecLab[k]<>'' then begin rn:=SecLab[k]; src:='your name' end
+      else begin
+        rn:=SecMarkRace(k);
+        if rn<>'' then src:='map marker'
+        else if SecEvText(k,rn) then src:='first ship seen'
+        else begin
+          SecOwners(who);
+          if (who[k]>0) and ((who[k]>11) or not SecTaken[who[k]]) then begin rn:=RaceName[who[k]]; Trim(rn); rn:=rn+'?'; src:='seen most' end;
+        end;
+      end;
+      if rn<>'' then PanLine(White,rn) else PanLine(DarkGray,'race unknown');
+      if src<>'' then PanLine(DarkGray,'('+src+')');
+      if (src='first ship seen') and (SecBest[k]>=1) and (SecEvH[k,SecBest[k]]>=1) and (SecEvH[k,SecBest[k]]<=NUM_HULLS) then
+      begin                                        {4.1.68: the whole hull name}
+        rn:=Hulls[SecEvH[k,SecBest[k]]].name; Trim(rn);
+        PanLine(DarkGray,'T'+NStr0(SecEvT[k,SecBest[k]])+' '+Copy(rn,1,15));
+      end;
+    end;
+    p:=SecHW[k];
+    if p>0 then
+    begin
+      PanLine(LightGray,'HW: planet '+NStr0(p));
+      if k=0 then PanLine(DarkGray,'(your homeworld)')
+      else if SecSet[k]>0 then PanLine(LightGreen,'(set by hand)')
+      else PanLine(DarkGray,'(a guess)');
+    end
+    else PanLine(DarkGray,'HW: not found');
+    PanLine(DarkGray,'HW circle: '+NStr0(SecRad[k])+' ly');   {4.1.70}
+    if k>0 then
+    begin
+      PanLine(LightGray,'Ctrl-K: name');
+      PanLine(LightGray,'Ctrl-L: homeworld');
+    end;
+  end;
+
+{4.1.66: from MouseMove - the panel follows the pointer on layer B }
+procedure SecHover;
+  var ax,ay,k : int;
+  begin
+    if not (Addon.NU and NuShowB) or (lock<>0) or WebChoosing then
+    begin
+      if SecPanK>0 then begin PanClear; SecPanK:=0 end;
+      Exit;
+    end;
+    Scr2Abs(MouseX,MouseY,ax,ay);
+    k:=SecAtLabel;                                 {4.1.68: the name counts too}
+    if k<0 then k:=SecAtPoint(ax,ay);
+    if k+1=SecPanK then Exit;
+    SecPanK:=k+1;
+    if k<0 then PanClear else SecPanel(k);
+  end;
+
+{4.1.66: Ctrl-L - the homeworld of the slice under the pointer by hand: the
+  planets by their distance from the centre, arrows choose, Enter sets, Del
+  back to the guess, Esc }
+procedure SecChooseHW;
+  const NMax = 250;                    {4.1.68: a click on the map; 4.1.70: the planets in the circle of the slice}
+  var ax,ay,k,i,j,n,cur,top,xx,yy : int;
+      cx,cy,step,d : double;
+      pl : array [1..NMax] of int;
+      dd : array [1..NMax] of double;
+      kk : word;
+      ti : int; td : double;
+      lt : longint;
+      ss : string;
+      v,code : int;
+  procedure Build;                     {4.1.70: the planets within the circle, else the nearest}
+    var near,q,jj,tq : int;
+        nd : double;
+    begin
+      n:=0; near:=0; nd:=1E12;
+      for q:=1 to NUM_PLANETS do
+        with TTurn^.data^ do
+          if (xyplan[q,1]>=0) and not NuPlanetoid(q) then
+          begin
+            d:=Sqrt(Sqr(xyplan[q,1]-cx)+Sqr(xyplan[q,2]-cy));
+            if d<nd then begin nd:=d; near:=q end;
+            if d>SecRad[k] then Continue;
+            if n<NMax then inc(n) else if d>=dd[n] then Continue;
+            pl[n]:=q; dd[n]:=d;
+            jj:=n;
+            while (jj>1) and (dd[jj-1]>dd[jj]) do
+            begin tq:=pl[jj]; pl[jj]:=pl[jj-1]; pl[jj-1]:=tq; td:=dd[jj]; dd[jj]:=dd[jj-1]; dd[jj-1]:=td; dec(jj) end;
+          end;
+      if (n=0) and (near>0) then begin n:=1; pl[1]:=near; dd[1]:=nd end;
+      cur:=1; top:=1;
+      for q:=1 to n do if pl[q]=SecHW[k] then cur:=q;
+    end;
+  begin
+    Scr2Abs(MouseX,MouseY,ax,ay);
+    k:=SecAtLabel;
+    if k<0 then k:=SecAtPoint(ax,ay);
+    if k<=0 then Exit;
+    lt:=0;
+    step:=2*Pi/SecN;
+    if SecHW[k]>0 then begin cx:=TTurn^.data^.xyplan[SecHW[k],1]; cy:=TTurn^.data^.xyplan[SecHW[k],2] end
+    else begin cx:=SecCX+SecR0*Cos(SecA0+k*step); cy:=SecCY+SecR0*Sin(SecA0+k*step) end;
+    Build;
+    if n=0 then Exit;
+    ClickKeys:=Yes;
+    repeat
+      DrawMap(Yes);
+      SetViewPort(0,0,479,479,ClipOn);
+      Abs2Scr(TTurn^.data^.xyplan[pl[cur],1],TTurn^.data^.xyplan[pl[cur],2],xx,yy);
+      SetColor(White);
+      Circle(xx,yy,7);
+      DrawWCircle(xx,yy,SecRad[k]*ratio2 div ratio1);
+      SetViewPort(0,0,639,479,ClipOn);
+      PanClear;
+      PanLine(Yellow,'Slice '+SecName(k)+': homeworld');
+      PanLine(LightGray,'HW Circle: '+NStr0(SecRad[k])+' ly');      {4.1.70: C changes it}
+      SetColor(White); OutTextXY(MX0+3*8,PanY-10,'C');
+      if cur<top then top:=cur;
+      if cur>top+9 then top:=cur-9;
+      for i:=top to Min(n,top+9) do
+        PanLine(IIF(i=cur,White,DarkGray),NStr0(pl[i])+'  '+NStr0(Round(dd[i]))+' ly'+Copy(' *',1,2*Ord(pl[i]=SecSet[k])));
+      PanLine(LightGray,'Up/Down, click:');
+      PanLine(LightGray,'  planet');
+      PanLine(LightGray,'Enter, Ctrl-Enter,');
+      PanLine(LightGray,'double click: set');
+      PanLine(LightGray,'Del: the guess');
+      PanLine(LightGray,'Esc: back');
+      kk:=ReadKey;
+      if kk=10 then kk:=13;
+      if (kk=ord('c')) or (kk=ord('C')) then      {4.1.70: the circle of this slice, as Ctrl-L elsewhere asks}
+      begin
+        PanLine(Yellow,'Max. Distance :');
+        PanLine(Yellow,' [lys]');
+        ClickKeys:=No;
+        ss:=GetStrMore(MX0,PanY,4,NStr0(SecRad[k]));
+        ClickKeys:=Yes;
+        if GetStrKey<>27 then
+        begin
+          Val(ss,v,code);
+          if (code=0) and (v>=10) and (v<=999) then
+          begin
+            SecRad[k]:=v;
+            SecLabSave;
+            Build;
+          end;
+        end;
+        kk:=0;
+      end;
+      if kk=$FD00 then                   {4.1.68: a click picks the nearest planet; again or with Ctrl: set}
+      begin
+        Scr2Abs(MouseX,MouseY,ax,ay);
+        j:=cur; d:=1E12;
+        for i:=1 to n do
+        begin
+          td:=Sqr(1.0*TTurn^.data^.xyplan[pl[i],1]-ax)+Sqr(1.0*TTurn^.data^.xyplan[pl[i],2]-ay);
+          if td<d then begin d:=td; j:=i end;
+        end;
+        if (j=cur) and ((KbdFlags and KbdCtrl<>0) or ((MsTimer-lt>=0) and (MsTimer-lt<500))) then kk:=13;
+        cur:=j; lt:=MsTimer;
+      end;
+      case kk of
+        $4800 : if cur>1 then dec(cur);
+        $5000 : if cur<n then inc(cur);
+        $4900 : cur:=Max(1,cur-10);
+        $5100 : cur:=Min(n,cur+10);
+      end;
+    until (kk=13) or (kk=27) or (kk=$5300);
+    ClickKeys:=No;
+    if kk<>27 then
+    begin
+      if kk=13 then SecSet[k]:=pl[cur] else SecSet[k]:=0;
+      SecLabSave;
+      SecDone:=No;
+    end;
+    SecPanK:=0;
+    PanClear;
   end;
 
 {4.1.42: Ctrl-K - the player names the slice under the cursor}
@@ -1735,6 +2307,8 @@ procedure SecLabel;
     while a<-step/2 do a:=a+2*Pi;
     while a>=2*Pi-step/2 do a:=a-2*Pi;
     k:=Round(a/step);
+    if SecAtLabel>=0 then k:=SecAtLabel                 {4.1.68: the name or the circle under the pointer first}
+    else if SecAtPoint(ax,ay)>=0 then k:=SecAtPoint(ax,ay);
     if (k<0) or (k>=SecN) then Exit;
     Clear(0,464,479,479);
     SetColor(Yellow);
@@ -1743,10 +2317,12 @@ procedure SecLabel;
       OutTextXY(4,466,'Ctrl-K: this is your own slice - put the cursor into another');
       Exit;
     end;
-    if k<=SecN div 2 then s:='+'+NStr0(k) else s:='-'+NStr0(SecN-k);
-    OutTextXY(4,466,'Slice '+s+' - name (empty: automatic):');
-    s:=GetStrMore(4+38*8,466,16,SecLab[k]);
-    if GetStrKey=27 then begin Clear(0,464,479,479); Exit end;
+    Clear(0,464,479,479);
+    SecPanel(k);                                   {4.1.66: typed in the panel on the right}
+    PanLine(Yellow,'Name (empty: auto):');
+    s:=GetStrMore(MX0,PanY,16,SecLab[k]);
+    SecPanK:=0;
+    if GetStrKey=27 then begin PanClear; Exit end;
     Trim(s);
     DrawSectors(Yes);
     SecLab[k]:=s;
@@ -2266,7 +2842,14 @@ procedure DrawMap0 (clr:boolean);
         for i:=1 to 50 do
           if ion[i]<>nil then
           with ion[i]^ do
-            if warp>0 then
+            if not Addon.NU then                 {4.1.71: THost/PHost speed rules}
+            begin
+              IonNextPos(ion[i],1,x2,y2);
+              Abs2Scr(x2,y2,xx,yy);
+              SetColor(IIF(showI,IIF(voltage<50,LightGreen,IIF(voltage<150,White,LightRed)),Black));
+              DashDotWCircle(xx,yy,long(radius)*ratio2 div ratio1);
+            end
+            else if warp>0 then
             begin
               Abs2Scr(x+Round(Sin(heading*Pi/180.0)*long(warp)*warp),
                       y+Round(Cos(heading*Pi/180.0)*long(warp)*warp),xx,yy);
@@ -2296,6 +2879,16 @@ procedure DrawMap0 (clr:boolean);
                                      else SetColor(IIF(showE,Magenta,Black));
             if ifsure then DrawWCircle(xx,yy,ifr*ratio2 div ratio1)
                       else DashDotWCircle(xx,yy,ifr*ratio2 div ratio1);
+            if (ship[i]^.owner=player) and ifsure and showS then        {4.1.62: the foreign ships it holds}
+              for l0:=1 to NUM_SHIPS do
+                if (ship[l0]<>nil) and (ship[l0]^.owner<>player) and (ship[l0]^.owner>0) and (ship[l0]^.when=turn) and
+                   (ship[l0]^.hull>=1) and (ship[l0]^.hull<=NUM_HULLS) then
+                  if (Distance(ship[l0]^.x,ship[l0]^.y,ship[i]^.x,ship[i]^.y)<=ifr) and (Hulls[ship[l0]^.hull].mass<ifs) then
+                  begin
+                    Abs2Scr(ship[l0]^.x,ship[l0]^.y,xx,yy);
+                    SetColor(LightRed);
+                    Circle(xx,yy,5);
+                  end;
           end;
 
       if IsMines and (showM or not clr) then
@@ -2306,7 +2899,7 @@ procedure DrawMap0 (clr:boolean);
           Abs2Scr(x,y,xx,yy);
           {4.0.28: planets.nu, foreign web seen this turn, map enlarged enough}
           if ADDON.NU and (web and 1=1) and (when=turn) and (owner<>player) and (ratio2>=2*ratio1) and not NuWebImmune(owner)
-             and not WebChoosing then                                   {4.1.57}
+             and not WebChoosing and False then                         {4.1.57; 4.1.65: only in the Alt-E chooser}
             DrawWebSweetSpots(x,y,units,IIF(showM,LightGreen,Black));
           SetColor(IIF(showM,RaceColor[owner,_M_],Black));
           if when<turn then begin       {4.0a19: not seen this turn - aged size, dash-dot outline}
@@ -2812,14 +3405,22 @@ procedure CenterMap (x,y:int; forced:boolean);
   end;
 
 { 4.1.55: + on the real turn without a simulation so far }
-procedure SimHint;
+procedure SimHint;              {4.1.61: a question; 4.1.62: only Y starts the simulation}
+  var k : word;
+      mx0,my0 : int;
   begin
     SetViewPort(0,0,639,479,ClipOn);
     Clear(0,468,479,479);
     SetColor(Yellow);
-    OutTextXY(0,468,'Simulation: start it with Alt-S, then + - = (key)');
-    ReadKey;
+    OutTextXY(0,468,'Simulate the next turn(s)? Y = yes (then + - =)');
+    mx0:=MouseX; my0:=MouseY; k:=0;
+    repeat
+      if KeyPressed then begin k:=ReadKey; Break end;
+      if (Abs(MouseX-mx0)>2) or (Abs(MouseY-my0)>2) or (MouseButtons<>0) then Break;   { the mouse: no }
+    until False;
     Clear(0,468,479,479);
+    if (k=ord('y')) or (k=ord('Y')) then SimKey(1)
+    else if (k<>0) and (k<>ord('+')) then ForceKey:=k;    { any other key does its own job }
   end;
 
 procedure Zoom (k:byte); {0 - ZoomOut, 1 or 255 - enlarge/sqeeze }
@@ -4819,7 +5420,7 @@ procedure MouseMove;
     if lock<>0 then
     begin
       Abs2Scr(lx,ly,sx,sy);
-      if (mEv0=EvMouseMove) and StickyMouse and (Abs(MouseX-sx)<2) and (Abs(MouseY-sy)<2) then
+      if (mEv0=EvMouseMove) and StickyMouse and (Abs(MouseX-sx)<=StickyMouseRange) and (Abs(MouseY-sy)<=StickyMouseRange) then   {4.1.71}
         begin MoveMouseTo(sx,sy); Exit end;
       if DSdrawn then DrawPath;
       if SRdrawn then DrawShipRange;
@@ -4836,6 +5437,7 @@ procedure MouseMove;
     end;
     glx:=0; gly:=0;
     WriteCoord;
+    SecHover;                           {4.1.66: layer B - the slice in the panel}
     if dline then DrawDistLine;
     if distlock<>0 then LockDistTarget(mmx,mmy);
   end;
@@ -5792,7 +6394,7 @@ begin
 {~1..0} $7800,$7900,$7A00,$7B00,$7C00,$7D00,$7E00,$7F00,$8000,$8100     :
                   SetScreenPos(Hi(ch)-$77);
 {-}     ord('-'): if SimActive then SimKey(-1) else TimeShift(-1);        {4.1.48: the simulation}
-{+}     ord('+'): if SimActive or (SimWas and (turn=today) and (TTurn^.next=nil)) then SimKey(1)   {4.1.55: starts only with Alt-S}
+{+}     ord('+'): if SimActive or (SimWas and (turn=today) and (TTurn^.next=nil)) then SimKey(1)   {4.1.61: else asks first}
                   else if (turn=today) and (TTurn^.next=nil) then SimHint
                   else TimeShift(1);
 {=}     ord('='): if SimActive then SimKey(0)
@@ -5803,9 +6405,7 @@ begin
                   end;
 {^+}    $9000   : if SimActive then SimKey(0)
                   else if turn<>today then begin SetTurn(today); TimeShift(0) end;
-{~s}    $1F00   : if SimActive then Exit                                     {4.1.55: the compare page}
-                  else if (turn=today) and (TTurn^.next=nil) then SimKey(1)       {4.1.55: Alt-S starts the simulation}
-                  else Exit;
+{~s}    $1F00   : Exit;                                                       {4.1.61: the compare page again}
 
 {0..9}  ord('0')..ord('9'):
                   if (turn=today) and (Abs(distlock) and LockHi=LockS) then
@@ -6029,6 +6629,7 @@ begin
 {^o,^u: 4.1.30 - VPA64.INI and VPA64ADDON.INI are edited from the VPA64 Suite}
 {^v}    22       : ShowTeleport; 
 {^k}    11      : if Addon.NU and NuShowB then begin SecLabel; MouseMove; DrawMap(Yes) end;   {4.1.42}
+{^l}    12      : if Addon.NU and NuShowB then begin SecChooseHW; DrawMap(Yes); MouseMove; ch:=0 end;   {4.1.66; 4.1.68 the key is used}
 {^w: 4.1.30 - the Common Mistakes INI is edited from the VPA64 Suite}
 
 {p}     ord('p'): if (lock>0) and (PlanN<>0) then

@@ -15,7 +15,7 @@ program VPA64Suite;
 uses {$ifdef windows}Windows,{$endif} SysUtils, StrUtils, Classes, IniFiles, DateUtils, zipper, Process, SuiteLang, SuiteView, SuiteEdit, SuiteCon;
 
 const
-  SuiteVersion = '0.37';
+  SuiteVersion = '0.39';
   IniName      = 'VPA64SUITE.INI';
 
 type
@@ -40,6 +40,7 @@ var
   QuitAll : boolean = False;     { 0.8: [Q] in a game menu ends the program }
   { [Global] }
   Perl, C2nu, C2connect, Vpa64, Randmax64, Randgen64, Editor, GamesDir, VpaOptions : string;
+  OldGamesDir : string;                 { 0.39: where [A] puts the final ZIP, '' = <GamesDir>\old games }
   BackupBeforeFetch, BackupKeyFiles : boolean;
   Count   : integer;
   { 0.15: the overview asks planets.nu from time to time whether a new turn is there }
@@ -318,6 +319,7 @@ procedure LoadGlobal;
     Randgen64 :=Ini.ReadString('Global','Randgen64','randgen64\randgen64.exe');
     Editor    :=Ini.ReadString('Global','Editor','notepad.exe');
     GamesDir  :=Ini.ReadString('Global','GamesDir','games');
+    OldGamesDir:=Ini.ReadString('Global','OldGamesDir','');
     VpaOptions:=Ini.ReadString('Global','VpaOptions','/FI');
     BackupBeforeFetch:=Ini.ReadBool('Global','BackupBeforeFetch',True);
     BackupKeyFiles:=Ini.ReadBool('Global','BackupKeyFiles',True);
@@ -818,7 +820,7 @@ procedure RefreshNuIni (const g:TGame);
           old:=(Pos('[VCRS]',UpperCase(sl.Text))=0) or      { 0.16: written by c2nu.pl 0.4.19 and later }
                (Pos('[HULLSPECIAL]',UpperCase(sl.Text))=0) or   { 0.21: c2nu.pl 0.4.29, notes of the hull abilities }
                (Pos('[RACEHULLS]',UpperCase(sl.Text))=0) or   { 0.22: c2nu.pl 0.4.30, all hulls of every race }
-               (Pos('NUINIFORMAT = 31',UpperCase(sl.Text))=0); { 0.23: c2nu.pl 0.4.31, cloaking in the notes }
+               (Pos('NUINIFORMAT = 32',UpperCase(sl.Text))=0); { 0.23: c2nu.pl 0.4.31, cloaking in the notes; 0.38: 32 (game status) }
         except
           old:=True;
         end;
@@ -1519,9 +1521,36 @@ procedure UnpackStartup (const gamedir:string);
     end;
   end;
 
+{ 0.39: the access key of planets.nu belongs to the account, not the game:
+  user, apikey and the cookies go from one game folder into another }
+function CopyAccess (const src, dst : string) : boolean;
+  var a, b : TStringList;
+      i : integer;
+      l : string;
+  begin
+    CopyAccess:=False;
+    if not FileExists(IncludeTrailingPathDelimiter(src)+'c2nu.ini') then Exit;
+    a:=TStringList.Create; b:=TStringList.Create;
+    try
+      a.LoadFromFile(IncludeTrailingPathDelimiter(src)+'c2nu.ini');
+      for i:=0 to a.Count-1 do
+      begin
+        l:=a[i];
+        if AnsiStartsText('user=',l) or AnsiStartsText('apikey=',l) or AnsiStartsText('cookie_',l) then b.Add(l);
+      end;
+      if b.Count=0 then Exit;
+      ForceDirectories(dst);
+      b.SaveToFile(IncludeTrailingPathDelimiter(dst)+'c2nu.ini');
+      CopyAccess:=True;
+    finally
+      a.Free; b.Free;
+    end;
+  end;
+
 procedure NewGame;
-  var g : TGame;
+  var g, h : TGame;
       s : string;
+      i, k : integer;
   begin
     WriteLn; WriteLn(T('Neues Spiel anlegen (leere Eingabe bricht ab)','Create a new game (empty input cancels)'));
     g.Dir:=Ask(T('Verzeichnis unter "','Folder below "')+GamesDir+'": ');
@@ -1559,7 +1588,38 @@ procedure NewGame;
       UnpackStartup(GamePath(g));
     end;
     WriteLn(T('Spiel ','Game '),Count,T(' angelegt: ',' created: '),GamePath(g));
-    if g.Host<>'FILE' then WriteLn(T('Als Naechstes im Spielmenue [L] Anmelden, dann [H] Zug holen.','Next, in the game menu: [L] log in, then [H] fetch the turn.'));
+    if (g.Host='FILE') or DryRun then Exit;
+    { 0.39: the login right away - or the access of another game of the account }
+    if g.Host='NU' then
+    begin
+      k:=0;
+      for i:=1 to Count-1 do
+      begin
+        LoadGame(i,h);
+        if (h.Host='NU') and FileExists(IncludeTrailingPathDelimiter(GamePath(h))+'c2nu.ini') then
+        begin
+          if k=0 then WriteLn(T('Zugang aus einem anderen planets.nu-Spiel uebernehmen:','Take the access of another planets.nu game:'));
+          WriteLn('  [',i,'] ',h.Title);
+          Inc(k);
+        end;
+      end;
+      if k>0 then
+      begin
+        i:=StrToIntDef(Ask(T('Nr. (Enter = mit Benutzername und Passwort anmelden): ','No. (Enter = log in with user name and password): ')),0);
+        if (i>=1) and (i<Count) then
+        begin
+          LoadGame(i,h);
+          if CopyAccess(GamePath(h),GamePath(g)) then
+          begin
+            WriteLn(T('Zugang uebernommen. Als Naechstes [H] Zug holen.','Access taken over. Next: [H] fetch the turn.'));
+            Exit;
+          end;
+          WriteLn(T('Im anderen Spiel ist kein Zugang - bitte anmelden.','The other game has no access - please log in.'));
+        end;
+      end;
+    end;
+    Login(g);
+    WriteLn(T('Als Naechstes [H] Zug holen.','Next: [H] fetch the turn.'));
   end;
 
 procedure CheckSetup;
@@ -1815,6 +1875,13 @@ function DeleteTree (const dir:string) : boolean;
   the game directory as well - then only after the name of the directory has
   been typed, and by default after a ZIP of the whole directory has been put
   into <GamesDir>\_geloescht. }
+{ 0.39: the folder for the final ZIPs - OldGamesDir= or <GamesDir>\old games }
+function OldDir (const games : string) : string;
+  begin
+    if OldGamesDir<>'' then OldDir:=ExcludeTrailingPathDelimiter(ExpandFileName(AbsPath(OldGamesDir)))
+    else OldDir:=games+PathDelim+'old games';
+  end;
+
 procedure DeleteGame;
   var n, i, files : integer;
       g, o   : TGame;
@@ -1852,7 +1919,10 @@ procedure DeleteGame;
     if not DirectoryExists(dir) then
     else if shared then WriteLn(T('    (Das Verzeichnis wird von einem weiteren Spiel benutzt und bleibt.)','    (The folder is used by another game and stays.)'))
     else if not inside then WriteLn(T('    (Das Verzeichnis liegt nicht im Spieleordner - die Suite loescht es nicht.)','    (The folder is not inside the games folder - the suite does not delete it.)'))
-    else WriteLn(T('[A] Aus der Liste nehmen, als ZIP nach ','[A] Take it off the list, save it as a ZIP in '),games,PathDelim,T('old games sichern und das Verzeichnis loeschen','old games and delete the folder'));
+    else begin
+      WriteLn(T('[A] Aus der Liste nehmen, als ZIP nach ','[A] Take it off the list, save it as a ZIP in '),OldDir(games),T(' sichern und das Verzeichnis loeschen',' and delete the folder'));
+      WriteLn(T('[D] Aus der Liste nehmen und das Verzeichnis ohne Sicherung loeschen','[D] Take it off the list and delete the folder without a backup'));
+    end;
     c:=UpperCase(Ask(T('? (Enter = abbrechen) ','? (Enter = cancel) ')));
     if (c='A') and DirectoryExists(dir) and inside and not shared then
     begin
@@ -1860,7 +1930,7 @@ procedure DeleteGame;
       { 0.27: no questions - a final ZIP goes to games\old games, it can be
         restored from there }
       begin
-        zn:=games+PathDelim+'old games'+PathDelim+ExtractFileName(dir)+'-'+FormatDateTime('yyyymmdd-hhnnss',Now)+'.zip';
+        zn:=OldDir(games)+PathDelim+ExtractFileName(dir)+'-'+FormatDateTime('yyyymmdd-hhnnss',Now)+'.zip';
         WriteLn(T('Sicherung nach ','Backup to '),zn);
         if not DryRun then
         begin
@@ -1887,6 +1957,16 @@ procedure DeleteGame;
       if DryRun then begin WriteLn(T('(Probelauf: nichts geloescht)','(dry run: nothing deleted)')); Exit end;
       if not RemoveGameSection(n) then Exit;
       if DeleteTree(dir) then WriteLn(T('Spiel aus der Liste genommen, gesichert in ','Game taken off the list, saved in '),zn,T(', Verzeichnis geloescht.',', folder deleted.'))
+      else WriteLn(T('Spiel aus der Liste genommen. Einige Dateien liessen sich nicht loeschen (noch geoeffnet?): ','Game taken off the list. Some files could not be deleted (still open?): '),dir);
+    end
+    else if (c='D') and DirectoryExists(dir) and inside and not shared then
+    begin                                { 0.39: delete without a backup - asked twice }
+      if UpperCase(Ask(T('Wirklich loeschen, ohne Sicherung? Das laesst sich nicht rueckgaengig machen. [J/N]: ',
+                         'Really delete, without a backup? This cannot be undone. [Y/N]: ')))<>T('J','Y') then
+        begin WriteLn(T('Abgebrochen.','Cancelled.')); Exit end;
+      if DryRun then begin WriteLn(T('(Probelauf: nichts geloescht)','(dry run: nothing deleted)')); Exit end;
+      if not RemoveGameSection(n) then Exit;
+      if DeleteTree(dir) then WriteLn(T('Spiel aus der Liste genommen und geloescht.','Game taken off the list and deleted.'))
       else WriteLn(T('Spiel aus der Liste genommen. Einige Dateien liessen sich nicht loeschen (noch geoeffnet?): ','Game taken off the list. Some files could not be deleted (still open?): '),dir);
     end
     else if c='L' then

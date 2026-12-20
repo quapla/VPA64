@@ -37,6 +37,8 @@ var   NuInfo      : boolean;                         { VPA64NU.INI was read }
       NuSrvTurn   : longint;                         {         turn of the game list of the server }
       NuWinColor  : longint;                         {         colour for NuWinInfo }
       NuMyPP      : longint;                         { 4.1.22: own priority points (c2nu 0.4.25) }
+      NuStatus    : longint;                         { 4.1.68: game status (c2nu 0.4.39), 3 = finished }
+      NuWinners   : string[60];                      { 4.1.68: the winning races, comma separated }
       NuHasScore  : boolean;                         { 4.1.22: section [SCORES] was read }
       { 4.1.22: score board: planets, starbases, war ships, freighters, military score,
         its change, priority points, their change }
@@ -149,7 +151,7 @@ procedure Reset0;
     FillChar(NuAdv,SizeOf(NuAdv),0);
     for i:=1 to NuMaxHull do if i<=105 then NuHullId[i]:=i else NuHullId[i]:=0;
     NuArtifacts:=0; NuWormholes:=0; NuWinCond:=0; NuMyPP:=0;
-    NuVicTurns:=0; NuVicMine:=False; NuSrvTurn:=0;
+    NuVicTurns:=0; NuVicMine:=False; NuSrvTurn:=0; NuStatus:=0; NuWinners:='';
     NuHasScore:=False; FillChar(NuScore,SizeOf(NuScore),0);
     FillChar(NuBonus,SizeOf(NuBonus),0); NuGoalName:=''; FillChar(NuGoal,SizeOf(NuGoal),0);
     NuHasRel:=False; FillChar(NuRel,SizeOf(NuRel),0);
@@ -583,6 +585,8 @@ procedure NuLoad (const fn:string);
         else if k='WINCONDITION' then begin Val(v,n,code); if code=0 then NuWinCond:=n end
         else if k='SERVERTURN' then begin Val(v,n,code); if code=0 then NuSrvTurn:=n end
         else if k='MYPP' then begin Val(v,n,code); if code=0 then NuMyPP:=n end
+        else if k='STATUS' then begin Val(v,n,code); if code=0 then NuStatus:=n end   { 4.1.68 }
+        else if k='WINNERS' then NuWinners:=','+v+','
         else if k='RACEHULLS' then
         begin
           { the list can be longer than 255 characters: read it from the raw line }
@@ -706,7 +710,15 @@ function NuWinInfo (planets:longint) : string;
             end;
       3 : NuWinInfo:='Win: military score';
       4 : NuWinInfo:='Win: fixed number of turns';
-      5 : NuWinInfo:='Win: all planets';
+      5 : if np>0 then                         { 4.1.65: how many are missing }
+          begin
+            Str(planets,s1); Str(np,s2);
+            s3:='Win: all planets, '+s1+'/'+s2;
+            if planets>=np then s3:=s3+', reached'
+            else begin Str(np-planets,s1); s3:=s3+', '+s1+' to go' end;
+            NuWinInfo:=s3;
+          end
+          else NuWinInfo:='Win: all planets';
       6 : NuWinInfo:='Win: no winner';
       7 : NuWinInfo:='Win: last players standing';
       8 : NuWinInfo:='Win: victory score';

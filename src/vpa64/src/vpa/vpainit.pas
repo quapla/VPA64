@@ -609,6 +609,7 @@ procedure ReadData;
     if V64(addir,dbname)='' then ; {4.0a5: take over an old VPAn.DB once}
     Write('Reading VPA64 database file ',addir,dbname,'...');
     ReadTurnList;
+    DBRestoreFiles;                     {4.1.66: only the database given - the files come back}
     if not DFiles then
       if today=0 then
       begin
@@ -634,6 +635,7 @@ procedure ReadData;
     begin
       TEnd^.data:=TTurn^.data;  { copy last turn's data into today's }
       TTurn^.data:=nil;
+      ClearRepairs(TEnd);       {4.1.71: the repair reports of the last turn are not today's}
     end;
     if (TTurn<>TEnd) then  { init scores for new turn }
       FillChar(TEnd^.score, Sizeof(TEnd^.score), 0);
@@ -1296,6 +1298,19 @@ procedure NuApplyConfig;
     SetBool('nominefields','MINES',IsMines,Yes);
   end;
 
+{ 4.1.67: start screen texts centred in the right panel }
+procedure StartC (y:int; const t:string);
+  begin
+    OutTextXY(MX0+(640-MX0-Length(t)*8) div 2,y,t);
+  end;
+
+procedure StartL (y:int; const t:string);
+  var x : int;
+  begin
+    x:=MX0+(640-MX0-Length(t)*8) div 2;
+    Line(x,y,x+Length(t)*8-2,y);
+  end;
+
 procedure OpenGraph;
   var gd,gm : int;
   s : string[6];
@@ -1319,7 +1334,7 @@ procedure OpenGraph;
       gd:=FileSize(f);
       if gd=VPASCR_Size then
       begin
-  BlockRead(f,ratioN,SizeOf(VPAScr)-2);
+  BlockRead(f,ScrBuf,SizeOf(VPAScr)-2); if (ScrBuf.ratioN>=1) and (ScrBuf.ratioN<=NRatios) then ScrFromBuf; helpscr:=0;   {4.1.63}
   BlockRead(f,force,2);
   if force<>0 then ForceKey:=13;
   BlockRead(f,ScreenPos,SizeOf(ScreenPos));
@@ -1361,26 +1376,29 @@ procedure OpenGraph;
     GetImage(0,0,8,8,BrownC^);
     Clear(0,0,8,8);
     DrawRightScreen;
-    SetColor(LightMagenta);
-    OutTextXY(MX0+3*8+4,20*8,'VGA PLANETS');
-    OutTextXY(MX0+2*8,22*8,'ASSISTANT '+Version);
+    SetColor(LightMagenta);                      {4.1.67: all centred}
+    StartC(20*8,'VGA PLANETS');
+    StartC(22*8,'ASSISTANT '+Version);
     SetLineStyle(SolidLn,0,NormWidth);
-    Line(MX0+3*8+4,21*8,MX0+3*8+4+11*8-2,21*8);
-    Line(MX0+2*8,23*8,MX0+2*8+14*8-2,23*8);
+    StartL(21*8,'VGA PLANETS');
+    StartL(23*8,'ASSISTANT '+Version);
     SetColor(Cyan);
-    OutTextXY(MX0,26*8,   'Copyright (c) 1998');
-    OutTextXY(MX0,26*8+12,' by Alex V. Ivlev');
-    OutTextXY(MX0,26*8+30, '  (c) 2002-2023');
-    OutTextXY(MX0,26*8+42, '    VPA Group');
+    StartC(26*8,   'Copyright (c) 1998');
+    StartC(26*8+12,'by Alex V. Ivlev');
+    StartC(26*8+30,'(c) 2002-2023');
+    StartC(26*8+42,'VPA Group');
+    StartC(26*8+60,'64-bit rewrite');
+    StartC(26*8+72,'2026');
+    StartC(26*8+84,'by Steffen Frey');
     if (PHOST) then s:='P' else s:='T';
     if (Addon.NU) then s:='NU';
-    OutTextXY(MX0,29*8+42, '  Playing '+s+'-Host');
-    {$IFDEF VPA510} OutTextXY(MX0,30*8+42, 'using '+NStr0(NUM_PLANETS)+' planets'); {$ENDIF}
+    StartC(26*8+108,'Playing '+s+'-Host');
+    {$IFDEF VPA510} StartC(26*8+120,'using '+NStr0(NUM_PLANETS)+' planets'); {$ENDIF}
     SetColor(Blue);
-    OutTextXY(MX0,46*8,'  VGA Planets game');
-    OutTextXY(MX0,47*8,'       was created');
-    OutTextXY(MX0,48*8,'   by Tim Wisseman');
-    OutTextXY(MX0,49*8,'     (c) 1991-1998');
+    StartC(46*8,'VGA Planets game');
+    StartC(47*8,'was created');
+    StartC(48*8,'by Tim Wisseman');
+    StartC(49*8,'(c) 1991-1998');
   end;
 
 procedure CheckOutMap;
@@ -1765,6 +1783,7 @@ procedure InitMarkers;
 
 function StartVPA : boolean;
   begin
+  StartLog('VPA64 '+Version+' started');
   ini_initialize;
   InitVPAData;
 {    Writeln(ReadKey); Writeln(ReadKey); Writeln(ReadKey); writeln(readkey); readkey;}
@@ -1781,13 +1800,16 @@ function StartVPA : boolean;
   Ini_Read(ini_file_cmistakes);
   Ini_Read(ini_file_vpahelp);
   Check_VPAHelp;
+  StartLog('reading the INI files done');
   LoadPlanetsData;
   CheckDataFiles;
   CheckNewRST;
   {PORT: removed a block of dead assembler (jumped over itself)}
   if not DFiles then RWMode:=Off;
+    StartLog('planet data read');
     ReadData; { includes CheckPHOST, ReadConfig2 and MapInit }
   { XYPLANn must not be sent in UTILn, because ReadMessages needs it }
+    StartLog('game data read (ReadData)');
     Config.InitHullFunc;
     ReadKillfile;
     SetTurn(today);
@@ -1804,9 +1826,12 @@ function StartVPA : boolean;
     if not Batch then
     begin
     if GPause then PressAnyKey;
+      StartLog('before the graphics window');
       InitHelp;
       {PORT: DOS version switched CapsLock off here}
       OpenGraph;
+      StartShow:=Yes;
+      StartLog('graphics window open');
       InitMouse;
       if NewTurn then CheckOutMap;
     end;

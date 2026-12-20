@@ -94,6 +94,7 @@ Procedure ini_init_vpa;
 begin
    ini_add(ini_file_vpa,'Interface','AutoScroll','',ini_size_bool,@AutoScroll);
    ini_add(ini_file_vpa,'Interface','StickyMouse','',ini_size_bool,@StickyMouse);
+   ini_add(ini_file_vpa,'Interface','StickyMouseRange','',ini_size_int,@StickyMouseRange);   {4.1.71}
    ini_add(ini_file_vpa,'Interface','LargePlanets','',ini_size_bool,@LargePlanets);
    ini_add(ini_file_vpa,'Interface','PlanetNames','',ini_size_bool,@PlanetNames);
    ini_add(ini_file_vpa,'Interface','SmallFont','',ini_size_bool,@UseSmallFont);
@@ -606,9 +607,9 @@ begin
       if hasinput then close(infile);
       close(tmpfile);
       if save then begin
-        erase(bakfile);
-        rename(infile,bakname);
-        rename(tmpfile,inname);
+        erase(bakfile);            if IOResult<>0 then ;   {4.1.71 (VPA-Linux 6be46ec): the first time there is no .BAK -}
+        rename(infile,bakname);    if IOResult<>0 then ;   {  the pending error skipped both renames}
+        rename(tmpfile,inname);    if IOResult<>0 then ;
       end else begin
         Writeln('Saving not implemented yet - Press Enter to continue');
         readln(s);

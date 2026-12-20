@@ -56,7 +56,7 @@ const ModeLine:array[1..8] of integer = (
 
 Implementation
 
-uses    Screen,ptcgraph,VPAData,Messages,VPAInit,RST_TRN,ExtFeat
+uses    Screen,ptcgraph,VPAData,Messages,VPAInit,RST_TRN,ExtFeat,PVCRALG {4.1.71}
 {$IFDEF VPACC},
         Hullfunc
 {$ENDIF};
@@ -645,7 +645,8 @@ function ReadConfigFile (fnm:str79; sec:cfgSec) : boolean;
                 kmWrap          : MapWrap:=YesNo;
                 kmExplMap       : ExplMap:=YesNo;
               end;
-            end;
+            end
+          else if sec=sPHOST then PvcrConfigKey(s1,s);   {4.1.71: PHost combat keys for the native combat}
         end;
     end;
     Close(f);
@@ -946,6 +947,7 @@ procedure ReadConfig1;
 
 procedure ReadConfig2 (RWMode:boolean);
   begin
+    InitCombatCfgDefaults;              {4.1.71: PHost combat defaults, pconfig.src overrides them}
     if PHOST then PHOSTget:=PHOSTget or byte(not ReadConfigFile(addir+PCONFIG_SRC,sPHOST))
     else begin
       if (not ReadConfigFile(addir+HCONFIG_INI,sConfig)) and RWMode then WriteHConfig;

@@ -6,6 +6,8 @@ The package is published under the **Mozilla Public License 2.0** (file
 | Part | License | Notes |
 |---|---|---|
 | VPA64 (`src/vpa64`, `vpa64`) | MPL 2.0 | VPA 3.83a was published under the MPL 1.1 (<https://sourceforge.net/projects/vpa/>); section 6.2 of the MPL 1.1 allows its use under a later version. The files that come from VPA are "Incompatible With Secondary Licenses" (MPL 2.0, section 1.5 b) - see `src/vpa64/LICENSE.txt` |
+| VPA64: native PHost combat (`src/vpa64/src/vpa/pvcralg.pas`) | **PCC II License Terms** (BSD-style), (c) Stefan Reuther & contributors | derived from PCC2ng; taken over through VPA-Linux - see `src/vpa64/LICENSE-PCC2.txt` |
+| VPA64: fixes, ion storm rules, repair reports, Cyrillic help font taken from VPA-Linux | MPL 2.0 (fixes to VPA files); (c) 2026 Pablo Romano Gómez, <https://github.com/promano7/vpa-linux> | each place is marked with the VPA-Linux commit in the source; the help font comes from a public-domain Linux console font (Cyr_a8x8) |
 | VPA64 Suite (`src/suite`) | MPL 2.0 | `src/suite/LICENSE.txt` |
 | Randmax64 (`src/randmax64`, `randmax64`) | MPL 2.0, by the current maintainer | the original authors (Steffen Pietsch, Thomas Voigt) did not state a license - see `src/randmax64/LICENSE.txt` |
 | Randgen, Randgen64 (`src/randgen64`, `randgen64`) | **GNU GPL, version 2** | Randgen is GPL; Randgen64 is a translation of it and therefore stays GPL (`randgen64/COPYING`, `randgen64/licence.txt`) |

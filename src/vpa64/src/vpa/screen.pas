@@ -53,6 +53,7 @@ var
 const
         AutoScroll      : boolean = On;
         StickyMouse     : boolean = On;
+        StickyMouseRange : int = 1;   {4.1.71 (VPA-Linux f25c5ad): pixels the pointer may move and stay on the object (classic 1)}
         LargePlanets    : boolean = On;
         PlanetNames     : boolean = On;
         UseSmallFont    : boolean = On;
@@ -219,6 +220,9 @@ procedure ClearInfo;
 procedure PressAnyKey;
 function  YesNo : boolean;
 procedure Help;
+var       ScrBuf : VPAScr;                {4.1.63}
+procedure ScrToBuf;
+procedure ScrFromBuf;
 procedure WriteFCode (x,y:int; c:byte; fc:fcstr);
 procedure WriteCoord;
 procedure WriteHChange (nat:boolean);
@@ -237,7 +241,7 @@ procedure DisplayHullfuncs(const qr:THullFuncQueryResult; build:boolean; highpl,
 
 Implementation
 
-uses    NuGame, {4.1.1}
+uses    PortWin, NuGame, {4.1.1}
         Keyboard,VHLP,SVGA,dos
 {$IFDEF VPACC},
         Hullfunc
@@ -362,6 +366,7 @@ procedure CloseGraphics;
 {$ENDIF}
     if GrMode then
     begin
+          PortBeforeCloseGraph;        {4.1.62: the refresh thread stops first}
           CloseGraph;
       {PORT: restoring the BIOS text mode is not needed}
       GrMode:=No;
@@ -1202,6 +1207,27 @@ function YesNo : boolean;
     YesNo:=( (ch=ord('y')) or (ch=ord('Y')) );
   end;
 
+procedure ScrToBuf;               {4.1.63}
+  begin
+    FillChar(ScrBuf,SizeOf(ScrBuf),0);
+    ScrBuf.ratioN:=ratioN; ScrBuf.x0:=x0; ScrBuf.y0:=y0;
+    ScrBuf.showS:=ord(showS); ScrBuf.showE:=ord(showE); ScrBuf.showM:=ord(showM); ScrBuf.showI:=ord(showI);
+    ScrBuf.showU:=ord(showU); ScrBuf.showA:=ord(showA); ScrBuf.showT:=ord(showT); ScrBuf.showP:=ord(showP);
+    ScrBuf.showG:=ord(showG); ScrBuf.showL:=ord(showL); ScrBuf.showX:=ord(showX); ScrBuf.showC:=ord(showC);
+    ScrBuf.showF:=ord(showF); ScrBuf.showY:=showY; ScrBuf.showW:=showW; ScrBuf.showN:=ord(showN);
+    ScrBuf.showV:=ord(showV); ScrBuf.res3:=showR3; ScrBuf.res4:=showR4; ScrBuf.res5:=showR5;
+  end;
+
+procedure ScrFromBuf;             {4.1.63}
+  begin
+    ratioN:=ScrBuf.ratioN; x0:=ScrBuf.x0; y0:=ScrBuf.y0;
+    showS:=ScrBuf.showS<>0; showE:=ScrBuf.showE<>0; showM:=ScrBuf.showM<>0; showI:=ScrBuf.showI<>0;
+    showU:=ScrBuf.showU<>0; showA:=ScrBuf.showA<>0; showT:=ScrBuf.showT<>0; showP:=ScrBuf.showP<>0;
+    showG:=ScrBuf.showG<>0; showL:=ScrBuf.showL<>0; showX:=ScrBuf.showX<>0; showC:=ScrBuf.showC<>0;
+    showF:=ScrBuf.showF<>0; showY:=ScrBuf.showY; showW:=ScrBuf.showW; showN:=ScrBuf.showN<>0;
+    showV:=ScrBuf.showV<>0; showR3:=ScrBuf.res3; showR4:=ScrBuf.res4; showR5:=ScrBuf.res5;
+  end;
+
 procedure Help;
   var   mx,my   : int;
         hs      : int;
@@ -1364,7 +1390,7 @@ procedure WriteMaxPop(cpos:integer;cdiff:longint);
     CalcMaxPop(lplan,colo,ming,maxcol,growcol,maxnat,grownat,GAmin,GAmax,GA,GARem);
     if not enemy then lplan^.colonists:=lplan^.colonists-cdiff;
 {    with lplan^ do begin}
-      if (colo=0) then r:=race[player] else r:=race[lplan^.owner];
+      if (colo=0) or (lplan^.owner<1) or (lplan^.owner>NUM_RACES) then r:=race[player] else r:=race[lplan^.owner];   {4.1.71: VPA-Linux ec0461f}
 
       Clear(MX0+8,cline,639,cline+7);
  

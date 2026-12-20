@@ -24,6 +24,8 @@ Implementation
 uses	ptcgraph,StrF,Screen,Mouse,Keyboard,NuGame,Messages;   {4.1.20; 4.1.42 Messages: the outbox}
 
 var	ScoreJump	: word;     {4.1.39: the screen to go to after this one}
+	ScoreOpenNu	: boolean;  {4.1.66: F10 opens the NU table straight away}
+	NuChatJump	: int;      {4.1.66: Alt-D opens the mail page of this race}
 
 const	RaceColor	: array [1..11] of byte =
 			(White,Yellow,LightGreen,Brown,Cyan,LightMagenta,
@@ -212,7 +214,7 @@ procedure WriteScores;
       SetLineStyle(SolidLn,0,NormWidth);
       SetColor(White);
       OutTextXY(640-22*8,0,'G A M E   S C O R E S');
-      Line(640-22*8,9,637-8,9);
+      Line(640-22*8,9,639,9);
       if PHOST then s:='' else s:='P.B.P.';
       SetColor(LightGray);
       OutTextXY(0+4,32,'         Race name    Planets  Bases   Warships  Freight.  Score        '+s);
@@ -354,10 +356,15 @@ procedure WriteScores;
 	OutTextXY(14*8+4,40+lnr*16+24,'           '+s1+'   '+s2+'    '+s3+'    '+s4+'                  '+s5);
 	{Total:  PPP(+19)BBB(+11) CCC(+19) FFF(+19)  Total ships: AAA(+12)}
       end;
-      chh:=ReadKey;
+      if ScoreOpenNu then begin ScoreOpenNu:=No; chh:=ord('n') end   {4.1.66: back from Alt-D}
+      else chh:=ReadKey;
       case chh of
 	ord('n'),ord('N')       {4.1.22}
-		: if Addon.NU and NuInfo then begin NuTable; DrawFirst end;
+		: if Addon.NU and NuInfo then
+		  begin
+		    NuTable;
+		    if ScoreJump<>0 then chh:=27 else DrawFirst;      {4.1.66: Enter - to Alt-D}
+		  end;
 	$2000	: if Addon.NU and NuInfo then begin ScoreJump:=$2000; chh:=27 end;   {4.1.39: Alt-D}
 	ord('-'),ord('_')
 		: if KbdFlags and KbdShft=0 then
@@ -408,7 +415,11 @@ procedure ScoreScreens (k:word);
   begin
     repeat
       ScoreJump:=0;
-      if k=$2000 then NuDiplomacy else WriteScores;
+      if k=$2000 then NuDiplomacy
+      else begin
+        ScoreOpenNu:=(k=ord('N'));          {4.1.66: N/F10 in Alt-D - back to the NU table}
+        WriteScores;
+      end;
       k:=ScoreJump;
     until k=0;
   end;
@@ -541,7 +552,7 @@ procedure NuAdvList (r0:int);
       OutTextXY(0,0,s);
       SetColor(White);
       OutTextXY(640-20*8,0,'A D V A N T A G E S');
-      Line(640-20*8,9,637-8,9);
+      Line(640-20*8,9,639,9);
       sum:=0;
       for j:=1 to n do if flag[list[j]] and 1<>0 then inc(sum,val_[list[j]]);
       SetColor(LightGray);
@@ -842,7 +853,7 @@ procedure PProfPage (var list:array of byte; cnt:int; var cur:int);
       SetColor(White);
       OutTextXY(0,0,'Turn '+NStr(TTurn^.turn));
       OutTextXY(640-12*8,0,'P L A Y E R');
-      Line(640-12*8,9,637-16,9);
+      Line(640-12*8,9,639,9);
       SetColor(LightGray);
       OutTextXY(0,14,'PgUp/PgDn - other player   F1 - help   Esc - back');
       SetColor(White);
@@ -853,7 +864,7 @@ procedure PProfPage (var list:array of byte; cnt:int; var cur:int);
       if not PProfOK then
       begin
         SetColor(LightRed);
-        OutTextXY(4,44,'No player profiles yet - the VPA64 Suite [I] fetches them');
+        OutTextXY(4,44,'No player profiles yet - the VPA64 Suite fetches them');
         SetColor(LightGray);
         OutTextXY(4,58,'from planets.nu (or: perl c2nu.pl players in the game folder).');
         Exit;
@@ -984,7 +995,7 @@ procedure PProfPage (var list:array of byte; cnt:int; var cur:int);
         SetColor(DarkGray);
         OutTextXY(4,y+30,'Stars: experience (turns), success (podium, wins), reliability.');
         OutTextXY(4,y+42,'A guess from the public profile only.');
-        OutTextXY(4,468,'Fetched '+PProfDate+' from planets.nu - update: VPA64 Suite [I]');
+        OutTextXY(639-Length('Fetched '+PProfDate)*8,31,'Fetched '+PProfDate);   {4.1.66}
       end;
     end;
 
@@ -1250,7 +1261,7 @@ procedure NuDiplomacy;
       SetColor(White);
       OutTextXY(0,0,'Turn '+NStr(TTurn^.turn));
       OutTextXY(640-18*8,0,'D I P L O M A C Y');
-      Line(640-18*8,9,637-8,9);
+      Line(640-18*8,9,639,9);
       SetColor(LightGray);
       if canEdit then
       begin
@@ -1380,8 +1391,10 @@ procedure NuDiplomacy;
             if m[j].ra<>m[i].ra then m[i].ra:=-1;      { one message to several players }
             if ((m[i].date='') and (m[j].date<>'')) or (Length(kj)<Length(ki)) then
             begin                                        { keep the one with date / without the headline }
+              if m[j].date='' then m[j].date:=m[i].date;  {4.1.66: the date stays}
               m[j].ra:=m[i].ra; m[i]:=m[j]; ki:=kj;
-            end;
+            end
+            else if m[i].date='' then m[i].date:=m[j].date;
             drop[j]:=Yes;
           end;
         end;
@@ -1430,8 +1443,9 @@ procedure NuDiplomacy;
               d:=(Field(l)+' ')[1];
             end
             else begin
-              Val(Field(l),tu,code);
               a:='';
+              if (pass=2) and (Copy(l,1,1)='D') then begin a:=Field(l); Delete(a,1,1) end;   {4.1.66: sent at}
+              Val(Field(l),tu,code);
               if pass=2 then d:='O' else d:='Q';
               {4.1.37: sent ones of all turns - they do not always come back with the turn}
             end;
@@ -1574,7 +1588,7 @@ procedure NuDiplomacy;
         else OutTextXY((Length(rs)+2)*8,0,NuRel[r].name);
         SetColor(White);
         OutTextXY(640-16*8,0,'M E S S A G E S');
-        Line(640-16*8,9,637-8,9);
+        Line(640-16*8,9,639,9);
         SetColor(LightGray);
         OutTextXY(0,14,'Note: ');
         SetColor(Yellow);
@@ -1768,6 +1782,7 @@ procedure NuDiplomacy;
           $5100 : if top<n then begin inc(top); Draw end;
           13    : if canEdit then begin Write1; Load; top:=n; Draw end;
           $3B00 : begin helpscr:=18; ClearDevice; Help; helpscr:=17; Draw end;   {4.1.24}
+          $4400 : begin ScoreJump:=ord('N'); k:=27 end;                         {4.1.66: F10 - back to the NU table}
           ord('n'),ord('N')
                 : begin
                     Clear(0,12,639,24);
@@ -1828,16 +1843,24 @@ procedure NuDiplomacy;
     msg:='';
     if not NuHasRel then msg:='No diplomacy data yet: it comes with the next turn fetched by c2nu.pl 0.4.22 or later.';
     DrawAll;
+    if NuChatJump>0 then                        {4.1.66: from the NU table: straight to the mail page}
+    begin
+      for i:=1 to rows do if row[i]=NuChatJump then cur:=i;
+      NuChatJump:=0;
+      DrawAll;
+      if row[cur]<>player then begin Chat(row[cur]); if ScoreJump=0 then begin ChScan(row[cur]); DrawAll end end;
+    end;
+    if ScoreJump<>0 then chh:=27 else
     repeat
       chh:=ReadKey;
-      if chh=$4400 then begin ScoreJump:=$4400; chh:=27 end;   {4.1.39: F10 - the scores}
+      if (chh=$4400) or (chh=ord('n')) or (chh=ord('N')) then begin ScoreJump:=ord('N'); chh:=27 end;   {4.1.39: F10; 4.1.66: F10/N - the NU table}
       if (rows>0) then
       case chh of
         $4800 : if cur>1 then begin dec(cur); DrawRow(cur+1); DrawRow(cur) end;
         $5000 : if cur<rows then begin inc(cur); DrawRow(cur-1); DrawRow(cur) end;
         $4B00 : if canEdit and (row[cur]<>player) then begin SetLevel(row[cur],NuRel[row[cur]].lnew-1); DrawRow(cur); DrawFoot end;
         $4D00 : if canEdit and (row[cur]<>player) then begin SetLevel(row[cur],NuRel[row[cur]].lnew+1); DrawRow(cur); DrawFoot end;
-        13    : begin Chat(row[cur]); ChScan(row[cur]); DrawAll end;     {4.1.22; 4.1.49 read}
+        13    : begin Chat(row[cur]); if ScoreJump<>0 then chh:=27 else begin ChScan(row[cur]); DrawAll end end;     {4.1.22; 4.1.49 read; 4.1.66 F10}
         ord('a'),ord('A') : begin NuAdvList(row[cur]); DrawAll end;   {4.1.23}
         ord('p'),ord('P') : begin PProfPage(row,rows,cur); helpscr:=17; DrawAll end;   {4.1.34}
         $3B00 : begin ClearDevice; Help; DrawAll end;   {4.1.24}
@@ -1865,6 +1888,46 @@ procedure NuTable;
       chh    : word;
       s      : string[80];
       again  : boolean;
+      ht     : int;                     {4.1.66: the turn shown (history)}
+      svS    : array [1..12,1..15] of longint;
+      svB    : array [0..5] of longint;
+
+  procedure MakeRows;                   {4.1.66}
+    var i : int;
+    begin
+      rows:=0;
+      for i:=1 to 11 do
+        if (NuScore[i,1]<>0) or (NuScore[i,2]<>0) or (NuScore[i,3]<>0) or (NuScore[i,4]<>0) then
+        begin
+          inc(rows); row[rows]:=i;
+          if i=player then cur:=rows;
+        end;
+      if cur>rows then cur:=rows;
+      if cur<1 then cur:=1;
+    end;
+
+  { 4.1.66: the scores of turn t (the current one from memory, older ones
+    from the database); No if the database has none for it }
+  function LoadTurn (t:int) : boolean;
+    var p : pointer;
+        size : long;
+    begin
+      LoadTurn:=No;
+      if t=TTurn^.turn then
+      begin
+        Move(svS,NuScore,SizeOf(svS)); Move(svB,NuBonus,SizeOf(svB));
+        LoadTurn:=Yes;
+        Exit;
+      end;
+      if not DBGetBlock(TSearch(t),NS_TAG,'',p,size) then Exit;
+      if size=SizeOf(NuScore)+SizeOf(NuBonus) then
+      begin
+        Move(p^,NuScore,SizeOf(NuScore));
+        Move((PChar(p)+SizeOf(NuScore))^,NuBonus,SizeOf(NuBonus));
+        LoadTurn:=Yes;
+      end;
+      if p<>nil then FreeMem(p,size);
+    end;
 
   { the worth of a ship in the military score: megacredits + 5 x minerals }
   function HullWorth (h:int; best:boolean) : long;
@@ -1957,6 +2020,8 @@ procedure NuTable;
     Seek(f,11*30);
     BlockRead(f,RName,11*20);
     CloseData(f);
+    Move(NuScore,svS,SizeOf(svS)); Move(NuBonus,svB,SizeOf(svB));   {4.1.66}
+    ht:=TTurn^.turn;
     rows:=0; ships:=0; cur:=1;
     for i:=1 to 11 do
       if (NuScore[i,1]<>0) or (NuScore[i,2]<>0) or (NuScore[i,3]<>0) or (NuScore[i,4]<>0) then
@@ -1980,9 +2045,10 @@ procedure NuTable;
     ClearDevice;
     SetLineStyle(SolidLn,0,NormWidth);
     SetColor(White);
-    OutTextXY(0,0,'Turn '+NStr(TTurn^.turn));
+    if ht=TTurn^.turn then OutTextXY(0,0,'Turn '+NStr(ht)+'   +/- other turns')
+    else begin SetColor(Yellow); OutTextXY(0,0,'Turn '+NStr(ht)+' (history, + newer, - older)'); SetColor(White) end;
     OutTextXY(640-18*8,0,'N U   T A B L E');
-    Line(640-18*8,9,637-8,9);
+    Line(640-18*8,9,639,9);
     if not NuHasScore then
     begin
       SetColor(LightRed);
@@ -2002,8 +2068,9 @@ procedure NuTable;
       else if NuSetOn('productionqueue') then s:='Queue: production queue (PQ)'
       else s:='Queue: classic (priority build points)';
       OutTextXY(4,32,s+'      Your points: '+NStr0(NuMyPP));
+      if ht<>TTurn^.turn then s:='' else      {4.1.66: only the current turn}
       s:='Your starbases: '+NStr0(nb)+', without a build order: '+NStr0(idle);
-      if NuSetOn('productionqueue') and (idle>0) and (NuSetInt('productionstarbasereward')>0) then
+      if (s<>'') and NuSetOn('productionqueue') and (idle>0) and (NuSetInt('productionstarbasereward')>0) then
         s:=s+'  (+'+NStr0(NuSetInt('productionstarbasereward'))+' points each once the limit is reached)';
       OutTextXY(4,44,s);
       if (not NuSetOn('productionqueue')) and (NuMyPP>20) then
@@ -2069,9 +2136,9 @@ procedure NuTable;
         if NuGoal[8]>0 then begin SetColor(LightGray); OutTextXY(j,428,'battles won '+NStr0(NuGoal[8])) end;
       end;
       SetColor(LightGray);
-      OutTextXY(0,468,'Up/Down - player   A - advantages of this race   F1 - help   Esc - back');
+      OutTextXY(0,468,'Up/Down - player  Enter - mail  P - player  A - advantages  F1 - help  Esc');
       SetColor(White);
-      OutTextXY(0,468,'Up/Down            A                             F1          Esc');
+      OutTextXY(0,468,'Up/Down           Enter         P           A               F1         Esc');
     end;
     repeat
       chh:=ReadKey;
@@ -2081,9 +2148,24 @@ procedure NuTable;
         $5000 : if cur<rows then begin inc(cur); DrawRow(cur-1); DrawRow(cur); Guess(row[cur]) end;
         ord('a'),ord('A') : begin NuAdvList(row[cur]); chh:=0; again:=Yes end;   {4.1.23}
         $3B00 : begin helpscr:=16; ClearDevice; Help; helpscr:=7; chh:=0; again:=Yes end;   {4.1.24}
+        13    : if row[cur]<>player then begin ScoreJump:=$2000; NuChatJump:=row[cur]; chh:=27 end;   {4.1.66: the mail page (Alt-D)}
+        ord('-'),ord('_') : begin                                {4.1.66: an older turn}
+                              i:=ht-1;
+                              while (i>0) and (TSearch(i)<>nil) and not LoadTurn(i) do dec(i);
+                              if (i>0) and (TSearch(i)<>nil) then begin ht:=i; MakeRows end;
+                              chh:=0; again:=Yes;
+                            end;
+        ord('+'),ord('=') : begin                                {4.1.66: a newer turn}
+                              i:=ht+1;
+                              while (i<TTurn^.turn) and not LoadTurn(i) do inc(i);
+                              if i<=TTurn^.turn then begin if i=TTurn^.turn then LoadTurn(i); ht:=i; MakeRows end;
+                              chh:=0; again:=Yes;
+                            end;
+        ord('p'),ord('P') : begin PProfLoad; PProfPage(row,rows,cur); helpscr:=7; chh:=0; again:=Yes end;   {4.1.66: the player page}
       end;
     until (chh=27) or (chh=ord('n')) or (chh=ord('N')) or again;
     until not again;
+    Move(svS,NuScore,SizeOf(svS)); Move(svB,NuBonus,SizeOf(svB));   {4.1.66: back to the current turn}
   end;
 
 End.

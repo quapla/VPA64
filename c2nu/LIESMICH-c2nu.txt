@@ -83,7 +83,7 @@ Das Land kommt aus der Flagge im Profil.
 Neu in c2nu.pl 0.4.31
 ---------------------
 [HULLSPECIAL] nennt "Cloak", wenn ein Rumpf tarnen kann (planets.nu schreibt
-das nicht in 'special'); [GAME] NuIniFormat = 31. Fuer VPA64 4.1.32 und neuer.
+das nicht in 'special'); [GAME] NuIniFormat = 32 (0.4.39: Status, StatusName, Winners). Fuer VPA64 4.1.32 und neuer.
 
 Neu in c2nu.pl 0.4.30
 ---------------------

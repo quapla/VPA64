@@ -110,7 +110,7 @@ use IO::Handle;
 use IO::Socket;
 use bytes;              # without this, perl 5.6.1 doesn't correctly read Unicode stuff
 
-my $VERSION = "0.4.37";
+my $VERSION = "0.4.39";
 our $g_uploadFailed = 0;            # 0.4.24: the orders were not accepted by the server
 our %g_hullPic;                     # 0.4.21: planets.nu hull id => picture number in RESOURCE.PLN
 our %g_base11;                      # 0.4.14: planet id => [launchers, torpedoes, old launchers, old torpedoes] of type 11
@@ -2239,6 +2239,13 @@ sub nuInboxPlayer {
 # 0.4.25: messages written in VPA64 (VPA64CHAT.OUT: turn, race, text - tab
 # separated) go to the server after the orders.  Sent lines move to
 # VPA64CHAT.SNT, refused ones stay.
+# 0.4.38: a line of VPA64CHAT.SNT starts with "D<date time>\t" (local time
+# when it was sent) - VPA64 4.1.66 shows it with the own messages (Alt-D)
+sub sntStamp {
+    my @t = localtime();
+    return sprintf("D%04d-%02d-%02d %02d:%02d\t", $t[5] + 1900, $t[4] + 1, $t[3], $t[2], $t[1]);
+}
+
 sub mktSendMessages {
     my $parsedReply = shift;
     open(my $in, "<", "VPA64CHAT.OUT") or return;
@@ -2270,7 +2277,7 @@ sub mktSendMessages {
         my $r = jsonParse($reply->{BODY});
         if (ref($r) eq 'HASH' && $r->{success}) {
             print "++ Message to player $to sent ++\n";
-            if (open(my $snt, ">>", "VPA64CHAT.SNT")) { print $snt $line; close $snt; }
+            if (open(my $snt, ">>", "VPA64CHAT.SNT")) { print $snt sntStamp(), $line; close $snt; }   # 0.4.38: with the time sent
         } else {
             print "++ Message to player $to failed ++ ", (ref($r) eq 'HASH' && defined $r->{error} ? $r->{error} : ''), "\n";
             push @keep, $line;
@@ -2354,7 +2361,7 @@ sub mktSendOutbox {
             print "++ Outbox message to player $pid sent ++\n";
             $sent++;
             if (open(my $snt, ">>", "VPA64CHAT.SNT")) {
-                print $snt $turn, "\t", $to, "\t", nuReflow(' / ', @lines), "\r\n";
+                print $snt sntStamp(), $turn, "\t", $to, "\t", nuReflow(' / ', @lines), "\r\n";   # 0.4.38
                 close $snt;
             }
         } else {
@@ -2428,7 +2435,7 @@ sub makeVPA64NuFile {
     print $out "Turn = $set->{turn}$nl";
     print $out "Player = $rst->{player}{id}$nl";
     print $out "Race = $rst->{player}{raceid}$nl";
-    print $out "NuIniFormat = 31$nl";        # 0.4.31: the VPA64 Suite writes the file again when this is missing or older
+    print $out "NuIniFormat = 32$nl";        # 0.4.31: the VPA64 Suite writes the file again when this is missing or older; 0.4.39: 32
     my $race = asearch($rst->{races}, 'id', $rst->{player}{raceid});
     print $out "RaceHulls = ", (defined($race) && defined($race->{hulls}) ? $race->{hulls} : ""), $nl;
     print $out "Artifacts = ", (ref($rst->{artifacts}) eq 'ARRAY' ? scalar(@{$rst->{artifacts}}) : 0), $nl;
@@ -2437,6 +2444,13 @@ sub makeVPA64NuFile {
     # 5 all planets, 6 no winner, 7 last players standing, 8 victory score
     print $out "WinCondition = ", ($rst->{game}{wincondition} || 0) + 0, $nl;
     print $out "MyPP = ", ($rst->{player}{prioritypoints} || 0) + 0, $nl;      # 0.4.25: own priority points
+    # 0.4.39: the game is over - VPA64 shows the final standings
+    print $out "Status = ", ($rst->{game}{status} || 0) + 0, $nl;           # 3 = finished
+    print $out "StatusName = ", ($rst->{game}{statusname} // ''), $nl;
+    if (defined($rst->{game}{winners}) && $rst->{game}{winners} ne '') {
+        my @w = map { rstMapOwnerToRace($parsedReply, $_) } grep { /^\d+$/ } split /\s*,\s*/, $rst->{game}{winners};
+        print $out "Winners = ", join(',', @w), $nl;                         # as races, like every owner VPA64 sees
+    }
     # 0.4.33: the game list of the server and the turn delivered disagree
     print $out "ServerTurn = ", ($rst->{game}{turn} || 0) + 0, $nl;
     if (($rst->{game}{turn} || 0) && ($set->{turn} || 0) && $rst->{game}{turn} != $set->{turn}) {
@@ -5020,7 +5034,7 @@ sub doPlayers {
     my $today = sprintf("%04d-%02d-%02d", $t[5] + 1900, $t[4] + 1, $t[3]);
     my $nl = "\r\n";
     my @out = ("; VPA64 player profiles from planets.nu - written by c2nu.pl $VERSION players",
-               "; public profile data only; update: VPA64 Suite [I] (or perl c2nu.pl players)",
+               "; public profile data only; update: VPA64 Suite (or perl c2nu.pl players)",
                "[INFO]", "Date = $today", "Game = " . ($rst->{game}{id} || 0), "");
     my $first = 1;
     my (@sec, %hist);

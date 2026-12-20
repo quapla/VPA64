@@ -313,6 +313,14 @@ en:        When an object is selected, the mouse pointer stays on it during smal
 effect.de: An: ein leichtes Zittern der Maus wählt nicht gleich ein anderes Objekt. Aus: der Zeiger folgt jeder Bewegung.
 effect.en: On: a slight wobble of the mouse does not select another object. Off: the pointer follows every movement.
 
+== Interface/StickyMouseRange
+type:      int 0 100
+default:   1
+short.de:  Haft-Radius des Mauszeigers in Bildpunkten
+short.en:  Sticky radius of the mouse pointer in pixels
+de:        So weit darf sich der Zeiger bewegen und bleibt trotzdem am gewählten Objekt (mit StickyMouse=On). 1 ist das bisherige Verhalten; bei großem Fenster oder unruhiger Maus hilft 3 bis 10. Aus VPA-Linux übernommen.
+en:        How far the pointer may move and still stay on the selected object (with StickyMouse=On). 1 is the classic behaviour; with a large window or a jittery mouse 3 to 10 helps. Taken from VPA-Linux.
+
 == Interface/LargePlanets
 type:      onoff
 default:   On
@@ -603,8 +611,8 @@ short.de:  Hilfedatei (F1)
 short.en:  Help file (F1)
 de:        Name der Hilfedatei, die VPA64 mit F1 zeigt. Ein alter Name wie VPA.HLP wird zu VPA64.HLP umgedeutet.
 en:        Name of the help file VPA64 shows with F1. An old name such as VPA.HLP is taken as VPA64.HLP.
-effect.de: Nur ändern, wenn eine andere (z. B. übersetzte) Hilfedatei benutzt werden soll.
-effect.en: Change only to use another (e.g. translated) help file.
+effect.de: VPA64_RUS.HLP ist die russische Hilfe (ab VPA64 4.1.71 mit kyrillischer Schrift im Hilfefenster).
+effect.en: VPA64_RUS.HLP is the Russian help (from VPA64 4.1.71 with a Cyrillic font in the help window).
 
 == System/ResourceFile
 type:      path

@@ -184,7 +184,7 @@ T       7       120     +       - ships of any race with all costs
 
 T       15      0       +9      +,- (Ctrl +,-)
 
-T       7       120     +       - turns (last/first); Alt-S simulation
+T       7       120     +       - turns (last/first); + asks: simulation
 
 T       15      0       +9      Spacebar
 
@@ -255,14 +255,6 @@ T       7       88      +       - change player password
 T       15      0       +9      Alt-X
 
 T       7       88      +       - exit VPA (hold Ctrl to NOT save changes)
-
-T       15      0       +9      Ctrl-P
-
-T       7       88      +       - show used PBx codes
-
-T       15      0       +9      #
-
-T       7       88      +       - switch to quality assurance overview list
 
 
 
@@ -361,7 +353,7 @@ T       10      *       +14     VPA64: 64-bit rewrite 2026 by Steffen Frey and C
 
 T       15      *       +16     <https://github.com/quapla/VPA64>
 
-T       7       *       +12     Version 4.1.60  (c) 2026
+T       7       *       +12     Version 4.1.71  (c) 2026
 
 C       11      240     +40     1
 
@@ -465,7 +457,7 @@ T       15      264     +10     Yuri Kozachenko
 
 
 
-C       11      240     +50     1
+C       11      240     +40     1
 
 C       9       240     +       5
 
@@ -487,7 +479,7 @@ L       1       252     +2      250     +2
 
 
 
-T       15      *       +40     Thanks to all VPA users!
+T       15      *       +30     Thanks to all VPA users!
 
 
 
@@ -1200,6 +1192,10 @@ T       15      0       +9      Alt-E
 
 T       7       72      +       - at pointer: sweep points of web/mines (NU)
 
+T       15      0       +9      Alt-E
+
+T       7       72      +       - own Aggregator: field per warp (NU)
+
 
 
 T       15      0       +14     Left Mouse Button                              Enter
@@ -1212,109 +1208,6 @@ T       7       152     +       is functionally equal to the          key
 
 
 
-T       7       8       +11     Battle Order
-
-L       1       16      +14     16      +-2
-
-L       1       20      +       20      +-2
-
-L       1       17      +1      19      +
-
-L       1       17      +-4     19      +
-
-T       7       28      +-1     FC < 0 (before planet)
-
-L       2       16      +13     16      +-2
-
-L       2       20      +       20      +-2
-
-L       2       17      +1      19      +
-
-L       2       17      +-4     19      +
-
-T       7       28      +-1     FC > 0
-
-L       14      16      +14     16      +-2
-
-L       14      20      +       20      +-2
-
-L       14      17      +1      19      +
-
-L       14      17      +-4     19      +
-
-T       7       28      +-2     FC not numeric
-
-L       4       16      +14     20      +-4
-
-L       4       16      +-4     20      +4
-
-T       7       28      +-1     No fuel
-
-L       6       16      +12     18      +2
-
-L       6       16      +       18      +-2
-
-L       6       20      +       18      +2
-
-L       6       20      +       18      +-2
-
-T       7       28      +-3     No kill mission
-
-L       15      16      +12     18      +2
-
-L       15      16      +       18      +-2
-
-L       15      20      +       18      +2
-
-L       15      20      +       18      +-2
-
-T       7       28      +-3     Freighter
-
-
-
-T       7       216     +-55    Hull Order
-
-L       2       224     +14     229     +0
-
-L       2       224     +-5     229     +0
-
-L       2       224     +0      224     +5
-
-L       2       229     +0      229     +5
-
-T       7       235     +0      Own design
-
-
-
-T       7       216     +9      Tow Order
-
-L       2       224     +14     229     +0
-
-L       2       224     +-5     229     +0
-
-L       2       224     +0      224     +5
-
-L       2       229     +0      229     +5
-
-T       7       235     +0      Ship is towing
-
-L       2       224     +14     229     +-4
-
-L       2       224     +-4     229     +4
-
-T       7       235     +0      Ship beeing towed
-
-L       14      224     +14     229     +-4
-
-L       14      224     +-4     229     +4
-
-T       7       235     +0      Warp on beeing towed not 0
-
-L       4       224     +14     229     +-4
-
-L       4       224     +-4     229     +4
-
-T       7       235     +0      Towed by more than one ship
 
 
 
@@ -1330,9 +1223,10 @@ T       7       88      +9      Planet info screen (P), M.O.T. interface (M),
 
 T       14      248     +                           P                     M
 
-T       7       88      +9      Distance mode (D), Warnings (W)
+T       7       88      +9      Distance mode (D), Warnings (W), Symbols (O)
 
 T       14      208     +                      D             W
+T       14      424     +       O
 
 
 
@@ -1345,6 +1239,8 @@ KEY     109     5
 KEY     100     8
 
 KEY     $3B00   10
+
+KEY     111     23
 
 
 
@@ -1563,13 +1459,19 @@ T       7       72      +       - adjust combat animation speed (starts at 7)
 
 T       15      0       +9      S
 
-T       7       72      +       - start combat simulation with next random seed
+T       7       72      +       - simulate with the next random seed; without
+
+T       7       88      +9        animation N fights and their averages (í)
 
 T       15      0       +9      Shift-S
 
-T       7       72      +       - start combat simulation with previous
+T       7       72      +       - the same with the previous random seed
 
-T       7       88      +9        random seed
+T       15      0       +9      N
+
+T       7       72      +       - fights without animation: 1,10,100,1000,10000
+
+T       7       88      +9        (PHost: PHost rules, pconfig.src, random seeds)
 
 T       15      0       +9      V
 
@@ -1775,7 +1677,9 @@ T       15      0       +9      ,
 
 T       7       96      +       - cycle through message types (inbound,
 
-T       7       112     +9        outbound, VCR)
+T       7       112     +9        outbound, VCR, host reports: PHost repairs
+
+T       7       112     +9        from UTIL.DAT)
 
 T       15      0       +9      S
 
@@ -1807,7 +1711,9 @@ T       7       96      +       - delete outbound message
 
 T       15      0       +9      V
 
-T       7       96      +       - view VCR record
+T       7       96      +       - view VCR record (PHost: built-in PHost
+
+T       7       112     +9        combat, PVCR.EXE no longer needed)
 
 T       15      0       +9      M
 
@@ -1982,6 +1888,18 @@ T       15      0       +9      A
 
 T       7       104     +       - advantages of the selected race
 
+T       15      0       +9      Enter
+
+T       7       104     +       - mail page of the player (Alt-D)
+
+T       15      0       +9      P
+
+T       7       104     +       - player page
+
+T       15      0       +9      +,-
+
+T       7       104     +       - newer / older turn (history)
+
 T       15      0       +9      N,Esc
 
 T       7       104     +       - back to the score screen
@@ -2014,7 +1932,9 @@ T       7       0       +9     green = reached, yellow = still missing.
 
 T       7       0       +9     
 
-T       7       0       +9     Data comes from c2nu.pl with every fetched turn.
+T       7       0       +9     Data comes from c2nu.pl with every fetched turn;
+
+T       7       0       +9     each turn is kept in the database.
 
 T       7       0       463     See also:
 
@@ -2142,13 +2062,17 @@ T       15      0       +9      PgUp,PgDn
 
 T       7       104     +       - older / newer messages
 
+T       15      0       +9      F10
+
+T       7       104     +       - back to the planets.nu table
+
 T       15      0       +9      Esc
 
 T       7       104     +       - back to the diplomacy screen
 
 T       7       0       +18     cyan = from the other player (left), green = from
 
-T       7       0       +9     you (right), grey = to all players; in time order.
+T       7       0       +9     you (right, with the time sent), grey = to all players.
 
 T       7       0       +9     yellow = waiting for the upload.
 
@@ -2293,6 +2217,14 @@ T       12      0       +9      TOW BLOCKED
 
 T       7       160     +       - no towing inside the field
 
+T       12      0       +9      held by n
+
+T       7       160     +       - foreign ship in own field (red ring)
+
+T       7       160     +9        only HYP or a chunnel get out;
+
+T       7       160     +9        cloaked ships are held, too
+
 T       14      0       +9      Enemy here: Alt-E
 
 T       7       160     +       - a foreign ship may intercept/tow;
@@ -2419,9 +2351,9 @@ L       11      0       +9      216     +
 
 T       15      0       40      +
 
-T       7       104     +       - one turn on (once Alt-S has
+T       7       104     +       - one turn on (on the real turn it
 
-T       7       104     +9        started the simulation)
+T       7       104     +9        asks first: Y starts the simulation)
 
 T       15      0       +9      -
 
@@ -2433,9 +2365,9 @@ T       7       104     +       - back to the real turn
 
 T       15      0       +9      Alt-S
 
-T       7       104     +       - start the simulation T+1;
+T       7       104     +       - compare page: plan against the
 
-T       7       104     +9        in it: plan against real turn
+T       7       104     +9        real turn, the changes since the turn before
 
 T       7       0       +18     The host works one turn after the other with your
 
@@ -2465,9 +2397,13 @@ T       7       0       +9      Alt-X, messages, notes and diplomacy wait for =.
 
 T       7       0       +9      The plan is kept in VPA64SIM<race>_<turn>.DB.
 
-T       7       0       +18     With the next turn the check page opens by itself:
+T       7       0       +18     The check page (Alt-S; the start screen says when):
 
-T       7       0       +9      the differences to the plan, the largest first.
+T       7       0       +9      the differences to the plan, the largest first,
+
+T       7       0       +9      then the changes since the turn before (also
+
+T       7       0       +9      without a plan, at a new turn and with Alt-S).
 
 T       15      0       +9      Space
 
@@ -2477,15 +2413,19 @@ T       15      0       +9      A
 
 T       7       104     +       - take over all planned orders
 
-T       15      0       +9      Enter
+T       15      0       +9      T
 
 T       7       104     +       - take over those selected
+
+T       15      0       +9      Enter
+
+T       7       104     +       - go to the ship, planet or mine field
 
 T       15      0       +9      N, Esc
 
 T       7       104     +       - take over nothing
 
-T       7       0       +9      What does not fit any more is adapted and listed.
+T       7       0       +9      What does not fit is reduced to what is there.
 
 T       7       0       +9      The next simulation starts with the orders of the old.
 
@@ -2840,11 +2780,13 @@ T       7       88      +       - draw territory overview on map (experimental)
 
 T       15      0       +9      Alt-O
 
-T       7       88      +       - show moving Ion Storms or Ion Clouds (NU)
+T       7       88      +       - ion storms 1 and 2 turns ahead (HOST/PHost:
+
+T       7       88      +9        dots: next turn, grey: turn after; NU: clouds
 
 T       15      0       +9      Ctrl-L
 
-T       7       88      +       - draw planet connections with given radius
+T       7       88      +       - planet connections (Shift-B: slice homeworld)
 
 T       15      0       +9      Ctrl-Z
 
@@ -2860,13 +2802,17 @@ T       15      0       +9      Ctrl-K
 
 T       7       88      +       - name the slice at the cursor (Shift-B, NU)
 
-T       7       106     +9        white = your name, else a map marker text
-
-T       7       106     +9        near it, else the race seen most there (?)
-
 T       15      0       +9      Ctrl-S
 
 T       7       88      +       - reset mouse and video (if any problems)
+T       15      0       +9      Ctrl-P
+
+T       7       88      +       - show used PBx codes
+
+T       15      0       +9      #
+
+T       7       88      +       - switch to quality assurance overview list
+
 
 
 
@@ -3276,6 +3222,10 @@ T       15      0       +9      S-Interd, S-TowBlk, S-Seen, S-HypWell (NU)
 ;T       15      0       +9      S-ReDrop, S-ReContr
 T       15      0       +18     B-No_Bld
 
+T       7       0       +9      Config (first entry): each check on/off;
+
+T       7       0       +9      S-IonStorm switches the whole S-Drag group.
+
 T       15      0       +18     Up/Down
 T       7       72      +       - move to the next entry
 
@@ -3355,5 +3305,136 @@ T       14      304     +       Spacebar    F1
 
 
 KEY     32      0
+
+KEY     $3B00   10
+
+
+
+; *** Ship list symbols (4.1.63)
+
+PAGE    23
+
+F       0       0       0       479     479
+
+T       11      0       0       SHIP LIST SYMBOLS
+
+L       11      0       +9      134     +
+
+T       7       8       +11     Battle Order
+
+L       1       16      +14     16      +-2
+
+L       1       20      +       20      +-2
+
+L       1       17      +1      19      +
+
+L       1       17      +-4     19      +
+
+T       7       28      +-1     FC < 0 (before planet)
+
+L       2       16      +13     16      +-2
+
+L       2       20      +       20      +-2
+
+L       2       17      +1      19      +
+
+L       2       17      +-4     19      +
+
+T       7       28      +-1     FC > 0
+
+L       14      16      +14     16      +-2
+
+L       14      20      +       20      +-2
+
+L       14      17      +1      19      +
+
+L       14      17      +-4     19      +
+
+T       7       28      +-2     FC not numeric
+
+L       4       16      +14     20      +-4
+
+L       4       16      +-4     20      +4
+
+T       7       28      +-1     No fuel
+
+L       6       16      +12     18      +2
+
+L       6       16      +       18      +-2
+
+L       6       20      +       18      +2
+
+L       6       20      +       18      +-2
+
+T       7       28      +-3     No kill mission
+
+L       15      16      +12     18      +2
+
+L       15      16      +       18      +-2
+
+L       15      20      +       18      +2
+
+L       15      20      +       18      +-2
+
+T       7       28      +-3     Freighter
+
+
+
+T       7       216     +-55    Hull Order
+
+L       2       224     +14     229     +0
+
+L       2       224     +-5     229     +0
+
+L       2       224     +0      224     +5
+
+L       2       229     +0      229     +5
+
+T       7       235     +0      Own design
+
+
+
+T       7       216     +9      Tow Order
+
+L       2       224     +14     229     +0
+
+L       2       224     +-5     229     +0
+
+L       2       224     +0      224     +5
+
+L       2       229     +0      229     +5
+
+T       7       235     +0      Ship is towing
+
+L       2       224     +14     229     +-4
+
+L       2       224     +-4     229     +4
+
+T       7       235     +0      Ship beeing towed
+
+L       14      224     +14     229     +-4
+
+L       14      224     +-4     229     +4
+
+T       7       235     +0      Warp on beeing towed not 0
+
+L       4       224     +14     229     +-4
+
+L       4       224     +-4     229     +4
+
+T       7       235     +0      Towed by more than one ship
+
+T       7       0       454     See also:
+
+L       7       0       +9      68      +
+
+T       7       88      +-9     Ship info (S), General help (Spacebar, F1)
+T       14      176     +       S
+T       14      320     +       Spacebar
+T       14      400     +       F1
+
+KEY     32      0
+
+KEY     115     $1000
 
 KEY     $3B00   10

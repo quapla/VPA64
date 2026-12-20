@@ -36,6 +36,8 @@ BackupBeforeFetch=1
 ; Zugangsdateien (c2nu.ini, c2connect.ini) mit in die Sicherung:
 ;   1 = ja, Sicherung vollstaendig (nicht weitergeben)   0 = nein
 BackupKeyFiles=1
+; Ordner fuer archivierte Spiele ("Aus der Liste nehmen" - Archivieren). Standard: <GamesDir>\old games
+OldGamesDir=
 ; Die Uebersicht fragt planets.nu alle so viele Minuten, ob bei einem Spiel ein
 ; neuer Zug bereitliegt (Zeile wird gruen, Status "NEU: Zug n", Signalton).
 ;   10 = Vorgabe   0 = nie fragen   kleinster Wert 2

@@ -11255,3 +11255,2942 @@ save(f, s)
 f = 'vpa/vpadata.pas'; s = load(f)
 s = lit(f, "Version = '4.1.59';", "Version = '4.1.60';", s)
 save(f, s)
+
+# 4.1.61: a course through another foreign field no longer removes the sweep
+# point; it is a warning: the point stays (dark yellow when the field is
+# still in the way), the info field says which field, and what is expected
+# of it by then (own ships on Mine Sweep near it sweep it, it decays)
+f = 'vpa/vpa2.pas'; s = load(f)
+s = lit(f, """function CourseFieldX (h:sptr; w,px,py,skip:int) : int;
+  var i,j,k : int;
+      tr,len,ux,uy,s0,s1,t,dx,dy,r : double;
+  begin
+    CourseFieldX:=0;""", """{ 4.1.61: what the own ships on Mine Sweep near field i (in its sweep range
+  now) take from it per host run; set by CalcOwnSweep }
+var   OwnSw     : array [1..NUM_MINES] of long;
+      CourseRun : int;                  { host run in which CourseFieldX met the field }
+
+procedure CalcOwnSweep;
+  var i,j,mi : int;     {4.1.63: no "with ship^" here - a local m was the ship's M (molybdenum)!}
+      dm    : double;
+      sh    : sptr;
+  begin
+    for i:=1 to NUM_MINES do
+    begin
+      OwnSw[i]:=0;
+      if FieldFoe(i) then
+        for j:=1 to NUM_SHIPS do
+        begin
+          sh:=TTurn^.data^.ship[j];
+          if sh=nil then Continue;
+          mi:=sh^.mission; if mi>=900 then dec(mi,900);
+          if (sh^.owner<>player) or (sh^.when<>turn) or (mi<>2) or (sh^.fuel<=0) or (sh^.weapons<=0) or (sh^.Wl<=0) then Continue;
+          with TTurn^.data^.mines[i]^ do
+            dm:=Sqrt(Sqr(1.0*sh^.x-x)+Sqr(1.0*sh^.y-y))-Sqrt(1.0*units);
+          if TTurn^.data^.mines[i]^.web and 1=1 then
+          begin
+            if dm<1 then inc(OwnSw[i],long(sh^.weapons)*sh^.Wl*sh^.Wl*WebSweepRate);
+          end
+          else if dm<SweepRange then inc(OwnSw[i],long(sh^.weapons)*sh^.Wl*sh^.Wl*SweepRate);
+        end;
+    end;
+  end;
+
+{ 4.1.61: radius of field i a ship meets while moving in host run j: before
+  that run's decay; with sweep also minus the own sweeping of runs 1..j }
+function FieldRunR (i,j:int; sweep:boolean) : double;
+  var u : long;
+      r : int;
+      wb : boolean;
+  begin
+    u:=TTurn^.data^.mines[i]^.units; wb:=(TTurn^.data^.mines[i]^.web and 1=1);
+    FieldRunR:=0;
+    for r:=1 to j do
+    begin
+      if sweep then dec(u,OwnSw[i]);
+      if u<=0 then Exit;
+      if r<j then u:=DecayMineUnits(u,wb);
+      if u<=0 then Exit;
+    end;
+    FieldRunR:=Sqrt(1.0*u);
+  end;
+
+function CourseFieldX (h:sptr; w,px,py,skip:int; sweep:boolean) : int;
+  var i,j,k : int;
+      tr,len,ux,uy,s0,s1,t,dx,dy,r : double;
+  begin
+    CourseFieldX:=0; CourseRun:=0;""", s)
+s = lit(f, """            r:=FieldR(units,j-1,web and 1=1);
+            if (r>0) and (dx*dx+dy*dy<=r*r) then begin CourseFieldX:=i; Exit end;
+          end;
+  end;
+
+function CourseField (h:sptr; w,px,py:int) : int;
+  begin
+    CourseField:=CourseFieldX(h,w,px,py,0);
+  end;""", """            r:=FieldRunR(i,j,sweep);
+            if (r>0) and (dx*dx+dy*dy<=r*r) then begin CourseFieldX:=i; CourseRun:=j; Exit end;
+          end;
+  end;
+
+function CourseField (h:sptr; w,px,py:int) : int;
+  begin
+    CourseField:=CourseFieldX(h,w,px,py,0,No);
+  end;""", s)
+s = lit(f, """var   WebPBlocked : int;                        { points left out for the course }
+      WebPO       : array [1..4000] of int;     { the second field swept there }
+      WebPI       : array [1..4000] of boolean; { inside the web }""", """var   WebPBlocked : int;                        { points whose course crosses a field (4.1.61: kept) }
+      WebPO       : array [1..4000] of int;     { the second field swept there }
+      WebPI       : array [1..4000] of boolean; { inside the web }
+      WebPC       : array [1..4000] of int;     { 4.1.61: field in the course, 0 = none }
+      WebPR       : array [1..4000] of int;     { 4.1.61: host run in which it is met }
+      WebPS       : array [1..4000] of boolean; { 4.1.61: still in the way after own sweeping }""", s)
+s = lit(f, """  var cx,cy,r,px,py,k,a,b,pass : int;
+      u0 : long;
+      rg,d,rk : double;
+      wb,bo : boolean;
+      t : single;
+  begin
+    WebPBlocked:=0;
+    WebPN:=0;""", """  var cx,cy,r,px,py,k,a,b,pass,bl,br : int;
+      u0 : long;
+      rg,d,rk : double;
+      wb,bo,st : boolean;
+      t : single;
+  begin
+    WebPBlocked:=0;
+    WebPN:=0;
+    CalcOwnSweep;""", s)
+s = lit(f, """            if not SweepSpot(cx,cy,px,py,u0,k,wb,rg) then Continue;
+            if CourseField(h,w,px,py)<>0 then begin inc(WebPBlocked); Continue end;
+          end
+          else begin
+            d:=Sqrt(Sqr(1.0*px-cx)+Sqr(1.0*py-cy));
+            rk:=FieldR(u0,k,wb);                   { the web when it is swept }
+            if (rk<=0) or (d>rk) or (d<=rk-1) then Continue;
+            if CourseFieldX(h,w,px,py,i)<>0 then Continue;
+            if not ShortInside(h,w,px,py,i) then Continue;
+          end;""", """            if not SweepSpot(cx,cy,px,py,u0,k,wb,rg) then Continue;
+            bl:=CourseFieldX(h,w,px,py,0,No); br:=CourseRun; st:=No;      {4.1.61: a warning only}
+            if bl<>0 then begin inc(WebPBlocked); st:=CourseFieldX(h,w,px,py,0,Yes)<>0 end;
+          end
+          else begin
+            d:=Sqrt(Sqr(1.0*px-cx)+Sqr(1.0*py-cy));
+            rk:=FieldR(u0,k,wb);                   { the web when it is swept }
+            if (rk<=0) or (d>rk) or (d<=rk-1) then Continue;
+            if CourseFieldX(h,w,px,py,i,No)<>0 then Continue;
+            if not ShortInside(h,w,px,py,i) then Continue;
+            bl:=0; br:=0; st:=No;
+          end;""", s)
+s = lit(f, """          WebPI[WebPN]:=(pass=2);
+        end;""", """          WebPI[WebPN]:=(pass=2);
+          WebPC[WebPN]:=bl; WebPR[WebPN]:=br; WebPS[WebPN]:=st;
+        end;""", s)
+s = lit(f, """        bo:=WebPI[b]; WebPI[b]:=WebPI[b-1]; WebPI[b-1]:=bo;
+        dec(b);""", """        bo:=WebPI[b]; WebPI[b]:=WebPI[b-1]; WebPI[b-1]:=bo;
+        k:=WebPC[b]; WebPC[b]:=WebPC[b-1]; WebPC[b-1]:=k;
+        k:=WebPR[b]; WebPR[b]:=WebPR[b-1]; WebPR[b-1]:=k;
+        bo:=WebPS[b]; WebPS[b]:=WebPS[b-1]; WebPS[b-1]:=bo;
+        dec(b);""", s)
+s = lit(f, """          if WebPI[j] then c:=LightRed
+          else if WebPO[j]>0 then c:=LightCyan""", """          if WebPI[j] then c:=LightRed
+          else if WebPS[j] then c:=Brown                   {4.1.61: course still through a field}
+          else if WebPO[j]>0 then c:=LightCyan""", s)
+s = lit(f, """      if WebPO[k]>0 then PanLine(LightCyan,'also sweeps '+FieldName(WebPO[k]));
+      if su=0 then""", """      if WebPO[k]>0 then PanLine(LightCyan,'also sweeps '+FieldName(WebPO[k]));
+      if WebPC[k]>0 then                                                        {4.1.61}
+      begin
+        rk:=FieldRunR(WebPC[k],WebPR[k],Yes);
+        if WebPS[k] then PanLine(LightRed,'course through '+FieldName(WebPC[k])+' (T+'+NStr0(WebPR[k])+', R'+NStr0(Round(rk))+' then)')
+        else if rk<=0 then PanLine(Yellow,'course through '+FieldName(WebPC[k])+': swept away by your sweepers by then')
+        else PanLine(Yellow,'course through '+FieldName(WebPC[k])+': shrinks to R'+NStr0(Round(rk))+', course free');
+      end;
+      if su=0 then""", s)
+s = lit(f, """      if n2>0 then PanLine(LightCyan,'cyan: 2 fields');
+      inc(PanY,6);""", """      if n2>0 then PanLine(LightCyan,'cyan: 2 fields');
+      if WebPBlocked>0 then PanLine(Brown,'dark: course through a field');
+      inc(PanY,6);""", s)
+s = lit(f, """function WebChoose (h:sptr; w:int; var tx,ty:int; i:int) : boolean;
+  var k,j,sx,sy,x2,y2,nt,n2 : int;""", """function WebChoose (h:sptr; w:int; var tx,ty:int; i:int) : boolean;
+  var rk : double;
+      k,j,sx,sy,x2,y2,nt,n2 : int;""", s)
+save(f, s)
+# 4.1.61 (cont.): Alt-S is again the compare page of the last simulation
+# (as before 4.1.55); + on the real turn asks before it starts one
+f = 'vpa/vpa2.pas'; s = load(f)
+s = lit(f, """procedure SimHint;
+  begin
+    SetViewPort(0,0,639,479,ClipOn);
+    Clear(0,468,479,479);
+    SetColor(Yellow);
+    OutTextXY(0,468,'Simulation: start it with Alt-S, then + - = (key)');
+    ReadKey;
+    Clear(0,468,479,479);
+  end;""", """procedure SimHint;              {4.1.61: a question, Y starts the simulation}
+  var yes : boolean;
+  begin
+    SetViewPort(0,0,639,479,ClipOn);
+    Clear(0,468,479,479);
+    SetColor(Yellow);
+    OutTextXY(0,468,'Simulate the next turn(s)? (Y/N)  then + - =');
+    yes:=YesNo;
+    Clear(0,468,479,479);
+    if yes then SimKey(1);
+  end;""", s)
+s = lit(f, """{~s}    $1F00   : if SimActive then Exit                                     {4.1.55: the compare page}
+                  else if (turn=today) and (TTurn^.next=nil) then SimKey(1)       {4.1.55: Alt-S starts the simulation}
+                  else Exit;""", """{~s}    $1F00   : Exit;                                                       {4.1.61: the compare page again}""", s)
+s = lit(f, """{+}     ord('+'): if SimActive or (SimWas and (turn=today) and (TTurn^.next=nil)) then SimKey(1)   {4.1.55: starts only with Alt-S}""",
+"""{+}     ord('+'): if SimActive or (SimWas and (turn=today) and (TTurn^.next=nil)) then SimKey(1)   {4.1.61: else asks first}""", s)
+save(f, s)
+f = 'vpa/vpadata.pas'; s = load(f)
+s = lit(f, "Version = '4.1.60';", "Version = '4.1.61';", s)
+save(f, s)
+
+# 4.1.62: start log.  VPA64START.LOG (current folder) gets the time of each
+# start phase, to find what keeps the screen black for long on some PCs;
+# the suite says what is happening meanwhile
+f = 'vpa/vpadata.pas'; s = load(f)
+s = lit(f, """
+Implementation""", """
+procedure StartLog (const what:string);   {4.1.62: VPA64START.LOG, time of each start phase}
+
+Implementation""", s)
+k = s.rindex('end.')
+s = s[:k] + """{ 4.1.62: one line per start phase with the seconds since the first one }
+const StartT0 : double = 0;
+procedure StartLog (const what:string);
+  var f : text;
+      t : double;
+      s : string[12];
+  begin
+    t:=SysUtils.Now*86400.0;
+    Assign(f,'VPA64START.LOG');
+    {$I-}
+    if StartT0=0 then begin StartT0:=t; Rewrite(f) end
+    else begin Append(f); if IOResult<>0 then Rewrite(f) end;
+    if IOResult<>0 then Exit;
+    Str(t-StartT0:7:2,s);
+    Writeln(f,s,' s  ',what);
+    Close(f);
+    {$I+}
+    if IOResult<>0 then;
+  end;
+
+end.""" + s[k+4:]
+s = lit(f, "uses    NuGame, {4.1.1}", "uses    SysUtils, NuGame, {4.1.1}", s)
+s = lit(f, "Version = '4.1.61';", "Version = '4.1.62';", s)
+save(f, s)
+f = 'vpa/vpainit.pas'; s = load(f)
+for a, b in [("""function StartVPA : boolean;
+  begin
+  ini_initialize;""", """function StartVPA : boolean;
+  begin
+  StartLog('VPA64 '+Version+' started');
+  ini_initialize;"""),
+ ("""  LoadPlanetsData;""", """  StartLog('reading the INI files done');
+  LoadPlanetsData;"""),
+ ("""    ReadData; { includes""", """    StartLog('planet data read');
+    ReadData; { includes"""),
+ ("""    Config.InitHullFunc;
+    ReadKillfile;""", """    StartLog('game data read (ReadData)');
+    Config.InitHullFunc;
+    ReadKillfile;"""),
+ ("""      InitHelp;
+      {PORT: DOS version switched CapsLock off here}
+      OpenGraph;
+      InitMouse;
+      if NewTurn then CheckOutMap;""", """      StartLog('before the graphics window');
+      InitHelp;
+      {PORT: DOS version switched CapsLock off here}
+      OpenGraph;
+      StartLog('graphics window open');
+      InitMouse;
+      if NewTurn then CheckOutMap;""")]:
+    s = lit(f, a, b, s)
+save(f, s)
+f = 'vpa/vpa.pas'; s = load(f)
+s = lit(f, """    InitVCR;
+    DrawMap(Yes);
+    if SimStart then DrawMap(Yes);     {4.1.48: the check of the plan}""", """    InitVCR;
+    DrawMap(Yes);
+    StartLog('map drawn');
+    if SimStart then DrawMap(Yes);     {4.1.48: the check of the plan}
+    StartLog('ready (simulation check done)');""", s)
+save(f, s)
+
+# 4.1.62 (cont.): the start phases are also written into the graphics window
+# (no black screen while VPA64 computes), and the question of + takes only Y:
+# any other key, a mouse move or a click cancels it, and the key does its own
+# job (+ again does nothing)
+f = 'vpa/vpadata.pas'; s = load(f)
+s = lit(f, """procedure StartLog (const what:string);   {4.1.62: VPA64START.LOG, time of each start phase}""",
+"""procedure StartLog (const what:string);   {4.1.62: VPA64START.LOG, time of each start phase}
+const     StartShow : boolean = False;      {4.1.62: also show the phase in the graphics window}""", s)
+s = lit(f, """    Str(t-StartT0:7:2,s);
+    Writeln(f,s,' s  ',what);
+    Close(f);
+    {$I+}
+    if IOResult<>0 then;
+  end;""", """    Str(t-StartT0:7:2,s);
+    Writeln(f,s,' s  ',what);
+    Close(f);
+    {$I+}
+    if IOResult<>0 then;
+    if StartShow then
+    begin
+      SetViewPort(0,0,GetMaxX,GetMaxY,ClipOn);
+      SetFillStyle(SolidFill,Black); Bar(0,460,479,479);
+      SetColor(LightGray); OutTextXY(4,466,'VPA64 starting: '+what+' ...');
+    end;
+  end;""", s)
+save(f, s)
+f = 'vpa/vpainit.pas'; s = load(f)
+s = lit(f, """      StartLog('graphics window open');""", """      StartShow:=Yes;
+      StartLog('graphics window open');""", s)
+save(f, s)
+f = 'vpa/vpa.pas'; s = load(f)
+s = lit(f, """    StartLog('map drawn');
+    if SimStart then DrawMap(Yes);     {4.1.48: the check of the plan}
+    StartLog('ready (simulation check done)');""", """    StartLog('checking the simulation');
+    StartShow:=No;
+    if SimStart then DrawMap(Yes);     {4.1.48: the check of the plan}
+    StartLog('ready (simulation check done)');""", s)
+save(f, s)
+f = 'vpa/vpa2.pas'; s = load(f)
+s = lit(f, """procedure SimHint;              {4.1.61: a question, Y starts the simulation}
+  var yes : boolean;
+  begin
+    SetViewPort(0,0,639,479,ClipOn);
+    Clear(0,468,479,479);
+    SetColor(Yellow);
+    OutTextXY(0,468,'Simulate the next turn(s)? (Y/N)  then + - =');
+    yes:=YesNo;
+    Clear(0,468,479,479);
+    if yes then SimKey(1);
+  end;""", """procedure SimHint;              {4.1.61: a question; 4.1.62: only Y starts the simulation}
+  var k : word;
+      mx0,my0 : int;
+  begin
+    SetViewPort(0,0,639,479,ClipOn);
+    Clear(0,468,479,479);
+    SetColor(Yellow);
+    OutTextXY(0,468,'Simulate the next turn(s)? Y = yes (then + - =)');
+    mx0:=MouseX; my0:=MouseY; k:=0;
+    repeat
+      if KeyPressed then begin k:=ReadKey; Break end;
+      if (Abs(MouseX-mx0)>2) or (Abs(MouseY-my0)>2) or (MouseButtons<>0) then Break;   { the mouse: no }
+    until False;
+    Clear(0,468,479,479);
+    if (k=ord('y')) or (k=ord('Y')) then SimKey(1)
+    else if (k<>0) and (k<>ord('+')) then ForceKey:=k;    { any other key does its own job }
+  end;""", s)
+save(f, s)
+
+# 4.1.62 (cont. 2): Aggregator Class Interdictor, all six points:
+# 1 hyperjump and chunnel leave a field; 2 the simulation holds ships in a
+# field and no tow works there; 3 Alt-E on an own interdictor: table of
+# warp - radius - mass limit - foreign ships caught, Enter sets the warp;
+# 4 foreign ships caught by an own field: red ring on the map, line in their
+# ship screen; 5 Alt-E of an own ship held by a foreign field says so;
+# 6 a cloaked own ship is held too (just not seen)
+f = 'vpa/vpadata.pas'; s = load(f)
+s = lit(f, """function  InterdictInfo (n:int; var txt:string; var col:int) : boolean;""",
+"""function  InterdictInfo (n:int; var txt:string; var col:int) : boolean;
+function  SubspaceMove (n:int) : boolean;                              {4.1.62: HYP or chunnel}
+function  HeldBy (n:int; var by:int) : boolean;                        {4.1.62: held by a field of another owner}
+function  TowBlockedBy (n:int) : int;                                  {4.1.62: the field that stops this tow}
+function  InterdictCatch (i,warp:int; var range,strength:longint) : int;   {4.1.62: foreign ships caught}""", s)
+s = lit(f, """function InterdictInfo (n:int; var txt:string; var col:int) : boolean;
+  var sh,o : sptr;
+      i : int;
+      r,st : longint;
+      sure : boolean;
+      d0,d1,hm : long;
+  begin
+    InterdictInfo:=No; txt:=''; col:=0;
+    if not ADDON.NU then Exit;
+    sh:=TTurn^.data^.ship[n];
+    if (sh=nil) or (sh^.owner<>player) or (sh^.mission=-1) then Exit;""", """{ 4.1.62: ship n leaves by hyperjump (friendly code HYP, warp set) or through
+  a chunnel (warp 0, friendly code = number of the target ship): both pass
+  any interdiction field }
+function SubspaceMove (n:int) : boolean;
+  var sh : sptr;
+      fcs : string[3];
+      tgt,code : long;
+  begin
+    SubspaceMove:=No;
+    sh:=TTurn^.data^.ship[n];
+    if (sh=nil) or (sh^.owner<>player) then Exit;
+    if HyperDrive and IsShipFunc(sh^,hfHyperDrive) and (sh^.fcode='HYP') and (sh^.warp>0) then
+    begin SubspaceMove:=Yes; Exit end;
+    if Chunnel and (sh^.warp=0) and IsShipFunc(sh^,hfChunneling) then
+    begin
+      fcs:=sh^.fcode;
+      while (Length(fcs)>0) and (fcs[Length(fcs)]=' ') do Delete(fcs,Length(fcs),1);
+      Val(fcs,tgt,code);
+      if (fcs<>'') and (code=0) and (tgt>=1) and (tgt<=NUM_SHIPS) then
+        if TTurn^.data^.ship[tgt]<>nil then SubspaceMove:=Yes;
+    end;
+  end;
+
+{ 4.1.62: ship n (any owner) wants to move away from a field of another owner
+  and is lighter than its strength: held.  Own ships: their waypoint; foreign
+  ships: their heading as seen.  by = the interdictor }
+function HeldBy (n:int; var by:int) : boolean;
+  var sh,o : sptr;
+      i : int;
+      r,st : longint;
+      sure : boolean;
+      d0,d1,hm : long;
+      tx,ty : int;
+  begin
+    HeldBy:=No; by:=0;
+    if not ADDON.NU then Exit;
+    sh:=TTurn^.data^.ship[n];
+    if (sh=nil) or (sh^.hull<1) or (sh^.hull>NUM_HULLS) then Exit;
+    if SubspaceMove(n) then Exit;
+    if sh^.warp<=0 then Exit;
+    if sh^.owner=player then
+    begin
+      if (sh^.mission=-1) or ((sh^.wx=0) and (sh^.wy=0)) or (Abs(sh^.wx)>=5000) or (Abs(sh^.wy)>=5000) then Exit;
+      tx:=sh^.x+sh^.wx; ty:=sh^.y+sh^.wy;
+    end
+    else begin
+      if (sh^.mission<>-1) or (sh^.when<>TTurn^.turn) then Exit;     { heading not seen }
+      tx:=sh^.x+Round(sh^.warp*sh^.warp*Sin(sh^.enemy*Pi/180));
+      ty:=sh^.y+Round(sh^.warp*sh^.warp*Cos(sh^.enemy*Pi/180));
+    end;
+    hm:=Hulls[sh^.hull].mass;
+    for i:=1 to NUM_SHIPS do
+      if (i<>n) and InterdictField(i,r,st,sure) then
+      begin
+        o:=TTurn^.data^.ship[i];
+        if o^.owner=sh^.owner then Continue;
+        d0:=Distance(sh^.x,sh^.y,o^.x,o^.y);
+        if (d0>r) or (hm>=st) then Continue;
+        d1:=Distance(tx,ty,o^.x,o^.y);
+        if d1>d0 then begin HeldBy:=Yes; by:=i; Exit end;
+      end;
+  end;
+
+{ 4.1.62: an own tow inside any interdiction field does not work; the field }
+function TowBlockedBy (n:int) : int;
+  var sh,o : sptr;
+      i : int;
+      r,st : longint;
+      sure : boolean;
+  begin
+    TowBlockedBy:=0;
+    if not ADDON.NU then Exit;
+    sh:=TTurn^.data^.ship[n];
+    if (sh=nil) or (sh^.owner<>player) or (sh^.mission<>7) then Exit;
+    for i:=1 to NUM_SHIPS do
+      if (i<>n) and InterdictField(i,r,st,sure) then
+      begin
+        o:=TTurn^.data^.ship[i];
+        if Distance(sh^.x,sh^.y,o^.x,o^.y)<=r then begin TowBlockedBy:=i; Exit end;
+      end;
+  end;
+
+{ 4.1.62: own interdictor i at warp w: radius, strength and how many foreign
+  ships seen this turn lie in the field and are lighter (they can only stay
+  or come closer) }
+function InterdictCatch (i,warp:int; var range,strength:longint) : int;
+  var sh : sptr;
+      j,n,e : int;
+  begin
+    InterdictCatch:=0; range:=0; strength:=0;
+    sh:=TTurn^.data^.ship[i];
+    if (sh=nil) or (warp<1) or (warp>9) then Exit;
+    e:=sh^.El; if (e<1) or (e>9) then e:=9;
+    if warp>e then warp:=e;
+    range:=warp*warp;
+    strength:=(long(e)*e*e*e+(warp*warp) div 2) div (warp*warp);
+    n:=0;
+    with TTurn^.data^ do
+      for j:=1 to NUM_SHIPS do
+        if (ship[j]<>nil) and (j<>i) and (ship[j]^.owner<>player) and (ship[j]^.owner>0) and
+           (ship[j]^.when=TTurn^.turn) and (ship[j]^.hull>=1) and (ship[j]^.hull<=NUM_HULLS) then
+          if (Distance(ship[j]^.x,ship[j]^.y,sh^.x,sh^.y)<=range) and (Hulls[ship[j]^.hull].mass<strength) then inc(n);
+    InterdictCatch:=n;
+  end;
+
+function InterdictInfo (n:int; var txt:string; var col:int) : boolean;
+  var sh,o : sptr;
+      i,by : int;
+      r,st : longint;
+      sure : boolean;
+      d0,d1,hm : long;
+  begin
+    InterdictInfo:=No; txt:=''; col:=0;
+    if not ADDON.NU then Exit;
+    sh:=TTurn^.data^.ship[n];
+    if sh=nil then Exit;
+    if sh^.owner<>player then
+    begin               { 4.1.62: a foreign ship in an own field }
+      if (sh^.when<>TTurn^.turn) or (sh^.hull<1) or (sh^.hull>NUM_HULLS) then Exit;
+      for i:=1 to NUM_SHIPS do
+        if (i<>n) and InterdictField(i,r,st,sure) and sure then
+        begin
+          o:=TTurn^.data^.ship[i];
+          if Distance(sh^.x,sh^.y,o^.x,o^.y)>r then Continue;
+          if Hulls[sh^.hull].mass<st then
+          begin txt:='held by '+NStr0(i)+' (W'+NStr0(o^.warp)+', <'+NStr0(st)+'kt)'; col:=LightRed end
+          else begin txt:='in field '+NStr0(i)+', too heavy'; col:=LightGray end;
+          InterdictInfo:=Yes; Exit;
+        end;
+      Exit;
+    end;
+    if sh^.mission=-1 then Exit;
+    if SubspaceMove(n) then Exit;           { 4.1.62: HYP / chunnel pass the field }""", s)
+s = lit(f, """          if d1>d0 then
+          begin
+            if sure then begin txt:='INTERDICTED by '+NStr0(i); col:=LightRed end
+            else begin txt:='Interdict? ship '+NStr0(i)+' '+NStr0(r)+'ly'; col:=Yellow end;
+            InterdictInfo:=Yes; Exit;
+          end;""", """          if d1>d0 then
+          begin
+            if sure then begin txt:='INTERDICTED by '+NStr0(i); col:=LightRed end
+            else begin txt:='Interdict? ship '+NStr0(i)+' '+NStr0(r)+'ly'; col:=Yellow end;
+            if IsShipFunc3(sh^,SPC_Cloak,SPC_HardenedCloak,SPC_AdvancedCloak) and ShipIsCloaking(sh^.owner,sh^.mission) then
+              txt:=txt+' (cloaked)';           { 4.1.62: held all the same, only not seen }
+            InterdictInfo:=Yes; Exit;
+          end;""", s)
+save(f, s)
+f = 'vpa/simul.pas'; s = load(f)
+s = lit(f, """function HostStep (src:tdptr; tno:int; risk:PRisk) : tdptr;
+  var g     : TGlob;""", """{ 4.1.62: a foreign ship (current data) in the field of an own interdictor,
+  lighter than its strength, whose move (heading, warp) leads away: held }
+function ForeignHeld (i:int) : boolean;
+  var s,o : sptr;
+      k,tx,ty : int;
+      r,st : longint;
+      sure : boolean;
+      d0 : long;
+  begin
+    ForeignHeld:=No;
+    s:=TTurn^.data^.ship[i];
+    if (s=nil) or (s^.hull<1) or (s^.hull>NUM_HULLS) or (s^.warp<=0) then Exit;
+    for k:=1 to NUM_SHIPS do
+      if (k<>i) and InterdictField(k,r,st,sure) and sure then
+      begin
+        o:=TTurn^.data^.ship[k];
+        d0:=Distance(s^.x,s^.y,o^.x,o^.y);
+        if (d0>r) or (Hulls[s^.hull].mass>=st) then Continue;
+        tx:=s^.x; ty:=s^.y;
+        MoveBy(tx,ty,s^.enemy,s^.warp);
+        if Distance(tx,ty,o^.x,o^.y)>d0 then begin ForeignHeld:=Yes; Exit end;
+      end;
+  end;
+
+function HostStep (src:tdptr; tno:int; risk:PRisk) : tdptr;
+  var g     : TGlob;
+      towoff : array [1..NUM_SHIPS] of boolean;      {4.1.62: tow stopped by an interdiction field}""", s)
+s = lit(f, """      s^.wx:=tx-s^.x; s^.wy:=ty-s^.y;
+    end;
+    { mines are laid before the ships move }""", """      s^.wx:=tx-s^.x; s^.wy:=ty-s^.y;
+    end;
+    { 4.1.62: planets.nu interdiction fields - a held own ship stays where it
+      is, a tow inside a field does not work (the towed ship stays too) }
+    FillChar(towoff,SizeOf(towoff),0);
+    for i:=1 to NUM_SHIPS do
+    begin
+      s:=pre^[i];
+      if (s=nil) or (s^.owner<>player) then Continue;
+      if HeldBy(i,j) then
+      begin
+        s^.wx:=0; s^.wy:=0;
+        Log('Ship '+NStr0(i)+' held by the interdictor '+NStr0(j));
+      end;
+      if TowBlockedBy(i)>0 then
+      begin
+        towoff[i]:=Yes; s^.mission:=0;
+        Log('Ship '+NStr0(i)+': tow blocked by the field of '+NStr0(TowBlockedBy(i)));
+      end;
+    end;
+    { mines are laid before the ships move }""", s)
+s = lit(f, """    { towing: the tow order stays; the towed ship keeps its own waypoint and warp }
+    for i:=1 to NUM_SHIPS do""", """    { 4.1.62: a tow that failed in a field stays ordered for the next turn }
+    for i:=1 to NUM_SHIPS do
+      if towoff[i] and (pre^[i]<>nil) then
+      begin
+        pre^[i]^.mission:=7;
+        if w^.ship[i]<>nil then w^.ship[i]^.mission:=7;
+      end;
+    { towing: the tow order stays; the towed ship keeps its own waypoint and warp }
+    for i:=1 to NUM_SHIPS do""", s)
+s = lit(f, """        if (mission=-1) then
+        begin
+          MoveBy(x,y,enemy,warp);""", """        if (mission=-1) then
+        begin
+          if not ForeignHeld(i) then MoveBy(x,y,enemy,warp);    {4.1.62: held by an own field}""", s)
+s = lit(f, """    { foreign ships go on along their course }
+    for i:=1 to NUM_SHIPS do""", """    { foreign ships go on along their course }
+    UseData(w,tno);                     {4.1.62: ForeignHeld reads the current data}
+    for i:=1 to NUM_SHIPS do""", s)
+save(f, s)
+f = 'vpa/vpa2.pas'; s = load(f)
+s = lit(f, """function WebAltE : boolean;
+  var n,w,tx,ty,i,ox,oy : int;
+      hs : sptr;
+  procedure Say (c:byte; const s1:string);
+    begin
+      PanClear;
+      PanLine(c,s1);
+    end;
+  begin""", """{ 4.1.62: Alt-E on an own Aggregator Class Interdictor: per warp the radius,
+  the mass limit and the foreign ships (seen this turn) the field would hold;
+  arrows choose, Enter sets the warp, Esc leaves }
+procedure InterdictTable (n:int);
+  var hs : sptr;
+      k,j,e,xx,yy,nh : int;
+      r,st : longint;
+      kk : word;
+      ln : string;
+      s1,s2,s3 : string[6];
+  begin
+    hs:=TTurn^.data^.ship[n];
+    e:=hs^.El; if (e<1) or (e>9) then e:=9;
+    k:=hs^.warp; if (k<1) or (k>e) then k:=e;
+    repeat
+      DrawMap(Yes);
+      InterdictCatch(n,k,r,st);
+      SetViewPort(0,0,479,479,ClipOn);
+      Abs2Scr(hs^.x,hs^.y,xx,yy);
+      SetColor(White);
+      DrawWCircle(xx,yy,r*ratio2 div ratio1);
+      SetViewPort(0,0,GetMaxX,GetMaxY,ClipOn);
+      PanClear;
+      PanLine(Yellow,'Interdict field');
+      PanLine(LightGray,'W   ly    kt held');
+      for j:=1 to e do
+      begin
+        nh:=InterdictCatch(n,j,r,st);
+        Str(r:3,s1); Str(st:5,s2); Str(nh:3,s3);
+        ln:=NStr0(j)+' '+s1+' '+s2+'  '+s3;
+        PanLine(IIF(j=k,White,DarkGray),ln);
+      end;
+      if hs^.mission<>34 then PanLine(LightRed,'mission is not Interdict');
+      if hs^.fuel<=0 then PanLine(LightRed,'no fuel');
+      PanLine(LightGray,'Up/Down: warp');
+      PanLine(LightGray,'Enter: set, Esc');
+      kk:=ReadKey;
+      case kk of
+        $4800,$4B00 : if k>1 then dec(k);
+        $5000,$4D00 : if k<e then inc(k);
+      end;
+    until (kk=13) or (kk=27);
+    PanClear;
+    if kk=13 then
+    begin
+      hs^.warp:=k;
+      ChangeData(Sh,n);
+    end;
+    DrawMap(Yes);
+    force:=n or LockS;
+    ForceKey:=13;
+  end;
+
+function WebAltE : boolean;
+  var n,w,tx,ty,i,ox,oy : int;
+      hs : sptr;
+      r,st : longint;
+      sure : boolean;
+  procedure Say (c:byte; const s1:string);
+    begin
+      PanClear;
+      PanLine(c,s1);
+    end;
+  begin""", s)
+s = lit(f, """    if IonFixed(n+10000,ox,oy) then Exit;
+    Scr2Abs(MouseX,MouseY,tx,ty);
+    w:=hs^.warp; if (w<1) or (w>9) then w:=9;
+    i:=FieldAt(tx,ty,Yes);""", """    if IonFixed(n+10000,ox,oy) then Exit;
+    if NuHullInterdictor(hs^.hull) then                          {4.1.62: the field table}
+    begin
+      WebAltE:=Yes;
+      InterdictTable(n);
+      Exit;
+    end;
+    for i:=1 to NUM_SHIPS do                                     {4.1.62: held by a foreign field}
+      if (i<>n) and InterdictField(i,r,st,sure) then
+        if (TTurn^.data^.ship[i]^.owner<>player) and
+           (Distance(hs^.x,hs^.y,TTurn^.data^.ship[i]^.x,TTurn^.data^.ship[i]^.y)<=r) and
+           (Hulls[hs^.hull].mass<st) then
+        begin
+          WebAltE:=Yes;
+          Say(LightRed,'In the field of ship '+NStr0(i)+' ('+NStr0(r)+' ly, <'+NStr0(st)+' kt'+Copy(', assumed',1,10*Ord(not sure))+
+              '): the ship can only stay or come closer - escape points do not help. Out: hyperjump (HYP) or a chunnel.');
+          Exit;
+        end;
+    Scr2Abs(MouseX,MouseY,tx,ty);
+    w:=hs^.warp; if (w<1) or (w>9) then w:=9;
+    i:=FieldAt(tx,ty,Yes);""", s)
+s = lit(f, """            if ifsure then DrawWCircle(xx,yy,ifr*ratio2 div ratio1)
+                      else DashDotWCircle(xx,yy,ifr*ratio2 div ratio1);
+          end;""", """            if ifsure then DrawWCircle(xx,yy,ifr*ratio2 div ratio1)
+                      else DashDotWCircle(xx,yy,ifr*ratio2 div ratio1);
+            if (ship[i]^.owner=player) and ifsure and showS then        {4.1.62: the foreign ships it holds}
+              for l0:=1 to NUM_SHIPS do
+                if (ship[l0]<>nil) and (ship[l0]^.owner<>player) and (ship[l0]^.owner>0) and (ship[l0]^.when=turn) and
+                   (ship[l0]^.hull>=1) and (ship[l0]^.hull<=NUM_HULLS) then
+                  if (Distance(ship[l0]^.x,ship[l0]^.y,ship[i]^.x,ship[i]^.y)<=ifr) and (Hulls[ship[l0]^.hull].mass<ifs) then
+                  begin
+                    Abs2Scr(ship[l0]^.x,ship[l0]^.y,xx,yy);
+                    SetColor(LightRed);
+                    Circle(xx,yy,5);
+                  end;
+          end;""", s)
+save(f, s)
+f = 'vpa/screen.pas'; s = load(f)
+s = lit(f, """    if GrMode then
+    begin
+          CloseGraph;""", """    if GrMode then
+    begin
+          PortBeforeCloseGraph;        {4.1.62: the refresh thread stops first}
+          CloseGraph;""", s)
+s = lit(f, "uses    NuGame, {4.1.1}", "uses    PortWin, NuGame, {4.1.1}", s)
+save(f, s)
+
+# ---- 4.1.63: sweep chooser: warnings instead of refusals, all fields at the
+#      pointer, Ctrl-Enter / double click, distance mode ends; panel text one
+#      character further right
+f = 'vpa/vpa2.pas'; s = load(f)
+s = lit(f, """      if Length(t)<=19 then begin w:=t; t:='' end
+      else begin
+        p:=20; while (p>1) and (t[p]<>' ') do dec(p);
+        if p<=1 then p:=20;""", """      if Length(t)<=18 then begin w:=t; t:='' end       {4.1.63: from MX0, 18 characters}
+      else begin
+        p:=19; while (p>1) and (t[p]<>' ') do dec(p);
+        if p<=1 then p:=19;""", s)
+s = lit(f, "      if PanY+8<dll-3 then begin SetColor(c); OutTextXY(MX0-8,PanY,w) end;",
+           "      if PanY+8<dll-3 then begin SetColor(c); OutTextXY(MX0,PanY,w) end;", s)
+s = lit(f, """      WebPS       : array [1..4000] of boolean; { 4.1.61: still in the way after own sweeping }
+""", """      WebPS       : array [1..4000] of boolean; { 4.1.61: still in the way after own sweeping }
+      WebPF       : array [1..4000] of int;     { 4.1.63: the field of the point }
+      FPAppend    : boolean;                    { 4.1.63: FieldPoints adds to the points there are (globals start False) }
+""", s)
+s = lit(f, """procedure FieldPoints (h:sptr; w,i:int);
+  var cx,cy,r,px,py,k,a,b,pass,bl,br : int;
+      u0 : long;
+      rg,d,rk : double;
+      wb,bo,st : boolean;
+      t : single;
+  begin
+    WebPBlocked:=0;
+    WebPN:=0;
+""", """procedure FieldPoints (h:sptr; w,i:int);
+  var cx,cy,r,px,py,k,a,b,pass,bl,br,n0 : int;
+      u0 : long;
+      rg,d,rk : double;
+      wb,bo,st,inI : boolean;
+      t : single;
+  begin
+    if not FPAppend then
+    begin
+      WebPBlocked:=0;
+      WebPN:=0;
+    end;
+    n0:=WebPN;
+""", s)
+s = lit(f, """    r:=Trunc(Sqrt(u0))+Trunc(rg)+2;
+    for pass:=1 to 2 do
+    begin
+      if (pass=2) and ((WebPN>0) or not wb) then Break;""", """    r:=Trunc(Sqrt(u0))+Trunc(rg)+2;
+    inI:=Sqr(1.0*h^.x-cx)+Sqr(1.0*h^.y-cy)<=u0;       {4.1.63: the ship stands in this field}
+    for pass:=1 to 2 do
+    begin
+      if (pass=2) and ((WebPN>n0) or not wb) then Break;""", s)
+s = lit(f, """            if CourseFieldX(h,w,px,py,i,No)<>0 then Continue;
+            if not ShortInside(h,w,px,py,i) then Continue;
+            bl:=0; br:=0; st:=No;""", """            if not inI and not ShortInside(h,w,px,py,i) then Continue;
+            bl:=CourseFieldX(h,w,px,py,i,No); br:=CourseRun; st:=No;      {4.1.63: a warning only}
+            if bl<>0 then begin inc(WebPBlocked); st:=CourseFieldX(h,w,px,py,i,Yes)<>0 end;""", s)
+s = lit(f, """          WebPC[WebPN]:=bl; WebPR[WebPN]:=br; WebPS[WebPN]:=st;
+        end;
+    end;
+    for a:=2 to WebPN do                      { by the angle }
+    begin
+      b:=a;
+      while (b>1) and (WebPA[b-1]>WebPA[b]) do""", """          WebPC[WebPN]:=bl; WebPR[WebPN]:=br; WebPS[WebPN]:=st;
+          WebPF[WebPN]:=i;
+        end;
+    end;
+    for a:=n0+2 to WebPN do                   { by the angle, within this field }
+    begin
+      b:=a;
+      while (b>n0+1) and (WebPA[b-1]>WebPA[b]) do""", s)
+
+# WebChoose: all fields of the list, Ctrl-Enter and double click
+s = lit(f, """function WebChoose (h:sptr; w:int; var tx,ty:int; i:int) : boolean;
+  var rk : double;
+      k,j,sx,sy,x2,y2,nt,n2 : int;
+      d,bd,su,ul : long;
+      kk : word;
+      c  : byte;
+  begin
+    WebChoose:=No;
+    if (i=0) or not FieldFoe(i) then Exit;
+    if (w<1) or (w>9) then w:=9;
+    FieldPoints(h,w,i);
+    if WebPN=0 then Exit;""", """var   FldN : int;                              { 4.1.63: the fields at the pointer }
+      Fld  : array [1..16] of int;
+
+function WebChoose (h:sptr; w:int; var tx,ty:int; i:int) : boolean;
+  var rk : double;
+      k,j,sx,sy,x2,y2,nt,n2,fi,ax,ay,lk : int;
+      d,bd,su,ul : long;
+      kk : word;
+      c  : byte;
+      take : boolean;
+      lt : longint;
+      fs : string;
+  begin
+    WebChoose:=No;
+    if FldN=0 then begin FldN:=1; Fld[1]:=i end;
+    if (w<1) or (w>9) then w:=9;
+    WebPBlocked:=0; WebPN:=0;
+    FPAppend:=Yes;
+    for j:=1 to FldN do
+      if FieldFoe(Fld[j]) then FieldPoints(h,w,Fld[j]);
+    FPAppend:=No;
+    if WebPN=0 then Exit;
+    fs:='';
+    for j:=1 to FldN do fs:=fs+' '+FieldName(Fld[j]);
+    lk:=0; lt:=0; take:=No;""", s)
+s = lit(f, """    su:=SweepUnits(h,i);
+    WebChoosing:=Yes;
+    repeat""", """    WebChoosing:=Yes;
+    ClickKeys:=Yes;
+    repeat
+      fi:=WebPF[k];
+      su:=SweepUnits(h,fi);""", s)
+s = lit(f, """          else if WebPO[j]>0 then c:=LightCyan
+          else if FieldIsWeb(i) then c:=Yellow""", """          else if WebPO[j]>0 then c:=LightCyan
+          else if FieldIsWeb(WebPF[j]) then c:=Yellow""", s)
+s = lit(f, """      if FieldIsWeb(i) then PanLine(Yellow,'Sweep web '+FieldName(i))
+                       else PanLine(Yellow,'Sweep mines '+FieldName(i));
+      PanLine(LightGray,'point '+NStr0(k)+' of '+NStr0(WebPN));""", """      if FieldIsWeb(fi) then PanLine(Yellow,'Sweep web '+FieldName(fi))
+                        else PanLine(Yellow,'Sweep mines '+FieldName(fi));
+      if FldN>1 then PanLine(LightGray,'fields:'+fs);
+      PanLine(LightGray,'point '+NStr0(k)+' of '+NStr0(WebPN));""", s)
+s = lit(f, """        ul:=WebUnitsAfter(TTurn^.data^.mines[i]^.units,nt);       { the field when it is swept }
+        if not FieldIsWeb(i) then
+        begin
+          ul:=TTurn^.data^.mines[i]^.units; j:=nt;
+          while (j>0) and (ul>0) do begin ul:=DecayMineUnits(ul,No); dec(j) end;
+        end;
+        if ul>su then PanLine(Yellow,FieldName(i)+': '+NStr0(ul-su)+' units left after the first sweep');
+      end;""", """        ul:=WebUnitsAfter(TTurn^.data^.mines[fi]^.units,nt);      { the field when it is swept }
+        if not FieldIsWeb(fi) then
+        begin
+          ul:=TTurn^.data^.mines[fi]^.units; j:=nt;
+          while (j>0) and (ul>0) do begin ul:=DecayMineUnits(ul,No); dec(j) end;
+        end;
+        if ul>su then PanLine(Yellow,FieldName(fi)+': '+NStr0(ul-su)+' units left after the first sweep');
+      end;
+      if StartField(h)>0 then                                                   {4.1.63: a warning}
+        PanLine(LightRed,'the ship stands in '+FieldName(StartField(h))+': the way out may hit');""", s)
+s = lit(f, """      PanLine(LightGray,'Enter: take');
+      PanLine(LightGray,'Esc: back');
+      WheelZoom:=Yes;                   { the wheel zooms here too }
+      kk:=ReadKey;
+      WheelZoom:=No;""", """      PanLine(LightGray,'Click: choose');
+      PanLine(LightGray,'Ctrl-Enter, double click: take');
+      PanLine(LightGray,'Esc: back');
+      WheelZoom:=Yes;                   { the wheel zooms here too }
+      kk:=ReadKey;
+      WheelZoom:=No;
+      if (kk=13) or (kk=10) then take:=Yes;
+      if kk=$FD00 then                  {4.1.63: a click chooses the nearest point; again, or with Ctrl: take}
+      begin
+        Scr2Abs(MouseX,MouseY,ax,ay);
+        j:=k; bd:=MaxLongint;
+        for nt:=1 to WebPN do
+        begin
+          d:=long(WebPX[nt]-ax)*(WebPX[nt]-ax)+long(WebPY[nt]-ay)*(WebPY[nt]-ay);
+          if d<bd then begin bd:=d; j:=nt end;
+        end;
+        if (KbdFlags and KbdCtrl<>0) or ((j=lk) and (MsTimer-lt>=0) and (MsTimer-lt<500)) then take:=Yes;
+        k:=j; lk:=j; lt:=MsTimer;
+      end;""", s)
+s = lit(f, """    until (kk=13) or (kk=27);
+    WebChoosing:=No;
+    PanClear;
+    if kk=13 then
+    begin
+      tx:=WebPX[k]; ty:=WebPY[k];
+      WebChoose:=Yes;
+    end;""", """    until take or (kk=27);
+    ClickKeys:=No;
+    WebChoosing:=No;
+    PanClear;
+    if take then
+    begin
+      tx:=WebPX[k]; ty:=WebPY[k];
+      WebChoose:=Yes;
+    end;""", s)
+
+# WebAltE: all fields at the pointer; distance mode ends after taking
+s = lit(f, """    Scr2Abs(MouseX,MouseY,tx,ty);
+    w:=hs^.warp; if (w<1) or (w>9) then w:=9;
+    i:=FieldAt(tx,ty,Yes);
+    if i=0 then i:=FieldAt(tx,ty,No);
+    if i=0 then Exit;
+    WebAltE:=Yes;
+    if not FieldFoe(i) then begin Say(Yellow,'Web '+FieldName(i)+': your race is not caught in it'); Exit end;""", """    Scr2Abs(MouseX,MouseY,tx,ty);
+    w:=hs^.warp; if (w<1) or (w>9) then w:=9;
+    i:=FieldAt(tx,ty,Yes);
+    if i=0 then i:=FieldAt(tx,ty,No);
+    if i=0 then Exit;
+    WebAltE:=Yes;
+    if not FieldFoe(i) then begin Say(Yellow,'Web '+FieldName(i)+': your race is not caught in it'); Exit end;
+    FldN:=1; Fld[1]:=i;                                          {4.1.63: every foreign field at the pointer}
+    for ox:=1 to NUM_MINES do
+      if (ox<>i) and FieldFoe(ox) and (FldN<16) then
+        with TTurn^.data^.mines[ox]^ do
+          if Sqr(1.0*tx-x)+Sqr(1.0*ty-y)<=units then begin inc(FldN); Fld[FldN]:=ox end;""", s)
+s = lit(f, """    if WebChoose(hs,w,tx,ty,i) then
+    begin
+      hs^.wx:=tx-hs^.x; hs^.wy:=ty-hs^.y;
+      if hs^.warp=0 then hs^.warp:=w;
+      ChangeData(Sh,n);
+      DrawMap(Yes);""", """    if WebChoose(hs,w,tx,ty,i) then
+    begin
+      FldN:=0;
+      hs^.wx:=tx-hs^.x; hs^.wy:=ty-hs^.y;
+      if hs^.warp=0 then hs^.warp:=w;
+      ChangeData(Sh,n);
+      if distlock<>0 then begin distlock:=0; Clear(483,dll-1,639,479) end;   {4.1.63: the distance mode ends}
+      DrawMap(Yes);""", s)
+s = lit(f, """    else begin
+      DrawMap(Yes);
+      if WebPN=0 then""", """    else begin
+      FldN:=0;
+      DrawMap(Yes);
+      if WebPN=0 then""", s)
+save(f, s)
+
+f = 'vpa/extfeat.pas'; s = load(f)
+s = lit(f, """      Say(m,'<- -> choose   Enter set   Esc cancel');
+      kk:=ReadKey;
+      case kk of
+        $4B00,$4800 : if k>1 then dec(k) else k:=EscN;
+        $4D00,$5000 : if k<EscN then inc(k) else k:=1;
+      end;
+    until (kk=13) or (kk=27);
+    if kk=13 then
+    begin""", """      Say(m,'<- -> choose   Ctrl-Enter set   Esc cancel');
+      kk:=ReadKey;
+      case kk of
+        $4B00,$4800 : if k>1 then dec(k) else k:=EscN;
+        $4D00,$5000 : if k<EscN then inc(k) else k:=1;
+      end;
+    until (kk=13) or (kk=10) or (kk=27);
+    if (kk=13) or (kk=10) then
+    begin
+      if distlock<>0 then distlock:=0;                {4.1.63: the distance mode ends}""", s)
+save(f, s)
+f = 'vpa/vpadata.pas'; s = load(f)
+s = lit(f, "Version = '4.1.62';", "Version = '4.1.63';", s)
+save(f, s)
+f = 'vpa/extfeat.pas'; s = load(f)
+s = lit(f, "      if distlock<>0 then distlock:=0;                {4.1.63: the distance mode ends}",
+           "      if distlock<>0 then begin distlock:=0; Clear(483,dll-1,639,479) end;   {4.1.63: the distance mode ends}", s)
+save(f, s)
+
+# ---- 4.1.63: VPA64SCRn.INI field by field (reading it into the typed
+#      constants from ratioN on wrote over helpscr, so F1 opened a wrong page)
+f = 'vpa/screen.pas'; s = load(f)
+s = lit(f, """procedure Help;
+procedure WriteFCode""", """procedure Help;
+var       ScrBuf : VPAScr;                {4.1.63}
+procedure ScrToBuf;
+procedure ScrFromBuf;
+procedure WriteFCode""", s)
+s = lit(f, """procedure Help;
+  var   mx,my   : int;""", """procedure ScrToBuf;               {4.1.63}
+  begin
+    FillChar(ScrBuf,SizeOf(ScrBuf),0);
+    ScrBuf.ratioN:=ratioN; ScrBuf.x0:=x0; ScrBuf.y0:=y0;
+    ScrBuf.showS:=ord(showS); ScrBuf.showE:=ord(showE); ScrBuf.showM:=ord(showM); ScrBuf.showI:=ord(showI);
+    ScrBuf.showU:=ord(showU); ScrBuf.showA:=ord(showA); ScrBuf.showT:=ord(showT); ScrBuf.showP:=ord(showP);
+    ScrBuf.showG:=ord(showG); ScrBuf.showL:=ord(showL); ScrBuf.showX:=ord(showX); ScrBuf.showC:=ord(showC);
+    ScrBuf.showF:=ord(showF); ScrBuf.showY:=showY; ScrBuf.showW:=showW; ScrBuf.showN:=ord(showN);
+    ScrBuf.showV:=ord(showV); ScrBuf.res3:=showR3; ScrBuf.res4:=showR4; ScrBuf.res5:=showR5;
+  end;
+
+procedure ScrFromBuf;             {4.1.63}
+  begin
+    ratioN:=ScrBuf.ratioN; x0:=ScrBuf.x0; y0:=ScrBuf.y0;
+    showS:=ScrBuf.showS<>0; showE:=ScrBuf.showE<>0; showM:=ScrBuf.showM<>0; showI:=ScrBuf.showI<>0;
+    showU:=ScrBuf.showU<>0; showA:=ScrBuf.showA<>0; showT:=ScrBuf.showT<>0; showP:=ScrBuf.showP<>0;
+    showG:=ScrBuf.showG<>0; showL:=ScrBuf.showL<>0; showX:=ScrBuf.showX<>0; showC:=ScrBuf.showC<>0;
+    showF:=ScrBuf.showF<>0; showY:=ScrBuf.showY; showW:=ScrBuf.showW; showN:=ScrBuf.showN<>0;
+    showV:=ScrBuf.showV<>0; showR3:=ScrBuf.res3; showR4:=ScrBuf.res4; showR5:=ScrBuf.res5;
+  end;
+
+procedure Help;
+  var   mx,my   : int;""", s)
+save(f, s)
+f = 'vpa/vpainit.pas'; s = load(f)
+s = lit(f, "  BlockRead(f,ratioN,SizeOf(VPAScr)-2);", "  BlockRead(f,ScrBuf,SizeOf(VPAScr)-2); if (ScrBuf.ratioN>=1) and (ScrBuf.ratioN<=NRatios) then ScrFromBuf; helpscr:=0;   {4.1.63}", s)
+save(f, s)
+f = 'vpa/vpaexit.pas'; s = load(f)
+s = lit(f, "    BlockWrite(f,ratioN,SizeOf(VPAScr)-2);", "    ScrToBuf; BlockWrite(f,ScrBuf,SizeOf(VPAScr)-2);   {4.1.63}", s)
+save(f, s)
+f = 'vpa/simul.pas'; s = load(f)
+s = lit(f, "        $3B00 : begin helpscr:=HelpSimPage; Help; end;",
+           "        $3B00 : begin i:=helpscr; helpscr:=HelpSimPage; ClearDevice; Help; helpscr:=i; ClearDevice; Draw end;   {4.1.63}", s)
+save(f, s)
+f = 'vpa/vpa.pas'; s = load(f)
+s = lit(f, """    if SimStart then DrawMap(Yes);     {4.1.48: the check of the plan}""",
+           """    if SimStart then DrawMap(Yes)      {4.1.48: the check of the plan}
+    else DrawMap(Yes);                 {4.1.63: the start line goes}""", s)
+save(f, s)
+
+# ---- 4.1.64: the compare page also without a simulation: the changes since
+#      the turn before; the plan rows first, a line, then the changes; Enter
+#      goes to the object, T takes over the selected
+f = 'vpa/simul.pas'; s = load(f)
+s = lit(f, """type  TRow = record
+               kind  : byte;       { 1 ship, 2 planet }""", """type  TRow = record
+               kind  : byte;       { 1 ship, 2 planet, 3 mine field (4.1.64), 0 a line (4.1.64) }""", s)
+s = lit(f, """procedure DoTakeover (all:boolean);""", """{ 4.1.64: the changes of the real turn against the turn before }
+procedure BuildChanges (now,old:tdptr; first:int);
+  var i,p,j : int;
+      a,r : sptr;
+      pa,pr : pptr;
+      ma,mr : mptr;
+      d,score : long;
+      s : string;
+      tmp : TRow;
+  procedure Add (var s:string; const what:string; v:long);
+    begin
+      if v<>0 then s:=s+what+' '+Sgn(v)+' ';
+    end;
+  begin
+    for i:=1 to NUM_SHIPS do
+    begin
+      a:=old^.ship[i]; r:=now^.ship[i];
+      if (a<>nil) and ((a^.owner<>player) or (a^.when<>today-1)) then a:=nil;
+      if (r<>nil) and ((r^.owner<>player) or (r^.when<>today)) then r:=nil;
+      if (a=nil) and (r=nil) then Continue;
+      if a=nil then begin AddRow(1,i,800,No,'new ship'); Continue end;
+      if r=nil then begin AddRow(1,i,1000,No,'gone'); Continue end;
+      s:='';
+      d:=Round(Sqrt(Sqr(1.0*(r^.x-a^.x))+Sqr(1.0*(r^.y-a^.y))));
+      if d<>0 then s:=s+'moved '+NStr0(d)+'ly ';
+      score:=d;
+      Add(s,'fuel',long(r^.fuel)-a^.fuel);        inc(score,Abs(long(r^.fuel)-a^.fuel));
+      Add(s,'Tr',long(r^.T)-a^.T);                inc(score,Abs(long(r^.T)-a^.T));
+      Add(s,'Du',long(r^.D)-a^.D);                inc(score,Abs(long(r^.D)-a^.D));
+      Add(s,'Mo',long(r^.M)-a^.M);                inc(score,Abs(long(r^.M)-a^.M));
+      Add(s,'sup',long(r^.Sup)-a^.Sup);           inc(score,Abs(long(r^.Sup)-a^.Sup));
+      Add(s,'clans',long(r^.colonists)-a^.colonists); inc(score,Abs(long(r^.colonists)-a^.colonists));
+      Add(s,'MC',long(r^.credits)-a^.credits);    inc(score,Abs(long(r^.credits)-a^.credits) div 10);
+      if (r^.TFnum>=0) and (a^.TFnum>=0) then
+      begin Add(s,IIFS(r^.bays>0,'ftr','torps'),long(r^.TFnum)-a^.TFnum); inc(score,Abs(long(r^.TFnum)-a^.TFnum)) end;
+      Add(s,'damage',long(r^.damage)-a^.damage);  inc(score,Abs(long(r^.damage)-a^.damage)*5);
+      Add(s,'crew',long(r^.crew)-a^.crew);        inc(score,Abs(long(r^.crew)-a^.crew) div 10);
+      if s='' then Continue;
+      AddRow(1,i,score,No,s);
+    end;
+    for p:=1 to NUM_PLANETS do
+    begin
+      pa:=old^.planet[p]; pr:=now^.planet[p];
+      if (pa<>nil) and ((pa^.owner<>player) or (pa^.when<>today-1)) then pa:=nil;
+      if (pr<>nil) and ((pr^.owner<>player) or (pr^.when<>today)) then pr:=nil;
+      if (pa=nil) and (pr=nil) then Continue;
+      if pa=nil then begin AddRow(2,p,800,No,'new planet'); Continue end;
+      if pr=nil then begin AddRow(2,p,1000,No,'lost'); Continue end;
+      s:='';
+      Add(s,'clans',long(pr^.colonists)-pa^.colonists); score:=Abs(long(pr^.colonists)-pa^.colonists) div 10;
+      Add(s,'MC',long(pr^.funds)-pa^.funds);      inc(score,Abs(long(pr^.funds)-pa^.funds) div 10);
+      Add(s,'sup',long(pr^.supplies)-pa^.supplies); inc(score,Abs(long(pr^.supplies)-pa^.supplies) div 10);
+      Add(s,'N',long(pr^.N)-pa^.N);               inc(score,Abs(long(pr^.N)-pa^.N) div 10);
+      Add(s,'T',long(pr^.T)-pa^.T);               inc(score,Abs(long(pr^.T)-pa^.T) div 10);
+      Add(s,'D',long(pr^.D)-pa^.D);               inc(score,Abs(long(pr^.D)-pa^.D) div 10);
+      Add(s,'M',long(pr^.M)-pa^.M);               inc(score,Abs(long(pr^.M)-pa^.M) div 10);
+      d:=long(pr^.mines)+pr^.factories+pr^.defense-(long(pa^.mines)+pa^.factories+pa^.defense);
+      Add(s,'struct.',d);                         inc(score,Abs(d));
+      Add(s,'happy',long(pr^.Cstat)-pa^.Cstat);   inc(score,Abs(long(pr^.Cstat)-pa^.Cstat)*2);
+      if (pr^.natives>=0) and (pa^.natives>=0) then
+      begin Add(s,'natives',long(pr^.natives)-pa^.natives); inc(score,Abs(long(pr^.natives)-pa^.natives) div 10) end;
+      if s='' then Continue;
+      AddRow(2,p,score,No,s);
+    end;
+    for i:=1 to NUM_MINES do
+    begin
+      ma:=old^.mines[i]; mr:=now^.mines[i];
+      if (ma<>nil) and (ma^.when<>today-1) then ma:=nil;
+      if (mr<>nil) and (mr^.when<>today) then mr:=nil;
+      if (ma=nil) and (mr=nil) then Continue;
+      if (ma<>nil) and (mr<>nil) and (ma^.owner<>mr^.owner) then ma:=nil;
+      if ma=nil then
+      begin
+        if mr^.owner=player then AddRow(3,i,300,No,'new, '+NStr0(mr^.units)+' units')
+        else AddRow(3,i,600,No,'new, '+NStr0(mr^.units)+' units ('+IIFS(mr^.web and 1=1,'web','mines')+')');
+        Continue;
+      end;
+      if mr=nil then
+      begin
+        if old^.mines[i]^.owner=player then AddRow(3,i,300,No,'gone') else AddRow(3,i,100,No,'not seen any more');
+        Continue;
+      end;
+      d:=mr^.units-ma^.units;
+      if d=0 then Continue;
+      AddRow(3,i,Abs(d) div 20,No,'units '+Sgn(d)+' ('+NStr0(mr^.units)+', r '+NStr0(Trunc(Sqrt(1.0*mr^.units)))+')');
+    end;
+    for i:=first to NRows-1 do
+      for j:=i+1 to NRows do
+        if Rows^[j].score>Rows^[i].score then
+        begin tmp:=Rows^[i]; Rows^[i]:=Rows^[j]; Rows^[j]:=tmp end;
+  end;
+
+procedure DoTakeover (all:boolean);""", s)
+s = lit(f, """    for i:=1 to NRows do
+      if all or Rows^[i].sel then
+        if Rows^[i].kind=1 then SelS^[Rows^[i].id]:=Yes else SelP^[Rows^[i].id]:=Yes;""",
+"""    for i:=1 to NRows do
+      if (all or Rows^[i].sel) and Rows^[i].orders then                {4.1.64: only plan rows}
+        if Rows^[i].kind=1 then SelS^[Rows^[i].id]:=Yes else if Rows^[i].kind=2 then SelP^[Rows^[i].id]:=Yes;""", s)
+s = lit(f, """procedure SimComparePage (auto:boolean);
+  const Y0 = 40; LH = 10; NV = 40;
+  var top,cur,i,n : int;
+      k : word;
+      done,took : boolean;
+      s : string;""", """procedure SimComparePage (auto:boolean);
+  const Y0 = 40; LH = 10; NV = 40;
+  var top,cur,i,n : int;
+      k : word;
+      done,took : boolean;
+      s : string;
+      nowD,oldD : tdptr;              {4.1.64: the changes since the turn before}
+      tp : tptr;
+      plan : boolean;
+      nplan : int;""", s)
+s = lit(f, """      SetColor(White);
+      OutTextXY(0,0,'S I M U L A T I O N   turn '+NStr0(today)+' - the plan of turn '+NStr0(today-1));
+      SetColor(LightGray);
+      OutTextXY(0,14,'The differences, the largest first. [x] = take over the planned orders.');
+      SetColor(DarkGray);
+      OutTextXY(0,26,'    object                             difference to the plan');""",
+"""      SetColor(White);
+      if plan then
+      begin
+        OutTextXY(0,0,'S I M U L A T I O N   turn '+NStr0(today)+' - the plan of turn '+NStr0(today-1));
+        SetColor(LightGray);
+        OutTextXY(0,14,'Plan against the real turn, then the changes since turn '+NStr0(today-1)+'. [x] = take over.');
+        SetColor(DarkGray);
+        OutTextXY(0,26,'    object                             difference to the plan');
+      end
+      else begin
+        OutTextXY(0,0,'C H A N G E S   turn '+NStr0(today)+' against turn '+NStr0(today-1));
+        SetColor(LightGray);
+        OutTextXY(0,14,'No plan of the turn before - the changes, the largest first.');
+        SetColor(DarkGray);
+        OutTextXY(0,26,'    object                             change since the turn before');
+      end;""", s)
+s = lit(f, """        with Rows^[top+i] do
+        begin
+          if top+i=cur then
+          begin
+            SetFillStyle(SolidFill,Blue);
+            Bar(0,y-1,639,y+8);
+          end;""", """        with Rows^[top+i] do
+        if kind=0 then
+        begin                                     {4.1.64: the line between plan and changes}
+          if top+i=cur then begin SetFillStyle(SolidFill,Blue); Bar(0,y-1,639,y+8) end;
+          SetColor(DarkGray);
+          Line(0,y+4,30,y+4); Line(40+Length(txt)*8,y+4,639,y+4);
+          SetColor(LightGray);
+          OutTextXY(36,y,txt);
+        end
+        else
+        begin
+          if top+i=cur then
+          begin
+            SetFillStyle(SolidFill,Blue);
+            Bar(0,y-1,639,y+8);
+          end;""", s)
+s = lit(f, """          SetColor(IIF(kind=1,LightCyan,LightGreen));
+          if kind=1 then s:='Ship '+NStr0(id)+' '+ShipName(RealStart^.ship[id])
+          else s:='Planet '+NStr0(id)+' '+PlName(id);
+          if (kind=1) and (s='Ship '+NStr0(id)+' ') and (PV.S^.ship[id]<>nil) then
+            s:=s+ShipName(PV.S^.ship[id]);""", """          SetColor(IIF(kind=1,LightCyan,IIF(kind=2,LightGreen,LightMagenta)));
+          if kind=1 then s:='Ship '+NStr0(id)+' '+ShipName(nowD^.ship[id])
+          else if kind=2 then s:='Planet '+NStr0(id)+' '+PlName(id)
+          else s:='Mines '+NStr0(id);
+          if (kind=1) and (s='Ship '+NStr0(id)+' ') and plan and (PV.S^.ship[id]<>nil) then
+            s:=s+ShipName(PV.S^.ship[id]);
+          if (kind=1) and (s='Ship '+NStr0(id)+' ') and (oldD<>nil) then
+            s:=s+ShipName(oldD^.ship[id]);""", s)
+s = lit(f, """      if NRows=0 then
+      begin
+        SetColor(LightGreen);
+        OutTextXY(4*8,Y0,'Everything as planned, no orders to take over.');
+      end;
+      KeyHelp(0,456,'Space','select');
+      KeyHelp(16*8,456,'A','take all');
+      KeyHelp(30*8,456,'Enter','take the selected');
+      KeyHelp(56*8,456,'N/Esc','take nothing');
+      KeyHelp(0,468,'Up/Down PgUp/PgDn','move');
+      KeyHelp(30*8,468,'F1','help');""", """      if NRows=0 then
+      begin
+        SetColor(LightGreen);
+        if plan then OutTextXY(4*8,Y0,'Everything as planned, no orders to take over.')
+        else OutTextXY(4*8,Y0,'No changes.');
+      end;
+      if plan then
+      begin
+        KeyHelp(0,456,'Space','select');
+        KeyHelp(16*8,456,'A','take all');
+        KeyHelp(30*8,456,'T','take the selected');
+        KeyHelp(56*8,456,'N/Esc','nothing');
+      end
+      else KeyHelp(0,456,'Esc','back');
+      KeyHelp(0,468,'Up/Down PgUp/PgDn','move');
+      KeyHelp(30*8,468,'Enter','go to it');
+      KeyHelp(52*8,468,'F1','help');""", s)
+s = lit(f, """    if SimActive then begin SimKey(0) end;
+    if (not PVHave) or (PV.S=nil) or (PV.E=nil) or (RealStart=nil) then
+    begin
+      if not auto then
+      begin
+        Clear(0,468,479,479);
+        SetColor(LightRed);
+        OutTextXY(0,468,'No simulation of the turn before.');
+        ReadKey;
+        Clear(0,468,479,479);
+      end;
+      Exit;
+    end;
+    MouseOff;
+    SetViewPort(0,0,639,479,ClipOn);
+    New(Rows);
+    BuildRows;
+    top:=1; cur:=1; done:=No; took:=No;""", """    if SimActive then begin SimKey(0) end;
+    plan:=PVHave and (PV.S<>nil) and (PV.E<>nil) and (RealStart<>nil);
+    if plan then nowD:=RealStart else nowD:=TEnd^.data;
+    oldD:=nil;
+    tp:=TSearch(today-1);
+    if (tp<>nil) and ((tp^.data<>nil) or LoadTurnData(tp)) then oldD:=tp^.data;
+    if (not plan) and (oldD=nil) then
+    begin
+      if not auto then
+      begin
+        Clear(0,468,479,479);
+        SetColor(LightRed);
+        OutTextXY(0,468,'No turn before to compare with.');
+        ReadKey;
+        Clear(0,468,479,479);
+      end;
+      Exit;
+    end;
+    MouseOff;
+    SetViewPort(0,0,639,479,ClipOn);
+    New(Rows);
+    NRows:=0;
+    if plan then BuildRows;
+    nplan:=NRows;
+    if oldD<>nil then
+    begin
+      if plan then AddRow(0,0,0,No,'changes since turn '+NStr0(today-1));
+      BuildChanges(nowD,oldD,NRows+1);
+    end;
+    top:=1; cur:=1; done:=No; took:=No;""", s)
+s = lit(f, """        ord(' '): if (NRows>0) and Rows^[cur].orders then
+                  begin
+                    Rows^[cur].sel:=not Rows^[cur].sel;
+                    if cur<NRows then inc(cur);
+                  end;
+        ord('a'),ord('A') : begin DoTakeover(Yes); took:=Yes; done:=Yes end;
+        13 : begin
+               n:=0;
+               for i:=1 to NRows do if Rows^[i].sel then inc(n);
+               if n>0 then begin DoTakeover(No); took:=Yes end;
+               done:=Yes;
+             end;""", """        ord(' '): if (NRows>0) and Rows^[cur].orders then
+                  begin
+                    Rows^[cur].sel:=not Rows^[cur].sel;
+                    if cur<NRows then inc(cur);
+                  end;
+        ord('a'),ord('A') : if plan then begin DoTakeover(Yes); took:=Yes; done:=Yes end;
+        ord('t'),ord('T') : if plan then
+             begin
+               n:=0;
+               for i:=1 to NRows do if Rows^[i].sel and Rows^[i].orders then inc(n);
+               if n>0 then begin DoTakeover(No); took:=Yes end;
+               done:=Yes;
+             end;
+        13 : if NRows>0 then                      {4.1.64: to the object}
+             with Rows^[cur] do
+               if (kind=1) and (TEnd^.data^.ship[id]<>nil) then begin force:=id or LockS; ForceKey:=13; done:=Yes end
+               else if (kind=2) and (TEnd^.data^.planet[id]<>nil) then begin force:=id or LockP; ForceKey:=13; done:=Yes end
+               else if (kind=3) and (TEnd^.data^.mines[id]<>nil) then begin force:=id or LockM; ForceKey:=13; done:=Yes end;""", s)
+save(f, s)
+f = 'vpa/vpadata.pas'; s = load(f)
+s = lit(f, "Version = '4.1.63';", "Version = '4.1.64';", s)
+save(f, s)
+f = 'vpa/simul.pas'; s = load(f)
+s = lit(f, """    if not FileThere(SimFileName(SimT0-1)) then Exit;
+    FillChar(arr,SizeOf(arr),0);
+    if not LoadDB(SimT0-1,arr,SimMax,n,dirty) then Exit;
+    if n<1 then Exit;""", """    if havecur then
+    begin
+      if not FileThere(SimFileName(SimT0-1)) then Exit;
+    end
+    else if not FileThere(SimFileName(SimT0-1)) then
+    begin                                       {4.1.64: a new turn without a plan: the changes}
+      if NewTurn then SimComparePage(Yes);
+      Exit;
+    end;
+    FillChar(arr,SizeOf(arr),0);
+    if not LoadDB(SimT0-1,arr,SimMax,n,dirty) then begin if NewTurn and not havecur then SimComparePage(Yes); Exit end;
+    if n<1 then begin if NewTurn and not havecur then SimComparePage(Yes); Exit end;""", s)
+save(f, s)
+f = 'vpa/simul.pas'; s = load(f)
+s = lit(f, """          SetColor(IIF(score>=100,LightRed,IIF(score>=20,Yellow,LightGray)));
+          OutTextXY(35*8,y,Copy(txt,1,45));""", """          if top+i>nplan then SetColor(IIF(score>=600,LightRed,IIF(score>=100,Yellow,LightGray)))   {4.1.64: changes}
+          else SetColor(IIF(score>=100,LightRed,IIF(score>=20,Yellow,LightGray)));
+          OutTextXY(35*8,y,Copy(txt,1,45));""", s)
+save(f, s)
+
+# ---- 4.1.64: combat simulator without animation: N fights (1..10000), the averages
+f = 'vpa/vcs.pas'; s = load(f)
+s = lit(f, """var	SimFOn	: boolean;""", """const	VCNum	: byte = 2;             {4.1.64: fights per S without animation: 1,10,100,1000,10000 (index 0..4)}
+	VCQuiet	: boolean = False;      {4.1.64: StartCombat draws nothing}
+var	SimFOn	: boolean;""", s)
+s = lit(f, """    OutTextXY(SettX+8*8,SettY+6*12,'1 9');""", """    OutTextXY(SettX+8*8,SettY+6*12,'1 9');
+    OutTextXY(SettX+8,SettY+7*12,'N');                 {4.1.64}""", s)
+s = lit(f, """    OutTextXY(SettX+8,SettY+6*12,'Speed ( - )  '+chr(VCSpeed+ord('0')));""",
+"""    OutTextXY(SettX+8,SettY+6*12,'Speed ( - )  '+chr(VCSpeed+ord('0')));
+    Clear(SettX+14*8,SettY+7*12,639,SettY+7*12+7);
+    case VCNum of 0 : s:='1'; 1 : s:='10'; 2 : s:='100'; 3 : s:='1000'; else s:='10000' end;
+    OutTextXY(SettX+2*8,SettY+7*12,'o. fights   '+s);   {4.1.64: without animation}""", s)
+s = lit(f, """    if not Show then
+    begin
+      Clear(StartX-3*8,StartY,StartX+11*8-1,StartY+7);
+      SetColor(White);
+      OutTextXY(StartX-3*8,StartY,'SIMULATING....');
+    end;""", """    if not Show and not VCQuiet then
+    begin
+      Clear(StartX-3*8,StartY,StartX+11*8-1,StartY+7);
+      SetColor(White);
+      OutTextXY(StartX-3*8,StartY,'SIMULATING....');
+    end;""", s)
+s = lit(f, """    if not Show then Clear(StartX-3*8,StartY,StartX+11*8-1,StartY+7);
+    WriteAtt;
+    WriteResult;
+    WriteNuNote;                        {4.0.29}""", """    if VCQuiet then Exit;               {4.1.64: many fights, the averages afterwards}
+    if not Show then Clear(StartX-3*8,StartY,StartX+11*8-1,StartY+7);
+    WriteAtt;
+    WriteResult;
+    WriteNuNote;                        {4.0.29}""", s)
+s = lit(f, """procedure CombatSimulator;
+  var	f	: file;""", """{ 4.1.64: without animation S fights N times (each with the next of the
+  119 random seeds of the host, and a new Anti-LeftWin draw) and shows
+  the averages (sign: a diameter) and how often each side was destroyed
+  or captured }
+procedure ManyFights (step:int);
+  const AVG = #237;                      { the average sign of the font }
+  var	n,k,rnd0 : longint;
+	lr	: LRType;
+	sh,dm,cr,tf : array [LRType] of double;
+	des,cap : array [LRType] of longint;
+	s,t	: string;
+  function F1 (v:double) : string;
+    var r : string;
+    begin
+      Str(v:0:1,r);
+      F1:=r;
+    end;
+  begin
+    case VCNum of 0 : n:=1; 1 : n:=10; 2 : n:=100; 3 : n:=1000; else n:=10000 end;
+    if (v[Left].name[1]=#0) or (v[Right].name[1]=#0) then Exit;
+    if n=1 then begin alw_rnd:=Random(1000); StartCombat(RR+step,No); Exit end;
+    for lr:=Left to Right do begin sh[lr]:=0; dm[lr]:=0; cr[lr]:=0; tf[lr]:=0; des[lr]:=0; cap[lr]:=0 end;
+    Clear(StartX-3*8,StartY,StartX+11*8-1,StartY+7);
+    SetColor(White);
+    OutTextXY(StartX-3*8,StartY,'SIMULATING....');
+    rnd0:=RR;
+    VCQuiet:=True;
+    for k:=0 to n-1 do
+    begin
+      alw_rnd:=Random(1000);
+      StartCombat(((rnd0+step*(k+1)-1) mod 119 + 119) mod 119 + 1,No);
+      for lr:=Left to Right do
+      with d.dd[lr] do
+      begin
+        sh[lr]:=sh[lr]+d.shld[lr];
+        dm[lr]:=dm[lr]+dam;
+        cr[lr]:=cr[lr]+crew;
+        tf[lr]:=tf[lr]+tfn;
+        if pic=ExplPic then inc(des[lr])
+        else if pic=SurrPic then inc(cap[lr]);
+      end;
+      if k and 255=255 then if KeyPressed and (ReadKey=27) then begin n:=k+1; Break end;
+    end;
+    VCQuiet:=False;
+    Clear(StartX-3*8,StartY,StartX+11*8-1,StartY+7);
+    WriteAtt;
+    ClearResult;
+    ClearStats;
+    SetColor(_Yellow);
+    OutTextXY(ResultX-8,ResultY,AVG+' of '+NStr0(n));
+    for lr:=Left to Right do
+    begin
+      SetColor(White);
+      OutTextXY(SX[lr],ResY,'Shield    '+AVG+' : '+F1(sh[lr]/n)+'%');
+      OutTextXY(SX[lr],ResY+12,'Damage    '+AVG+' : '+F1(dm[lr]/n)+'%');
+      if (lr=Left) or (d.planet=0) then
+      begin
+        OutTextXY(SX[lr],ResY+2*12,'Crew      '+AVG+' : '+F1(cr[lr]/n));
+        if v[lr].bays>0 then OutTextXY(SX[lr],ResY+3*12,'Fighters  '+AVG+' : '+F1(tf[lr]/n))
+        else if v[lr].launs>0 then OutTextXY(SX[lr],ResY+3*12,'Torpedoes '+AVG+' : '+F1(tf[lr]/n));
+      end;
+      SetColor(LightGray);
+      Str(100.0*des[lr]/n:5:1,s);
+      Str(100.0*cap[lr]/n:5:1,t);
+      if (lr=Right) and (d.planet<>0) then
+        OutTextXY(SX[lr],ResY+6*12,'Captured    : '+NStr0(des[lr]+cap[lr])+' ('+s+'%)')
+      else begin
+        OutTextXY(SX[lr],ResY+5*12,'Destroyed   : '+NStr0(des[lr])+' ('+s+'%)');
+        OutTextXY(SX[lr],ResY+6*12,'Captured    : '+NStr0(cap[lr])+' ('+t+'%)');
+      end;
+    end;
+    result:=On;
+  end;
+
+procedure CombatSimulator;
+  var	f	: file;""", s)
+s = lit(f, """	ord('s'): begin
+		    alw_rnd:=Random(1000);
+		    StartCombat(RR+1,VCSet and 2=0);
+		  end;
+	ord('S'): begin
+		    alw_rnd:=Random(1000);
+		    StartCombat(RR-1,VCSet and 2=0);
+		  end;""", """	ord('s'): if VCSet and 2<>0 then ManyFights(1)        {4.1.64: without animation N fights}
+		  else begin
+		    alw_rnd:=Random(1000);
+		    StartCombat(RR+1,VCSet and 2=0);
+		  end;
+	ord('S'): if VCSet and 2<>0 then ManyFights(-1)
+		  else begin
+		    alw_rnd:=Random(1000);
+		    StartCombat(RR-1,VCSet and 2=0);
+		  end;
+	ord('n'),ord('N'): begin VCNum:=(VCNum+1) mod 5; WriteAtt end;   {4.1.64}""", s)
+save(f, s)
+
+# ---- 4.1.64: build screen: the ship limit of planets.nu (Planets Limit Ships)
+f = 'vpa/building.pas'; s = load(f)
+s = lit(f, """    last:=l;
+
+    ExtFeatBuildingWriteCalcHook(Hn,En,blW,Wn,blT,Tn);
+""", """    last:=l;
+    if Addon.NU then PlsLimitNote;        {4.1.64}
+
+    ExtFeatBuildingWriteCalcHook(Hn,En,blW,Wn,blT,Tn);
+""", s)
+i = s.index("    last:=l;\n    if Addon.NU then PlsLimitNote;")
+j = s.rindex("\nprocedure ", 0, i)
+s = s[:j] + """
+{ 4.1.64: planets.nu with a ship limit per player (shiplimittype<>0):
+  limit = max(plsminships, own planets*plsshipsperplanet + plsextraships);
+  the host builds nothing while the own ships reach it }
+procedure PlsLimitNote;
+  var i,ns,np,lim : longint;
+  begin
+    if NuSetInt('shiplimittype')=0 then Exit;
+    ns:=0; np:=0;
+    with TTurn^.data^ do
+    begin
+      for i:=1 to NUM_SHIPS do
+        if (ship[i]<>nil) and (ship[i]^.owner=player) and (ship[i]^.when=turn) then inc(ns);
+      for i:=1 to NUM_PLANETS do
+        if (planet[i]<>nil) and (planet[i]^.owner=player) and (planet[i]^.when=turn) then inc(np);
+    end;
+    lim:=np*NuSetInt('plsshipsperplanet')+NuSetInt('plsextraships');
+    if lim<NuSetInt('plsminships') then lim:=NuSetInt('plsminships');
+    if ns<lim then Exit;
+    TextAttr:=LightRed;
+    WriteXY(24,StY,'Ships '+NStr0(ns)+', limit '+NStr0(lim)+': no build');
+  end;
+""" + s[j:]
+save(f, s)
+
+# ---- 4.1.65: build yard: "-" never sells what the build order of the base needs
+f = 'vpa/building.pas'; s = load(f)
+s = lit(f, """function BuildPart (n:int) : boolean;
+  var   k       : byte;
+  begin
+    BuildPart:=No;
+    k:=bldN[j];
+    with lbase^ do
+    case j of
+      bldH      : begin
+                    n:=Max(n,b0.HH[k]-HH[k]);""", """function BuildPart (n:int) : boolean;
+  var   k       : byte;
+        need    : int;          {4.1.65: parts the build order of the base needs}
+  begin
+    BuildPart:=No;
+    k:=bldN[j];
+    need:=0;
+    with lbase^ do
+      if (cHl>=1) and (cHl<=20) and (RaceHull[myrace,cHl]>=1) then
+        case j of
+          bldH : if k=cHl then need:=1;
+          bldE : if k=cEl then need:=Hulls[RaceHull[myrace,cHl]].engines;
+          bldW : if k=cWl then need:=cWn;
+          bldT : if k=cTl then need:=cTn;
+        end;
+    with lbase^ do
+    case j of
+      bldH      : begin
+                    n:=Max(n,b0.HH[k]-HH[k]);
+                    if n<0 then n:=Min(0,Max(n,need-HH[k]));""", s)
+s = lit(f, """                    n:=Max(n,b0.EE[k]-EE[k]);""", """                    n:=Max(n,b0.EE[k]-EE[k]);
+                    if n<0 then n:=Min(0,Max(n,need-EE[k]));""", s)
+s = lit(f, """                    n:=Max(n,b0.WW[k]-WW[k]);""", """                    n:=Max(n,b0.WW[k]-WW[k]);
+                    if n<0 then n:=Min(0,Max(n,need-WW[k]));""", s)
+s = lit(f, """                    n:=Max(n,b0.LL[k]-LL[k]);""", """                    n:=Max(n,b0.LL[k]-LL[k]);
+                    if n<0 then n:=Min(0,Max(n,need-LL[k]));""", s)
+save(f, s)
+
+# ---- 4.1.65: the place of a VCR from the VCR itself (the object table of
+#      the messages counts messages, not VCRs: planet 24 became ship 24)
+f = 'vpa/messages.pas'; s = load(f)
+s = lit(f, """    msgvcr:=n;
+    Seek(g,objoffs);
+    for i:=1 to nm[m_In] do
+    begin
+      BlockRead(g,oo,4);
+      if oo[2]=n then begin msgobj:=oo[1]; Break end;
+    end;
+    if msgobj=0 then
+    with vcr do""", """    msgvcr:=n;
+    msgobj:=0;
+    with vcr do""", s)
+save(f, s)
+f = 'vpa/vpa2.pas'; s = load(f)
+s = lit(f, """             and not WebChoosing then                                   {4.1.57}""",
+           """             and not WebChoosing and False then                         {4.1.57; 4.1.65: only in the Alt-E chooser}""", s)
+save(f, s)
+f = 'vpa/vpadata.pas'; s = load(f)
+s = lit(f, "Version = '4.1.64';", "Version = '4.1.65';", s)
+save(f, s)
+
+# ==== 4.1.66: the collected points (BACKLOG 1-11) ====
+# -- 4: the line under the titles on the right goes to the right edge
+for f in ['vpa/scores.pas', 'vpa/extfeat.pas']:
+    s = load(f)
+    n0 = s.count("637-8,9);") + s.count("637-16,9);")
+    s = s.replace("Line(640-22*8,9,637-8,9);", "Line(640-22*8,9,639,9);")
+    s = s.replace("Line(640-20*8,9,637-8,9);", "Line(640-20*8,9,639,9);")
+    s = s.replace("Line(640-12*8,9,637-16,9);", "Line(640-12*8,9,639,9);")
+    s = s.replace("Line(640-18*8,9,637-8,9);", "Line(640-18*8,9,639,9);")
+    s = s.replace("Line(640-16*8,9,637-8,9);", "Line(640-16*8,9,639,9);")
+    assert s.count("637-8,9);") + s.count("637-16,9);") == 0, f
+    save(f, s)
+
+# -- 5: player page: no "[I]", the date under the line
+f = 'vpa/scores.pas'; s = load(f)
+s = lit(f, "        OutTextXY(4,468,'Fetched '+PProfDate+' from planets.nu - update: VPA64 Suite [I]');",
+           "        OutTextXY(639-Length('Fetched '+PProfDate)*8,31,'Fetched '+PProfDate);   {4.1.66}", s)
+s = lit(f, "        OutTextXY(4,44,'No player profiles yet - the VPA64 Suite [I] fetches them');",
+           "        OutTextXY(4,44,'No player profiles yet - the VPA64 Suite fetches them');", s)
+save(f, s)
+
+# -- 10: no compare page at the start; a line in the start screen
+f = 'vpa/simul.pas'; s = load(f)
+s = lit(f, """function  SimStart : boolean;          { at the start; Yes if the compare page was shown }""",
+"""function  SimStart : boolean;          { at the start; 4.1.66: never shows the page, sets StartHint }
+var   StartHint : byte;                { 4.1.66: 1 = a plan of the turn before (Alt-S), 2 = changes (Alt-S) }
+procedure DrawStartHint;""", s)
+s = lit(f, """function SimStart : boolean;
+  var n,dirty,k : int;""", """procedure DrawStartHint;               {4.1.66}
+  begin
+    if StartHint=0 then Exit;
+    SetViewPort(0,0,639,479,ClipOn);
+    SetColor(Yellow);
+    if StartHint=1 then OutTextXY(MX0,32*8+42,' Sim plan: Alt-S')
+    else OutTextXY(MX0,32*8+42,' Changes:  Alt-S');
+  end;
+
+function SimStart : boolean;
+  var n,dirty,k : int;""", s)
+s = lit(f, """    else if not FileThere(SimFileName(SimT0-1)) then
+    begin                                       {4.1.64: a new turn without a plan: the changes}
+      if NewTurn then SimComparePage(Yes);
+      Exit;
+    end;
+    FillChar(arr,SizeOf(arr),0);
+    if not LoadDB(SimT0-1,arr,SimMax,n,dirty) then begin if NewTurn and not havecur then SimComparePage(Yes); Exit end;
+    if n<1 then begin if NewTurn and not havecur then SimComparePage(Yes); Exit end;
+    PV:=arr[1];
+    PVHave:=Yes;
+    RealStart:=CopyTD(TEnd^.data);""", """    else if not FileThere(SimFileName(SimT0-1)) then
+    begin                                       {4.1.66: only the hint in the start screen}
+      if TSearch(today-1)<>nil then StartHint:=2;
+      Exit;
+    end;
+    if TSearch(today-1)<>nil then StartHint:=2;
+    FillChar(arr,SizeOf(arr),0);
+    if not LoadDB(SimT0-1,arr,SimMax,n,dirty) then Exit;
+    if n<1 then Exit;
+    PV:=arr[1];
+    PVHave:=Yes;
+    if not havecur then StartHint:=1;
+    RealStart:=CopyTD(TEnd^.data);""", s)
+s = lit(f, """    SimN:=n-1;
+    SimDirty:=1;
+    SimComparePage(Yes);
+    SimStart:=Yes;""", """    SimN:=n-1;
+    SimDirty:=1;
+    SimStart:=Yes;                             {4.1.66: the page waits for Alt-S}""", s)
+save(f, s)
+f = 'vpa/vpa.pas'; s = load(f)
+s = lit(f, """    if SimStart then DrawMap(Yes)      {4.1.48: the check of the plan}
+    else DrawMap(Yes);                 {4.1.63: the start line goes}""", """    if SimStart then DrawMap(Yes)      {4.1.48: the check of the plan}
+    else DrawMap(Yes);                 {4.1.63: the start line goes}
+    DrawStartHint;                     {4.1.66: in the start screen, not the page}""", s)
+save(f, s)
+
+# -- 6: F10 / NU table and Alt-D hand in hand
+f = 'vpa/scores.pas'; s = load(f)
+s = lit(f, """var	ScoreJump	: word;     {4.1.39: the screen to go to after this one}""",
+"""var	ScoreJump	: word;     {4.1.39: the screen to go to after this one}
+	ScoreOpenNu	: boolean;  {4.1.66: F10 opens the NU table straight away}
+	NuChatJump	: int;      {4.1.66: Alt-D opens the mail page of this race}""", s)
+s = lit(f, """	{Total:  PPP(+19)BBB(+11) CCC(+19) FFF(+19)  Total ships: AAA(+12)}
+      end;
+      chh:=ReadKey;
+      case chh of
+	ord('n'),ord('N')       {4.1.22}
+		: if Addon.NU and NuInfo then begin NuTable; DrawFirst end;""", """	{Total:  PPP(+19)BBB(+11) CCC(+19) FFF(+19)  Total ships: AAA(+12)}
+      end;
+      if ScoreOpenNu then begin ScoreOpenNu:=No; chh:=ord('n') end   {4.1.66: back from Alt-D}
+      else chh:=ReadKey;
+      case chh of
+	ord('n'),ord('N')       {4.1.22}
+		: if Addon.NU and NuInfo then
+		  begin
+		    NuTable;
+		    if ScoreJump<>0 then chh:=27 else DrawFirst;      {4.1.66: Enter - to Alt-D}
+		  end;""", s)
+s = lit(f, """      if k=$2000 then NuDiplomacy else WriteScores;""",
+"""      if k=$2000 then NuDiplomacy
+      else begin
+        ScoreOpenNu:=(k=ord('N'));          {4.1.66: N/F10 in Alt-D - back to the NU table}
+        WriteScores;
+      end;""", s)
+s = lit(f, """    DrawAll;
+    repeat
+      chh:=ReadKey;
+      if chh=$4400 then begin ScoreJump:=$4400; chh:=27 end;   {4.1.39: F10 - the scores}""",
+"""    DrawAll;
+    if NuChatJump>0 then                        {4.1.66: from the NU table: straight to the mail page}
+    begin
+      for i:=1 to rows do if row[i]=NuChatJump then cur:=i;
+      NuChatJump:=0;
+      DrawAll;
+      if row[cur]<>player then begin Chat(row[cur]); if ScoreJump=0 then begin ChScan(row[cur]); DrawAll end end;
+    end;
+    if ScoreJump<>0 then chh:=27 else
+    repeat
+      chh:=ReadKey;
+      if (chh=$4400) or (chh=ord('n')) or (chh=ord('N')) then begin ScoreJump:=ord('N'); chh:=27 end;   {4.1.39: F10; 4.1.66: F10/N - the NU table}""", s)
+s = lit(f, """        13    : begin Chat(row[cur]); ChScan(row[cur]); DrawAll end;     {4.1.22; 4.1.49 read}""",
+"""        13    : begin Chat(row[cur]); if ScoreJump<>0 then chh:=27 else begin ChScan(row[cur]); DrawAll end end;     {4.1.22; 4.1.49 read; 4.1.66 F10}""", s)
+s = lit(f, """          $3B00 : begin helpscr:=18; ClearDevice; Help; helpscr:=17; Draw end;   {4.1.24}
+          ord('n'),ord('N')""", """          $3B00 : begin helpscr:=18; ClearDevice; Help; helpscr:=17; Draw end;   {4.1.24}
+          $4400 : begin ScoreJump:=ord('N'); k:=27 end;                         {4.1.66: F10 - back to the NU table}
+          ord('n'),ord('N')""", s)
+s = lit(f, """        ord('a'),ord('A') : begin NuAdvList(row[cur]); chh:=0; again:=Yes end;   {4.1.23}
+        $3B00 : begin helpscr:=16; ClearDevice; Help; helpscr:=7; chh:=0; again:=Yes end;   {4.1.24}
+      end;""", """        ord('a'),ord('A') : begin NuAdvList(row[cur]); chh:=0; again:=Yes end;   {4.1.23}
+        $3B00 : begin helpscr:=16; ClearDevice; Help; helpscr:=7; chh:=0; again:=Yes end;   {4.1.24}
+        13    : if row[cur]<>player then begin ScoreJump:=$2000; NuChatJump:=row[cur]; chh:=27 end;   {4.1.66: the mail page (Alt-D)}
+        ord('p'),ord('P') : begin PProfLoad; PProfPage(row,rows,cur); helpscr:=7; chh:=0; again:=Yes end;   {4.1.66: the player page}
+      end;""", s)
+s = lit(f, """      OutTextXY(0,468,'Up/Down - player   A - advantages of this race   F1 - help   Esc - back');
+      SetColor(White);
+      OutTextXY(0,468,'Up/Down            A                             F1          Esc');""",
+"""      OutTextXY(0,468,'Up/Down - player  Enter - mail  P - player  A - advantages  F1 - help  Esc');
+      SetColor(White);
+      OutTextXY(0,468,'Up/Down           Enter         P           A               F1         Esc');""", s)
+save(f, s)
+
+# -- 3/2: history in the database: the NU scores of every turn and the
+#    working files (messages of the players, sectors, diplomacy, notes)
+f = 'vpa/vpadata.pas'; s = load(f)
+s = lit(f, """        BQ_TAG  = $51444c42;    { BLDQ } """, """        BQ_TAG  = $51444c42;    { BLDQ } 
+        NS_TAG  = $4353554E;    { NUSC  4.1.66: NuScore and NuBonus of the turn }
+        FL_TAG  = $454C4946;    { FILE  4.1.66: a working file of the turn - name, then the bytes }
+        DBFileN = 6;            { 4.1.66: the working files kept with every turn }""", s)
+s = lit(f, """procedure ReadTurnList;
+function  LoadTurnData (t:tptr) : boolean;""", """procedure ReadTurnList;
+function  LoadTurnData (t:tptr) : boolean;
+function  DBFileName (k:int) : string;            {4.1.66}
+function  DBFileThere (const fn:string) : boolean;  {4.1.66}
+function  DBGetBlock (t:tptr; tag:long; const name:string; var p:pointer; var size:long) : boolean;   {4.1.66}
+procedure DBRestoreFiles;                         {4.1.66: files the folder lacks come from the DB}""", s)
+s = lit(f, """function LoadTurnData (t:tptr) : boolean;""", """function DBFileThere (const fn:string) : boolean;   {4.1.66}
+  var f : file;
+  begin
+    if IOResult<>0 then ;
+    Assign(f,fn);
+    {$I-} Reset(f,1); {$I+}
+    DBFileThere:=(IOResult=0);
+    {$I-} Close(f); {$I+}
+    if IOResult<>0 then ;
+  end;
+
+{ 4.1.66: the working files that belong to the history of the game }
+function DBFileName (k:int) : string;
+  begin
+    case k of
+      1 : DBFileName:='VPA64CHAT.TXT';
+      2 : DBFileName:='VPA64CHAT.SNT';
+      3 : DBFileName:='VPA64CHAT.SEE';
+      4 : DBFileName:='VPA64SECT'+plstr+'.INI';
+      5 : DBFileName:='VPA64DIP.INI';
+      6 : DBFileName:='VPA64NOTE.INI';
+      else DBFileName:='';
+    end;
+  end;
+
+{ 4.1.66: a block of a turn in the database (FILE blocks: the one with this
+  name); p is new memory of size bytes (the caller frees it with FreeMem) }
+function DBGetBlock (t:tptr; tag:long; const name:string; var p:pointer; var size:long) : boolean;
+  var f : file;
+      tb : TBlock;
+      b : DBlock;
+      fend : long;
+      nm : string;
+      l : byte;
+  begin
+    DBGetBlock:=No; p:=nil; size:=0;
+    if (t=nil) or (t^.fpos<=0) then Exit;
+    if IOResult<>0 then ;
+    Assign(f,addir+dbname);
+    {$I-} Reset(f,1); {$I+}
+    if IOResult<>0 then Exit;
+    Seek(f,t^.fpos);
+    BlockRead(f,tb,SizeOf(tb));
+    if (IOResult<>0) or (tb.tag<>T_TAG) then begin Close(f); if IOResult<>0 then ; Exit end;
+    fend:=t^.fpos+SizeOf(tb)+tb.size;
+    while FilePos(f)+SizeOf(b)<=fend do
+    begin
+      BlockRead(f,b,SizeOf(b));
+      if (IOResult<>0) or (b.size<0) then Break;
+      if b.tag=tag then
+      begin
+        if tag=FL_TAG then
+        begin
+          BlockRead(f,l,1); nm[0]:=chr(l);
+          if l>0 then BlockRead(f,nm[1],l);
+          if UpperCase(nm)<>UpperCase(name) then begin Seek(f,FilePos(f)+b.size-1-l); Continue end;
+          size:=b.size-1-l;
+        end
+        else size:=b.size;
+        if size>0 then begin GetMem(p,size); BlockRead(f,p^,size) end;
+        DBGetBlock:=(IOResult=0);
+        Break;
+      end;
+      Seek(f,FilePos(f)+b.size);
+    end;
+    Close(f);
+    if IOResult<>0 then ;
+  end;
+
+{ 4.1.66: given only the database (a friend, a new folder) - the working files
+  come back from the last turn that has them }
+procedure DBRestoreFiles;
+  var k : int;
+      t : tptr;
+      p : pointer;
+      size : long;
+      g : file;
+  begin
+    for k:=1 to DBFileN do
+    begin
+      if DBFileThere(addir+DBFileName(k)) then Continue;
+      t:=TEnd;
+      while t<>nil do
+      begin
+        if DBGetBlock(t,FL_TAG,DBFileName(k),p,size) then
+        begin
+          Assign(g,addir+DBFileName(k));
+          {$I-} Rewrite(g,1); {$I+}
+          if IOResult=0 then
+          begin
+            if size>0 then BlockWrite(g,p^,size);
+            Close(g);
+            if IOResult<>0 then ;
+            Writeln('Restored ',DBFileName(k),' from the database (turn ',t^.turn,')');
+          end;
+          if p<>nil then FreeMem(p,size);
+          Break;
+        end;
+        t:=t^.prev;
+      end;
+    end;
+  end;
+
+function LoadTurnData (t:tptr) : boolean;""", s)
+save(f, s)
+
+f = 'vpa/vpaexit.pas'; s = load(f)
+s = lit(f, """const   KnownTagN	= 21;""", """const   KnownTagN	= 23;""", s)
+s = lit(f, """	m		: Msg;""", """	m		: Msg;
+	fnm		: string;       {4.1.66}""", s)
+s = lit(f, """uses TPCompat,	AuxF,StrF,Mouse,Keyboard,ptcgraph,Screen,VPAData,""", """uses TPCompat,	NuGame,AuxF,StrF,Mouse,Keyboard,ptcgraph,Screen,VPAData,""", s)
+s = lit(f, """        SEXP_TAG,PEXP_TAG,BQ_TAG );""", """        SEXP_TAG,PEXP_TAG,BQ_TAG,NS_TAG,FL_TAG );   {4.1.66: NUSC, FILE}""", s)
+s = lit(f, """    b.tag:=VE_TAG;
+    b.size:=0;
+    b.number:=VerNum;""", """    if NuHasScore then                  {4.1.66: the NU table of this turn, for the history}
+    begin
+      b.tag:=NS_TAG;
+      b.size:=SizeOf(NuScore)+SizeOf(NuBonus);
+      b.number:=1;
+      BlockWrite(f,b,SizeOf(b));
+      BlockWrite(f,NuScore,SizeOf(NuScore));
+      BlockWrite(f,NuBonus,SizeOf(NuBonus));
+      if IOResult<>0 then RunError(252);
+    end;
+    for i:=1 to DBFileN do              {4.1.66: the working files of this turn}
+      if DBFileThere(addir+DBFileName(i)) then
+      begin
+        Assign(g,addir+DBFileName(i));
+        {$I-} Reset(g,1); {$I+}
+        if IOResult=0 then
+        begin
+          l:=FileSize(g);
+          b.tag:=FL_TAG;
+          b.size:=1+Length(DBFileName(i))+l;
+          b.number:=i;
+          BlockWrite(f,b,SizeOf(b));
+          fnm:=DBFileName(i);
+          BlockWrite(f,fnm,1+Length(fnm));
+          while l>0 do
+          begin
+            fp2:=MinL(l,ReservedMemory);
+            BlockRead(g,ResMem^,fp2);
+            BlockWrite(f,ResMem^,fp2);
+            dec(l,fp2);
+          end;
+          Close(g);
+          if IOResult<>0 then RunError(252);
+        end;
+      end;
+
+    b.tag:=VE_TAG;
+    b.size:=0;
+    b.number:=VerNum;""", s)
+save(f, s)
+f = 'vpa/vpainit.pas'; s = load(f)
+s = lit(f, """    Write('Reading VPA64 database file ',addir,dbname,'...');
+    ReadTurnList;""", """    Write('Reading VPA64 database file ',addir,dbname,'...');
+    ReadTurnList;
+    DBRestoreFiles;                     {4.1.66: only the database given - the files come back}""", s)
+save(f, s)
+
+# -- 2: NU table: + / - through the turns (the NUSC blocks of the database)
+f = 'vpa/scores.pas'; s = load(f)
+s = lit(f, """      s      : string[80];
+      again  : boolean;
+
+  { the worth of a ship in the military score: megacredits + 5 x minerals }""", """      s      : string[80];
+      again  : boolean;
+      ht     : int;                     {4.1.66: the turn shown (history)}
+      svS    : array [1..12,1..15] of longint;
+      svB    : array [0..5] of longint;
+
+  procedure MakeRows;                   {4.1.66}
+    var i : int;
+    begin
+      rows:=0;
+      for i:=1 to 11 do
+        if (NuScore[i,1]<>0) or (NuScore[i,2]<>0) or (NuScore[i,3]<>0) or (NuScore[i,4]<>0) then
+        begin
+          inc(rows); row[rows]:=i;
+          if i=player then cur:=rows;
+        end;
+      if cur>rows then cur:=rows;
+      if cur<1 then cur:=1;
+    end;
+
+  { 4.1.66: the scores of turn t (the current one from memory, older ones
+    from the database); No if the database has none for it }
+  function LoadTurn (t:int) : boolean;
+    var p : pointer;
+        size : long;
+    begin
+      LoadTurn:=No;
+      if t=TTurn^.turn then
+      begin
+        Move(svS,NuScore,SizeOf(svS)); Move(svB,NuBonus,SizeOf(svB));
+        LoadTurn:=Yes;
+        Exit;
+      end;
+      if not DBGetBlock(TSearch(t),NS_TAG,'',p,size) then Exit;
+      if size=SizeOf(NuScore)+SizeOf(NuBonus) then
+      begin
+        Move(p^,NuScore,SizeOf(NuScore));
+        Move((PChar(p)+SizeOf(NuScore))^,NuBonus,SizeOf(NuBonus));
+        LoadTurn:=Yes;
+      end;
+      if p<>nil then FreeMem(p,size);
+    end;
+
+  { the worth of a ship in the military score: megacredits + 5 x minerals }""", s)
+s = lit(f, """    rows:=0; ships:=0; cur:=1;""", """    Move(NuScore,svS,SizeOf(svS)); Move(NuBonus,svB,SizeOf(svB));   {4.1.66}
+    ht:=TTurn^.turn;
+    rows:=0; ships:=0; cur:=1;""", s)
+s = lit(f, """    OutTextXY(0,0,'Turn '+NStr(TTurn^.turn));
+    OutTextXY(640-18*8,0,'N U   T A B L E');""", """    if ht=TTurn^.turn then OutTextXY(0,0,'Turn '+NStr(ht)+'   +/- other turns')
+    else begin SetColor(Yellow); OutTextXY(0,0,'Turn '+NStr(ht)+' (history, + newer, - older)'); SetColor(White) end;
+    OutTextXY(640-18*8,0,'N U   T A B L E');""", s)
+s = lit(f, """      s:='Your starbases: '+NStr0(nb)+', without a build order: '+NStr0(idle);""",
+"""      if ht<>TTurn^.turn then s:='' else      {4.1.66: only the current turn}
+      s:='Your starbases: '+NStr0(nb)+', without a build order: '+NStr0(idle);""", s)
+s = lit(f, """        13    : if row[cur]<>player then begin ScoreJump:=$2000; NuChatJump:=row[cur]; chh:=27 end;   {4.1.66: the mail page (Alt-D)}""",
+"""        13    : if row[cur]<>player then begin ScoreJump:=$2000; NuChatJump:=row[cur]; chh:=27 end;   {4.1.66: the mail page (Alt-D)}
+        ord('-'),ord('_') : begin                                {4.1.66: an older turn}
+                              i:=ht-1;
+                              while (i>0) and (TSearch(i)<>nil) and not LoadTurn(i) do dec(i);
+                              if (i>0) and (TSearch(i)<>nil) then begin ht:=i; MakeRows end;
+                              chh:=0; again:=Yes;
+                            end;
+        ord('+'),ord('=') : begin                                {4.1.66: a newer turn}
+                              i:=ht+1;
+                              while (i<TTurn^.turn) and not LoadTurn(i) do inc(i);
+                              if i<=TTurn^.turn then begin if i=TTurn^.turn then LoadTurn(i); ht:=i; MakeRows end;
+                              chh:=0; again:=Yes;
+                            end;""", s)
+s = lit(f, """    until (chh=27) or (chh=ord('n')) or (chh=ord('N')) or again;
+    until not again;
+  end;""", """    until (chh=27) or (chh=ord('n')) or (chh=ord('N')) or again;
+    until not again;
+    Move(svS,NuScore,SizeOf(svS)); Move(svB,NuBonus,SizeOf(svB));   {4.1.66: back to the current turn}
+  end;""", s)
+save(f, s)
+f = 'vpa/scores.pas'; s = load(f)
+s = lit(f, """      if NuSetOn('productionqueue') and (idle>0) and (NuSetInt('productionstarbasereward')>0) then""",
+           """      if (s<>'') and NuSetOn('productionqueue') and (idle>0) and (NuSetInt('productionstarbasereward')>0) then""", s)
+save(f, s)
+
+# -- 1: own messages with date and time (VPA64CHAT.SNT "D<date>\t" from c2nu 0.4.38)
+f = 'vpa/scores.pas'; s = load(f)
+s = lit(f, """            else begin
+              Val(Field(l),tu,code);
+              a:='';
+              if pass=2 then d:='O' else d:='Q';""", """            else begin
+              a:='';
+              if (pass=2) and (Copy(l,1,1)='D') then begin a:=Field(l); Delete(a,1,1) end;   {4.1.66: sent at}
+              Val(Field(l),tu,code);
+              if pass=2 then d:='O' else d:='Q';""", s)
+s = lit(f, """            if ((m[i].date='') and (m[j].date<>'')) or (Length(kj)<Length(ki)) then
+            begin                                        { keep the one with date / without the headline }
+              m[j].ra:=m[i].ra; m[i]:=m[j]; ki:=kj;
+            end;""", """            if ((m[i].date='') and (m[j].date<>'')) or (Length(kj)<Length(ki)) then
+            begin                                        { keep the one with date / without the headline }
+              if m[j].date='' then m[j].date:=m[i].date;  {4.1.66: the date stays}
+              m[j].ra:=m[i].ra; m[i]:=m[j]; ki:=kj;
+            end
+            else if m[i].date='' then m[i].date:=m[j].date;""", s)
+save(f, s)
+
+# -- 7: homeworld slices: info in the panel, name typed there (Ctrl-K), the
+#    homeworld chosen by hand (Ctrl-L: the planets by their distance)
+f = 'vpa/vpa2.pas'; s = load(f)
+s = lit(f, """      SecLab   : array [0..30] of string[20];         {4.1.42: names the player gave}""",
+"""      SecLab   : array [0..30] of string[20];         {4.1.42: names the player gave}
+      SecSet   : array [0..30] of int;                {4.1.66: homeworld set by hand (Ctrl-L), 0 = the guess}
+      SecPanK  : int;                                 {4.1.66: the slice shown in the panel + 1, 0 none}""", s)
+s = lit(f, """    for k:=0 to 30 do SecLab[k]:='';""", """    for k:=0 to 30 do begin SecLab[k]:=''; SecSet[k]:=0 end;""", s)
+s = lit(f, """      Val(Copy(l,1,p-1),k,code);
+      if (code=0) and (k>=1) and (k<=30) then SecLab[k]:=Copy(l,p+1,20);""", """      if (Length(l)>2) and (UpCase(l[1])='H') and (UpCase(l[2])='W') then                {4.1.66: hw<slice>=planet}
+      begin
+        Val(Copy(l,3,p-3),k,code);
+        if (code=0) and (k>=1) and (k<=30) then begin Val(Copy(l,p+1,6),SecSet[k],code); if code<>0 then SecSet[k]:=0 end;
+        Continue;
+      end;
+      Val(Copy(l,1,p-1),k,code);
+      if (code=0) and (k>=1) and (k<=30) then SecLab[k]:=Copy(l,p+1,20);""", s)
+s = lit(f, """    for k:=1 to 30 do
+      if SecLab[k]<>'' then WriteLn(t,k,'=',SecLab[k]);""", """    for k:=1 to 30 do
+      if SecLab[k]<>'' then WriteLn(t,k,'=',SecLab[k]);
+    for k:=1 to 30 do                                  {4.1.66: homeworlds set by hand}
+      if SecSet[k]>0 then WriteLn(t,'hw',k,'=',SecSet[k]);""", s)
+s = lit(f, """      SecHW[k]:=best;
+    end;
+    SecOK:=Yes;""", """      SecHW[k]:=best;
+      if (SecSet[k]>0) and (SecSet[k]<=NUM_PLANETS) then SecHW[k]:=SecSet[k];   {4.1.66: set by hand}
+    end;
+    SecOK:=Yes;""", s)
+s = lit(f, """        if k=0 then SC(LightGreen) else SC(LightRed);
+        if k=0 then DrawWCircle(xx,yy,r) else DashDotWCircle(xx,yy,r);""", """        if k=0 then SC(LightGreen) else SC(LightRed);
+        if (k=0) or (SecSet[k]>0) then DrawWCircle(xx,yy,r) else DashDotWCircle(xx,yy,r);   {4.1.66: set by hand - solid}""", s)
+
+# the slice at a point (in its 81 ly circle), its texts, the panel
+s = lit(f, """{4.1.42: Ctrl-K - the player names the slice under the cursor}
+procedure SecLabel;""", """{4.1.66: the slice whose homeworld circle (81 ly) holds the point, -1 none }
+function SecAtPoint (ax,ay:int) : int;
+  var k : int;
+      hx,hy,step : double;
+  begin
+    SecAtPoint:=-1;
+    if not SecDone then SecCompute;
+    if not SecOK then Exit;
+    step:=2*Pi/SecN;
+    for k:=0 to SecN-1 do
+    begin
+      if SecHW[k]>0 then begin hx:=TTurn^.data^.xyplan[SecHW[k],1]; hy:=TTurn^.data^.xyplan[SecHW[k],2] end
+      else begin hx:=SecCX+SecR0*Cos(SecA0+k*step); hy:=SecCY+SecR0*Sin(SecA0+k*step) end;
+      if Sqr(ax-hx)+Sqr(ay-hy)<=81.0*81 then begin SecAtPoint:=k; Exit end;
+    end;
+  end;
+
+function SecName (k:int) : string;          {4.1.66: "+2", "-1", "you"}
+  begin
+    if k=0 then SecName:='you'
+    else if k<=SecN div 2 then SecName:='+'+NStr0(k)
+    else SecName:='-'+NStr0(SecN-k);
+  end;
+
+{4.1.66: the panel on the right for slice k }
+procedure SecPanel (k:int);
+  var rn,src : string;
+      who : array [0..30] of int;
+      p : int;
+  begin
+    PanClear;
+    PanLine(Yellow,'Slice '+SecName(k));
+    if k>0 then
+    begin
+      rn:=''; src:='';
+      if SecLab[k]<>'' then begin rn:=SecLab[k]; src:='your name' end
+      else begin
+        rn:=SecMarkRace(k);
+        if rn<>'' then src:='map marker'
+        else begin
+          SecOwners(who);
+          if who[k]>0 then begin rn:=RaceName[who[k]]; Trim(rn); rn:=rn+'?'; src:='seen most' end;
+        end;
+      end;
+      if rn<>'' then PanLine(White,rn) else PanLine(DarkGray,'race unknown');
+      if src<>'' then PanLine(DarkGray,'('+src+')');
+    end;
+    p:=SecHW[k];
+    if p>0 then
+    begin
+      PanLine(LightGray,'HW: planet '+NStr0(p));
+      if k=0 then PanLine(DarkGray,'(your homeworld)')
+      else if SecSet[k]>0 then PanLine(LightGreen,'(set by hand)')
+      else PanLine(DarkGray,'(a guess)');
+    end
+    else PanLine(DarkGray,'HW: not found');
+    if k>0 then
+    begin
+      PanLine(LightGray,'Ctrl-K: name');
+      PanLine(LightGray,'Ctrl-L: homeworld');
+    end;
+  end;
+
+{4.1.66: from MouseMove - the panel follows the pointer on layer B }
+procedure SecHover;
+  var ax,ay,k : int;
+  begin
+    if not (Addon.NU and NuShowB) or (lock<>0) or WebChoosing then
+    begin
+      if SecPanK>0 then begin PanClear; SecPanK:=0 end;
+      Exit;
+    end;
+    Scr2Abs(MouseX,MouseY,ax,ay);
+    k:=SecAtPoint(ax,ay);
+    if k+1=SecPanK then Exit;
+    SecPanK:=k+1;
+    if k<0 then PanClear else SecPanel(k);
+  end;
+
+{4.1.66: Ctrl-L - the homeworld of the slice under the pointer by hand: the
+  planets by their distance from the centre, arrows choose, Enter sets, Del
+  back to the guess, Esc }
+procedure SecChooseHW;
+  const NMax = 60;
+  var ax,ay,k,i,j,n,cur,top,xx,yy : int;
+      cx,cy,step,d : double;
+      pl : array [1..NMax] of int;
+      dd : array [1..NMax] of double;
+      kk : word;
+      ti : int; td : double;
+  begin
+    Scr2Abs(MouseX,MouseY,ax,ay);
+    k:=SecAtPoint(ax,ay);
+    if k<=0 then Exit;
+    step:=2*Pi/SecN;
+    if SecHW[k]>0 then begin cx:=TTurn^.data^.xyplan[SecHW[k],1]; cy:=TTurn^.data^.xyplan[SecHW[k],2] end
+    else begin cx:=SecCX+SecR0*Cos(SecA0+k*step); cy:=SecCY+SecR0*Sin(SecA0+k*step) end;
+    n:=0;
+    for i:=1 to NUM_PLANETS do
+      with TTurn^.data^ do
+        if (xyplan[i,1]>=0) and not NuPlanetoid(i) then
+        begin
+          d:=Sqrt(Sqr(xyplan[i,1]-cx)+Sqr(xyplan[i,2]-cy));
+          if d>200 then Continue;
+          if n<NMax then inc(n) else if d>=dd[n] then Continue;
+          pl[n]:=i; dd[n]:=d;
+          j:=n;
+          while (j>1) and (dd[j-1]>dd[j]) do
+          begin ti:=pl[j]; pl[j]:=pl[j-1]; pl[j-1]:=ti; td:=dd[j]; dd[j]:=dd[j-1]; dd[j-1]:=td; dec(j) end;
+        end;
+    if n=0 then Exit;
+    cur:=1; top:=1;
+    repeat
+      DrawMap(Yes);
+      SetViewPort(0,0,479,479,ClipOn);
+      Abs2Scr(TTurn^.data^.xyplan[pl[cur],1],TTurn^.data^.xyplan[pl[cur],2],xx,yy);
+      SetColor(White);
+      Circle(xx,yy,7);
+      DrawWCircle(xx,yy,81*ratio2 div ratio1);
+      SetViewPort(0,0,639,479,ClipOn);
+      PanClear;
+      PanLine(Yellow,'Slice '+SecName(k)+': homeworld');
+      if cur<top then top:=cur;
+      if cur>top+9 then top:=cur-9;
+      for i:=top to Min(n,top+9) do
+        PanLine(IIF(i=cur,White,DarkGray),NStr0(pl[i])+'  '+NStr0(Round(dd[i]))+' ly'+Copy(' *',1,2*Ord(pl[i]=SecSet[k])));
+      PanLine(LightGray,'Up/Down: planet');
+      PanLine(LightGray,'Enter: homeworld');
+      PanLine(LightGray,'Del: the guess');
+      PanLine(LightGray,'Esc: back');
+      kk:=ReadKey;
+      case kk of
+        $4800 : if cur>1 then dec(cur);
+        $5000 : if cur<n then inc(cur);
+        $4900 : cur:=Max(1,cur-10);
+        $5100 : cur:=Min(n,cur+10);
+      end;
+    until (kk=13) or (kk=27) or (kk=$5300);
+    if kk<>27 then
+    begin
+      if kk=13 then SecSet[k]:=pl[cur] else SecSet[k]:=0;
+      SecLabSave;
+      SecDone:=No;
+    end;
+    SecPanK:=0;
+    PanClear;
+  end;
+
+{4.1.42: Ctrl-K - the player names the slice under the cursor}
+procedure SecLabel;""", s)
+# Ctrl-K: the name typed in the panel
+s = lit(f, """    if k<=SecN div 2 then s:='+'+NStr0(k) else s:='-'+NStr0(SecN-k);
+    OutTextXY(4,466,'Slice '+s+' - name (empty: automatic):');
+    s:=GetStrMore(4+38*8,466,16,SecLab[k]);
+    if GetStrKey=27 then begin Clear(0,464,479,479); Exit end;""", """    Clear(0,464,479,479);
+    SecPanel(k);                                   {4.1.66: typed in the panel on the right}
+    PanLine(Yellow,'Name (empty: auto):');
+    s:=GetStrMore(MX0,PanY,16,SecLab[k]);
+    SecPanK:=0;
+    if GetStrKey=27 then begin PanClear; Exit end;""", s)
+s = lit(f, """    glx:=0; gly:=0;
+    WriteCoord;
+    if dline then DrawDistLine;""", """    glx:=0; gly:=0;
+    WriteCoord;
+    SecHover;                           {4.1.66: layer B - the slice in the panel}
+    if dline then DrawDistLine;""", s)
+s = lit(f, """{^k}    11      : if Addon.NU and NuShowB then begin SecLabel; MouseMove; DrawMap(Yes) end;   {4.1.42}""",
+"""{^k}    11      : if Addon.NU and NuShowB then begin SecLabel; MouseMove; DrawMap(Yes) end;   {4.1.42}
+{^l}    12      : if Addon.NU and NuShowB then begin SecChooseHW; DrawMap(Yes); MouseMove end;   {4.1.66}""", s)
+save(f, s)
+
+# -- 8: the race of a slice from the foreign ships seen (all turns of the
+#    database, each ship the first time it was seen)
+f = 'vpa/vpa2.pas'; s = load(f)
+s = lit(f, """      SecPanK  : int;                                 {4.1.66: the slice shown in the panel + 1, 0 none}""",
+"""      SecPanK  : int;                                 {4.1.66: the slice shown in the panel + 1, 0 none}
+      SecEvOK  : boolean;                             {4.1.66: the evidence of the ships seen is computed}
+      SecNoAuto: boolean;                             {4.1.66: VPA64SECTn.INI auto=0 - no guess from ships}
+      SecEv    : array [0..30,1..11] of double;       {4.1.66: weight of each race in each slice}
+      SecEvT   : array [0..30,1..11] of int;          {4.1.66: first turn a ship of it was seen there}
+      SecEvH   : array [0..30,1..11] of int;          {4.1.66: its hull}""", s)
+s = lit(f, """    for k:=0 to 30 do begin SecLab[k]:=''; SecSet[k]:=0 end;""",
+"""    for k:=0 to 30 do begin SecLab[k]:=''; SecSet[k]:=0 end;
+    SecNoAuto:=No;""", s)
+s = lit(f, """      if (Length(l)>2) and (UpCase(l[1])='H') and (UpCase(l[2])='W') then""",
+"""      if (Copy(l,1,5)='auto=') or (Copy(l,1,5)='AUTO=') then begin SecNoAuto:=(Copy(l,6,1)='0'); Continue end;   {4.1.66}
+      if (Length(l)>2) and (UpCase(l[1])='H') and (UpCase(l[2])='W') then""", s)
+s = lit(f, """    for k:=1 to 30 do                                  {4.1.66: homeworlds set by hand}
+      if SecSet[k]>0 then WriteLn(t,'hw',k,'=',SecSet[k]);""", """    for k:=1 to 30 do                                  {4.1.66: homeworlds set by hand}
+      if SecSet[k]>0 then WriteLn(t,'hw',k,'=',SecSet[k]);
+    if SecNoAuto then WriteLn(t,'auto=0');""", s)
+s = lit(f, """procedure DrawSectors (erase:boolean);   {4.1.40: Shift-B}""",
+"""{4.1.66: the initials of a hull: Lizard Class Cruiser - LCC }
+function HullShort (h:int) : string;
+  var s,r : string;
+      i : int;
+  begin
+    r:='';
+    if (h<1) or (h>NUM_HULLS) then begin HullShort:='?'; Exit end;
+    s:=' '+Hulls[h].name;
+    for i:=2 to Length(s) do
+      if (s[i-1]=' ') and (s[i]<>' ') and (Length(r)<4) then r:=r+UpCase(s[i]);
+    HullShort:=r;
+  end;
+
+{4.1.66: which race came from which slice - every foreign ship the first time
+  it was seen (all turns in the database). A ship seen in turn t can be at
+  most 81 ly x t from its homeworld; the nearer and the earlier, the more it
+  counts. }
+procedure SecEvidence;
+  var t : tptr;
+      i,k,r,h,tu : int;
+      seen : array [1..NUM_SHIPS] of byte;
+      hx,hy,d,lim,w,step : double;
+      loaded : boolean;
+  begin
+    SecEvOK:=Yes;
+    FillChar(SecEv,SizeOf(SecEv),0);
+    FillChar(SecEvT,SizeOf(SecEvT),0);
+    FillChar(SecEvH,SizeOf(SecEvH),0);
+    if SecNoAuto or not SecOK then Exit;
+    FillChar(seen,SizeOf(seen),0);
+    step:=2*Pi/SecN;
+    t:=TRoot;
+    while t<>nil do
+    begin
+      loaded:=No;
+      if t^.data=nil then loaded:=LoadTurnData(t);
+      if t^.data<>nil then
+        for i:=1 to NUM_SHIPS do
+          with t^.data^ do
+            if (ship[i]<>nil) and (ship[i]^.owner>=1) and (ship[i]^.owner<=11) and (ship[i]^.owner<>player)
+               and (ship[i]^.when=t^.turn) and (seen[i]<>ship[i]^.owner) then
+            begin
+              seen[i]:=ship[i]^.owner;
+              r:=ship[i]^.owner; h:=ship[i]^.hull; tu:=t^.turn; if tu<1 then tu:=1;
+              lim:=81.0*tu+81;
+              for k:=1 to SecN-1 do
+              begin
+                if SecHW[k]>0 then begin hx:=xyplan[SecHW[k],1]; hy:=xyplan[SecHW[k],2] end
+                else begin hx:=SecCX+SecR0*Cos(SecA0+k*step); hy:=SecCY+SecR0*Sin(SecA0+k*step) end;
+                d:=Sqrt(Sqr(ship[i]^.x-hx)+Sqr(ship[i]^.y-hy));
+                if d>=lim then Continue;
+                w:=(1-d/lim)/tu;
+                SecEv[k,r]:=SecEv[k,r]+w;
+                if (SecEvT[k,r]=0) or (tu<SecEvT[k,r]) then begin SecEvT[k,r]:=tu; SecEvH[k,r]:=h end;
+              end;
+            end;
+      if loaded and (t<>TEnd) and (t<>TTurn) then DisposeTurnData(t);
+      t:=t^.next;
+    end;
+  end;
+
+{4.1.66: the race the ships point to for slice k: "Lizards? T7 LCC", '' none }
+function SecEvText (k:int; var rn:string) : boolean;
+  var r,best : int;
+      tot : double;
+      s : string;
+  begin
+    SecEvText:=No; rn:='';
+    if not SecEvOK then SecEvidence;
+    if (k<1) or (k>30) then Exit;
+    best:=0; tot:=0;
+    for r:=1 to 11 do
+    begin
+      tot:=tot+SecEv[k,r];
+      if (SecEv[k,r]>0) and ((best=0) or (SecEv[k,r]>SecEv[k,best])) then best:=r;
+    end;
+    if best=0 then Exit;
+    s:=RaceName[best]; Trim(s);
+    rn:=s+'? T'+NStr0(SecEvT[k,best])+' '+HullShort(SecEvH[k,best]);
+    SecEvText:=Yes;
+  end;
+
+procedure DrawSectors (erase:boolean);   {4.1.40: Shift-B}""", s)
+# the label on the map: own name > marker > the ships seen > the race seen most
+s = lit(f, """      if k>0 then rn:=SecMarkRace(k);              {4.1.41: your map marker decides}
+      if rn<>'' then t:=t+' '+rn
+      else if (k>0) and (who[k]>0) then            {4.1.41: else the race seen most there}""",
+"""      if k>0 then rn:=SecMarkRace(k);              {4.1.41: your map marker decides}
+      if rn<>'' then t:=t+' '+rn
+      else if (k>0) and SecEvText(k,rn) then t:=t+' '+rn     {4.1.66: the ships seen}
+      else if (k>0) and (who[k]>0) then            {4.1.41: else the race seen most there}""", s)
+s = lit(f, """        rn:=SecMarkRace(k);
+        if rn<>'' then src:='map marker'
+        else begin""", """        rn:=SecMarkRace(k);
+        if rn<>'' then src:='map marker'
+        else if SecEvText(k,rn) then src:='first ship seen'
+        else begin""", s)
+s = lit(f, """      if (SecSet[k]>0) and (SecSet[k]<=NUM_PLANETS) then SecHW[k]:=SecSet[k];   {4.1.66: set by hand}
+    end;
+    SecOK:=Yes;""", """      if (SecSet[k]>0) and (SecSet[k]<=NUM_PLANETS) then SecHW[k]:=SecSet[k];   {4.1.66: set by hand}
+    end;
+    SecOK:=Yes;
+    SecEvOK:=No;                                 {4.1.66: computed again when needed}""", s)
+save(f, s)
+
+f = 'vpa/vpadata.pas'; s = load(f)
+s = lit(f, """procedure NewTurnData (t:tptr);
+procedure SetTurn (t:int);""", """procedure NewTurnData (t:tptr);
+procedure DisposeTurnData (t:tptr);    {4.1.66: in the interface}
+procedure SetTurn (t:int);""", s)
+save(f, s)
+f = 'vpa/vpadata.pas'; s = load(f)
+s = lit(f, "Version = '4.1.65';", "Version = '4.1.66';", s)
+save(f, s)
+
+# ==== 4.1.67: DBGetBlock crashed at a new turn (fpos = end of the file) ====
+f = 'vpa/vpadata.pas'; s = load(f)
+s = lit(f, """    Assign(f,addir+dbname);
+    {$I-} Reset(f,1); {$I+}
+    if IOResult<>0 then Exit;
+    Seek(f,t^.fpos);
+    BlockRead(f,tb,SizeOf(tb));
+    if (IOResult<>0) or (tb.tag<>T_TAG) then begin Close(f); if IOResult<>0 then ; Exit end;
+    fend:=t^.fpos+SizeOf(tb)+tb.size;
+    while FilePos(f)+SizeOf(b)<=fend do
+    begin
+      BlockRead(f,b,SizeOf(b));
+      if (IOResult<>0) or (b.size<0) then Break;""",
+"""    Assign(f,addir+dbname);
+    {$I-} Reset(f,1); {$I+}
+    if IOResult<>0 then Exit;
+    {$I-}
+    if t^.fpos+SizeOf(tb)>FileSize(f) then begin Close(f); if IOResult<>0 then ; Exit end;   {4.1.67: turn not saved yet}
+    Seek(f,t^.fpos);
+    BlockRead(f,tb,SizeOf(tb));
+    if (IOResult<>0) or (tb.tag<>T_TAG) or (tb.size<0) then begin Close(f); if IOResult<>0 then ; Exit end;
+    fend:=t^.fpos+SizeOf(tb)+tb.size;
+    if fend>FileSize(f) then fend:=FileSize(f);
+    while FilePos(f)+SizeOf(b)<=fend do
+    begin
+      BlockRead(f,b,SizeOf(b));
+      if (IOResult<>0) or (b.size<0) or (FilePos(f)+b.size>fend) then Break;""", s)
+s = lit(f, """        if size>0 then begin GetMem(p,size); BlockRead(f,p^,size) end;
+        DBGetBlock:=(IOResult=0);
+        Break;
+      end;
+      Seek(f,FilePos(f)+b.size);
+    end;
+    Close(f);
+    if IOResult<>0 then ;""",
+"""        if size<0 then Break;
+        if size>0 then begin GetMem(p,size); BlockRead(f,p^,size) end;
+        DBGetBlock:=(IOResult=0);
+        Break;
+      end;
+      Seek(f,FilePos(f)+b.size);
+    end;
+    Close(f);
+    {$I+}
+    if IOResult<>0 then ;""", s)
+s = lit(f, "Version = '4.1.66';", "Version = '4.1.67';", s)
+save(f, s)
+
+# ==== 4.1.67: game without supplies - the simulation keeps them as MC ====
+f = 'vpa/simul.pas'; s = load(f)
+s = lit(f, """    { the own ships after the turn }
+    for i:=1 to NUM_SHIPS do""", """    if ADDON.NUNS then          {4.1.67: no supplies in this game - NU pays MC}
+    begin
+      for p:=1 to NUM_PLANETS do
+        if (w^.planet[p]<>nil) and (w^.planet[p]^.owner=player) then
+          with w^.planet[p]^ do
+            if supplies>0 then begin inc(funds,supplies); supplies:=0 end;
+      for i:=1 to NUM_SHIPS do
+        if (w^.ship[i]<>nil) and (w^.ship[i]^.owner=player) then
+          with w^.ship[i]^ do
+            if Sup>0 then begin inc(credits,Sup); Sup:=0 end;
+    end;
+
+    { the own ships after the turn }
+    for i:=1 to NUM_SHIPS do""", s)
+save(f, s)
+
+# ==== 4.1.67: every own Common Mistakes check can be switched off ====
+f = 'vpa/vpa4.pas'; s = load(f)
+s = lit(f, "   radiation,wormhole : boolean; {4.1.14}\n",
+           "   radiation,wormhole : boolean; {4.1.14}\n   seen,psweep,hypwell,interd : boolean; {4.1.67}\n", s)
+s = lit(f, "   ini_add(ini_file_cmistakes,'Ships','S-Glorytrg','',ini_size_boolinv,@CMistakes.trg);   \n",
+           "   ini_add(ini_file_cmistakes,'Ships','S-Glorytrg','',ini_size_boolinv,@CMistakes.trg);   \n"
+           "   ini_add(ini_file_cmistakes,'Ships','S-IonStorm','',ini_size_boolinv,@CMistakes.ion);   {4.1.67: was Setup and never asked}\n"
+           "   ini_add(ini_file_cmistakes,'Ships','S-Seen','',ini_size_boolinv,@CMistakes.seen);      {4.1.67}\n"
+           "   ini_add(ini_file_cmistakes,'Ships','S-HypWell','',ini_size_boolinv,@CMistakes.hypwell); {4.1.67}\n"
+           "   ini_add(ini_file_cmistakes,'Ships','S-Interd','',ini_size_boolinv,@CMistakes.interd);   {4.1.67}\n"
+           "", s)
+s = lit(f, "@CMistakes.planetoid); {4.1.2}\n", "@CMistakes.planetoid); {4.1.2}\n   ini_add(ini_file_cmistakes,'Planets','P-Sweep','',ini_size_boolinv,@CMistakes.psweep);  {4.1.67}\n", s)
+s = lit(f, "   ini_add(ini_file_cmistakes,'Setup','S-IonStorm','',ini_size_bool,@CMistakes.ion);   \n", "", s)
+s = lit(f, "                  if ADDON.NU and (defense<16) and (colonists>0) and       {4.1.42: sensor sweep of a near enemy ship}",
+           "                  if ADDON.NU and (not CMistakes.psweep) and (defense<16) and (colonists>0) and       {4.1.42: sensor sweep of a near enemy ship}", s)
+s = lit(f, "                if IonDragAt(x,y,1,idr) then begin\n                  if IonFixed",
+           "                if CMistakes.ion then idr.volt:=0 else                 {4.1.67: switch S-IonStorm}\n                if IonDragAt(x,y,1,idr) then begin\n                  if IonFixed", s)
+s = lit(f, "                else if (warp>0) and ((wx<>0) or (wy<>0)) and (Abs(wx)<5000)",
+           "                else if (not CMistakes.ion) and (warp>0) and ((wx<>0) or (wy<>0)) and (Abs(wx)<5000)", s)
+s = lit(f, "                if NuHypWellMiss(i)>0 then ", "                if (not CMistakes.hypwell) and (NuHypWellMiss(i)>0) then ", s)
+s = lit(f, "                if ADDON.NU and (EnemySeesShip(i)<>0) then ", "                if ADDON.NU and (not CMistakes.seen) and (EnemySeesShip(i)<>0) then ", s)
+s = lit(f, "                if InterdictInfo(i,itx,itc) and (itc<>LightGreen) then ", "                if (not CMistakes.interd) and InterdictInfo(i,itx,itc) and (itc<>LightGreen) then ", s)
+save(f, s)
+
+# ==== 4.1.67: start screen - all texts centred, version underlined, 64-bit credit ====
+f = 'vpa/vpainit.pas'; s = load(f)
+s = lit(f, """    SetColor(LightMagenta);
+    OutTextXY(MX0+3*8+4,20*8,'VGA PLANETS');
+    OutTextXY(MX0+2*8,22*8,'ASSISTANT '+Version);
+    SetLineStyle(SolidLn,0,NormWidth);
+    Line(MX0+3*8+4,21*8,MX0+3*8+4+11*8-2,21*8);
+    Line(MX0+2*8,23*8,MX0+2*8+14*8-2,23*8);
+    SetColor(Cyan);
+    OutTextXY(MX0,26*8,   'Copyright (c) 1998');
+    OutTextXY(MX0,26*8+12,' by Alex V. Ivlev');
+    OutTextXY(MX0,26*8+30, '  (c) 2002-2023');
+    OutTextXY(MX0,26*8+42, '    VPA Group');
+    if (PHOST) then s:='P' else s:='T';
+    if (Addon.NU) then s:='NU';
+    OutTextXY(MX0,29*8+42, '  Playing '+s+'-Host');
+    {$IFDEF VPA510} OutTextXY(MX0,30*8+42, 'using '+NStr0(NUM_PLANETS)+' planets'); {$ENDIF}
+    SetColor(Blue);
+    OutTextXY(MX0,46*8,'  VGA Planets game');
+    OutTextXY(MX0,47*8,'       was created');
+    OutTextXY(MX0,48*8,'   by Tim Wisseman');
+    OutTextXY(MX0,49*8,'     (c) 1991-1998');""",
+"""    SetColor(LightMagenta);                      {4.1.67: all centred}
+    StartC(20*8,'VGA PLANETS');
+    StartC(22*8,'ASSISTANT '+Version);
+    SetLineStyle(SolidLn,0,NormWidth);
+    StartL(21*8,'VGA PLANETS');
+    StartL(23*8,'ASSISTANT '+Version);
+    SetColor(Cyan);
+    StartC(26*8,   'Copyright (c) 1998');
+    StartC(26*8+12,'by Alex V. Ivlev');
+    StartC(26*8+30,'(c) 2002-2023');
+    StartC(26*8+42,'VPA Group');
+    StartC(26*8+60,'64-bit rewrite');
+    StartC(26*8+72,'2026');
+    StartC(26*8+84,'by Steffen Frey');
+    if (PHOST) then s:='P' else s:='T';
+    if (Addon.NU) then s:='NU';
+    StartC(26*8+108,'Playing '+s+'-Host');
+    {$IFDEF VPA510} StartC(26*8+120,'using '+NStr0(NUM_PLANETS)+' planets'); {$ENDIF}
+    SetColor(Blue);
+    StartC(46*8,'VGA Planets game');
+    StartC(47*8,'was created');
+    StartC(48*8,'by Tim Wisseman');
+    StartC(49*8,'(c) 1991-1998');""", s)
+s = lit(f, "procedure OpenGraph;\n", """{ 4.1.67: start screen texts centred in the right panel }
+procedure StartC (y:int; const t:string);
+  begin
+    OutTextXY(MX0+(640-MX0-Length(t)*8) div 2,y,t);
+  end;
+
+procedure StartL (y:int; const t:string);
+  var x : int;
+  begin
+    x:=MX0+(640-MX0-Length(t)*8) div 2;
+    Line(x,y,x+Length(t)*8-2,y);
+  end;
+
+procedure OpenGraph;
+""", s)
+save(f, s)
+f = 'vpa/simul.pas'; s = load(f)
+s = lit(f, """    SetColor(Yellow);
+    if StartHint=1 then OutTextXY(MX0,32*8+42,' Sim plan: Alt-S')
+    else OutTextXY(MX0,32*8+42,' Changes:  Alt-S');""", """    SetColor(Yellow);                      {4.1.67: centred, below the credits}
+    if StartHint=1 then OutTextXY(MX0+(640-MX0-15*8) div 2,26*8+138,'Sim plan: Alt-S')
+    else OutTextXY(MX0+(640-MX0-14*8) div 2,26*8+138,'Changes: Alt-S');""", s)
+save(f, s)
+
+# ==== 4.1.68: super refit knows torpedo 11 (Quantum, planets.nu) ====
+f = 'vpa/building.pas'; s = load(f)
+s = lit(f, """              for k:=10 downto 1 do 
+              if (lbase^.LL[k] >= Hulls[Hull].launchers) then begin""", """              for k:=11 downto 1 do              {4.1.68: 11 = Quantum (planets.nu)}
+              if (lbase^.LL[k] >= Hulls[Hull].launchers) then begin""", s)
+save(f, s)
+f = 'vpa/vpadata.pas'; s = load(f)
+s = lit(f, "Version = '4.1.67';", "Version = '4.1.68';", s)
+save(f, s)
+
+# ==== 4.1.68: the game is over - final standings, a cup when you won ====
+f = 'vpa/simul.pas'; s = load(f)
+s = lit(f, "procedure DrawStartHint;\nprocedure SimComparePage", "procedure DrawStartHint;\nfunction  GameOverScreen : boolean;   { 4.1.68: Yes = it was shown }\nprocedure SimComparePage", s)
+s = lit(f, "uses StrF, ptcgraph, Screen, Keyboard, Mouse, Building, ExtFeat, VCS, VPA2, VPA3;",
+           "uses StrF, ptcgraph, Screen, Keyboard, Mouse, Building, ExtFeat, VCS, VPA2, VPA3, NuGame;", s)
+s = lit(f, "function SimStart : boolean;\n  var n,dirty,k : int;", r"""{ 4.1.68: planets.nu says the game is finished, the win condition "all
+  planets" is reached, or (every host) all the others have neither planets
+  nor ships left while they had some at the start: the final standings,
+  with a cup for the winner }
+function GameOverScreen : boolean;
+  var r,i,j,n,np,cx,cy,y : int;
+      pl,sh,ml : array [1..11] of longint;
+      ord_ : array [1..11] of int;
+      alive : array [1..11] of boolean;
+      won,over,others : boolean;
+      s,t : string;
+      kk : word;
+  function Pad (const a:string; w:int) : string;
+    var b : string;
+    begin b:=a; while Length(b)<w do b:=b+' '; Pad:=b end;
+  function Win (r:int) : int;            { the winners of planets.nu first }
+    begin
+      Win:=0;
+      if Addon.NU and (NuWinners<>'') and (Pos(','+NStr0(r)+',',NuWinners)>0) then Win:=1;
+    end;
+  function LPad (const a:string; w:int) : string;
+    var b : string;
+    begin b:=a; while Length(b)<w do b:=' '+b; LPad:=b end;
+  begin
+    GameOverScreen:=No;
+    if (TTurn=nil) or (TRoot=nil) or (player<1) or (player>11) then Exit;
+    for r:=1 to 11 do
+    begin
+      if Addon.NU and NuHasScore then
+      begin
+        pl[r]:=NuScore[r,1]; sh[r]:=NuScore[r,3]+NuScore[r,4]; ml[r]:=NuScore[r,5];
+      end
+      else begin
+        pl[r]:=TTurn^.score[r][1]; sh[r]:=TTurn^.score[r][2]+TTurn^.score[r][3]; ml[r]:=0;
+      end;
+      alive[r]:=(TRoot^.score[r][1]>0) or (pl[r]>0) or (sh[r]>0);
+    end;
+    over:=No;
+    if Addon.NU and NuInfo then
+    begin
+      if NuStatus=3 then over:=Yes;
+      np:=NuSetInt('numplanets');
+      if (NuWinCond=5) and (np>0) and (pl[player]>=np) then over:=Yes;
+    end;
+    others:=No;
+    for r:=1 to 11 do
+      if (r<>player) and (TRoot^.score[r][1]>0) then others:=Yes;
+    if others and ((pl[player]>0) or (sh[player]>0)) then
+    begin
+      j:=0;
+      for r:=1 to 11 do
+        if (r<>player) and ((pl[r]>0) or (sh[r]>0)) then inc(j);
+      if j=0 then over:=Yes;
+    end;
+    if not over then Exit;
+    n:=0;
+    for r:=1 to 11 do
+      if alive[r] then begin inc(n); ord_[n]:=r end;
+    for i:=1 to n-1 do
+      for j:=i+1 to n do
+        if (Win(ord_[j])>Win(ord_[i])) or ((Win(ord_[j])=Win(ord_[i])) and
+           ((pl[ord_[j]]>pl[ord_[i]]) or ((pl[ord_[j]]=pl[ord_[i]]) and
+           (ml[ord_[j]]+sh[ord_[j]]>ml[ord_[i]]+sh[ord_[i]])))) then
+        begin r:=ord_[i]; ord_[i]:=ord_[j]; ord_[j]:=r end;
+    if Addon.NU and (NuWinners<>'') then won:=Pos(','+NStr0(player)+',',NuWinners)>0
+    else won:=(n>0) and (ord_[1]=player);
+    SetViewPort(0,0,639,479,ClipOn);
+    Clear(0,0,639,479);
+    cx:=320; cy:=24;
+    if won then
+    begin                                   { the cup: bowl, handles, stem, foot, laurel }
+      SetColor(Yellow);
+      Ellipse(cx,cy+6,0,360,44,7);
+      Line(cx-44,cy+6,cx-36,cy+50); Line(cx+44,cy+6,cx+36,cy+50);
+      Ellipse(cx,cy+50,180,360,36,26);
+      Ellipse(cx-44,cy+26,90,270,14,16);
+      Ellipse(cx+44,cy+26,270,360,14,16); Ellipse(cx+44,cy+26,0,90,14,16);
+      Line(cx-6,cy+76,cx-6,cy+96); Line(cx+6,cy+76,cx+6,cy+96);
+      Line(cx-26,cy+96,cx+26,cy+96); Line(cx-30,cy+108,cx+30,cy+108);
+      Line(cx-26,cy+96,cx-30,cy+108); Line(cx+26,cy+96,cx+30,cy+108);
+      SetFillStyle(SolidFill,Yellow);
+      FloodFill(cx,cy+40,Yellow);
+      SetColor(Green);
+      for i:=0 to 5 do
+      begin
+        Ellipse(cx-74-i*3,cy+90-i*16,0,360,7,4);
+        Ellipse(cx+74+i*3,cy+90-i*16,0,360,7,4);
+      end;
+      SetColor(LightGreen);
+      Arc(cx-20,cy+60,110,230,80);
+      Arc(cx+20,cy+60,310,360,80); Arc(cx+20,cy+60,0,70,80);
+    end;
+    SetTextStyle(DefaultFont,HorizDir,3);
+    if won then begin SetColor(Yellow); t:='VICTORY IS YOURS!' end
+    else begin SetColor(LightRed); t:='GAME OVER' end;
+    OutTextXY(cx-Length(t)*12,150,t);
+    SetTextStyle(DefaultFont,HorizDir,1);
+    SetColor(White);
+    if won then t:='Congratulations - you have won this game!'
+    else begin
+      s:=RaceName[ord_[1]]; Trim(s);
+      t:='The winner: '+s;
+    end;
+    OutTextXY(cx-Length(t)*4,188,t);
+    SetColor(LightGray);
+    t:='Turn '+NStr0(TTurn^.turn)+' - final standings';
+    OutTextXY(cx-Length(t)*4,202,t);
+    y:=230;
+    SetColor(Cyan);
+    if Addon.NU and NuHasScore then t:=Pad('Rank',6)+Pad('Race',22)+LPad('Planets',8)+LPad('Military',12)
+    else t:=Pad('Rank',6)+Pad('Race',22)+LPad('Planets',8)+LPad('Ships',12);
+    OutTextXY(cx-24*8,y,t);
+    Line(cx-24*8,y+10,cx+24*8,y+10);
+    for i:=1 to n do
+    begin
+      r:=ord_[i];
+      y:=y+16;
+      if y>440 then Break;
+      if r=player then SetColor(White) else SetColor(LightGray);
+      s:=RaceName[r]; Trim(s);
+      if Addon.NU and NuHasScore then t:=Pad(NStr0(i),6)+Pad(Copy(s,1,21),22)+LPad(NStr0(pl[r]),8)+LPad(NStr0(ml[r]),12)
+      else t:=Pad(NStr0(i),6)+Pad(Copy(s,1,21),22)+LPad(NStr0(pl[r]),8)+LPad(NStr0(sh[r]),12);
+      OutTextXY(cx-24*8,y,t);
+    end;
+    SetColor(DarkGray);
+    t:='Press any key';
+    OutTextXY(cx-Length(t)*4,462,t);
+    kk:=ReadKey;
+    Clear(0,0,639,479);
+    DrawRightScreen;
+    DrawMap(Yes);
+    GameOverScreen:=Yes;
+  end;
+
+function SimStart : boolean;
+  var n,dirty,k : int;""", s)
+save(f, s)
+f = 'vpa/vpa.pas'; s = load(f)
+s = lit(f, "    DrawStartHint;                     {4.1.66: in the start screen, not the page}",
+           "    if not GameOverScreen then         {4.1.68: the final standings}\n    DrawStartHint;                     {4.1.66: in the start screen, not the page}", s)
+save(f, s)
+
+# ==== 4.1.68: slices (BACKLOG 14-18), VCR jump (20) ====
+f = 'vpa/vpa2.pas'; s = load(f)
+s = lit(f, "      SecEvH   : array [0..30,1..11] of int;          {4.1.66: its hull}\n",
+           "      SecEvH   : array [0..30,1..11] of int;          {4.1.66: its hull}\n"
+           "      SecBest  : array [0..30] of int;                {4.1.68: the race of the slice - each race in one slice}\n"
+           "      SecTaken : array [1..11] of boolean;            {4.1.68: race given (by hand or the evidence)}\n"
+           "      SecLX,SecLY,SecLW : array [0..30] of int;       {4.1.68: where the slice names are on the screen}\n", s)
+s = lit(f, "{4.1.40: the pattern of the planets around a homeworld}\nprocedure SecCompute;",
+"""{4.1.68: the race a text names (slice name, map marker), 0 none }
+function SecRaceId (s:string) : int;
+  const K : array [1..15] of string[6] = ('fed','liz','bird','fury','fasc','priv','cyb','borg','crys',
+                                          'emp','rob','reb','col','horw','klin');
+        R : array [1..15] of int = (1,2,3,4,4,5,6,6,7,8,9,10,11,0,4);
+  var i : int;
+  begin
+    SecRaceId:=0;
+    for i:=1 to Length(s) do s[i]:=LowerCase(s[i]);
+    for i:=1 to 15 do
+      if Pos(K[i],s)>0 then begin SecRaceId:=R[i]; Exit end;
+  end;
+
+{4.1.40: the pattern of the planets around a homeworld}
+procedure SecCompute;""", s)
+s = lit(f, """      hx,hy,d,lim,w,step : double;
+      loaded : boolean;
+  begin
+    SecEvOK:=Yes;
+    FillChar(SecEv,SizeOf(SecEv),0);""", """      hx,hy,d,lim,w,step : double;
+      loaded : boolean;
+      fixed : array [0..30] of boolean;
+      bw : double;
+      bk,br : int;
+  begin
+    SecEvOK:=Yes;
+    FillChar(SecBest,SizeOf(SecBest),0);
+    FillChar(SecTaken,SizeOf(SecTaken),0);
+    FillChar(SecEv,SizeOf(SecEv),0);""", s)
+s = lit(f, "                w:=(1-d/lim)/tu;\n",
+           "                w:=(1-d/lim)/tu;\n"
+           "                if (h>=1) and (h<=NUM_HULLS) and (Hulls[h].weapons=0) and (Hulls[h].launchers=0) and\n"
+           "                   (Hulls[h].bays=0) then w:=w*0.2;      {4.1.68: freighters - every race has them}\n", s)
+s = lit(f, """      if loaded and (t<>TEnd) and (t<>TTurn) then DisposeTurnData(t);
+      t:=t^.next;
+    end;
+  end;
+""", """      if loaded and (t<>TEnd) and (t<>TTurn) then DisposeTurnData(t);
+      t:=t^.next;
+    end;
+    { 4.1.68: each race in one slice only - the races you gave a slice (name,
+      map marker) and your own first, then the strongest evidence }
+    FillChar(fixed,SizeOf(fixed),0);
+    if (player>=1) and (player<=11) then SecTaken[player]:=Yes;
+    for k:=1 to SecN-1 do
+    begin
+      if SecLab[k]<>'' then begin fixed[k]:=Yes; r:=SecRaceId(SecLab[k]) end
+      else r:=SecRaceId(SecMarkRace(k));
+      if (r>=1) and (r<=11) then begin SecTaken[r]:=Yes; fixed[k]:=Yes end;
+    end;
+    repeat
+      bw:=0; bk:=0; br:=0;
+      for k:=1 to SecN-1 do
+        if (not fixed[k]) and (SecBest[k]=0) then
+          for r:=1 to 11 do
+            if (not SecTaken[r]) and (SecEv[k,r]>bw) then begin bw:=SecEv[k,r]; bk:=k; br:=r end;
+      if bk>0 then begin SecBest[bk]:=br; SecTaken[br]:=Yes end;
+    until bk=0;
+  end;
+""", s)
+s = lit(f, """    best:=0; tot:=0;
+    for r:=1 to 11 do
+    begin
+      tot:=tot+SecEv[k,r];
+      if (SecEv[k,r]>0) and ((best=0) or (SecEv[k,r]>SecEv[k,best])) then best:=r;
+    end;
+    if best=0 then Exit;""", """    best:=SecBest[k];                    {4.1.68: each race in one slice}
+    tot:=0;
+    if (best<1) or (best>11) then Exit;""", s)
+s = lit(f, "      else if (k>0) and (who[k]>0) then            {4.1.41: else the race seen most there}",
+           "      else if (k>0) and (who[k]>0) and ((who[k]>11) or not SecTaken[who[k]]) then   {4.1.41: else the race seen most there; 4.1.68 not given elsewhere}", s)
+s = lit(f, "          if who[k]>0 then begin rn:=RaceName[who[k]]; Trim(rn); rn:=rn+'?'; src:='seen most' end;",
+           "          if (who[k]>0) and ((who[k]>11) or not SecTaken[who[k]]) then begin rn:=RaceName[who[k]]; Trim(rn); rn:=rn+'?'; src:='seen most' end;", s)
+s = lit(f, "      if src<>'' then PanLine(DarkGray,'('+src+')');\n",
+           "      if src<>'' then PanLine(DarkGray,'('+src+')');\n"
+           "      if (src='first ship seen') and (SecBest[k]>=1) and (SecEvH[k,SecBest[k]]>=1) and (SecEvH[k,SecBest[k]]<=NUM_HULLS) then\n"
+           "      begin                                        {4.1.68: the whole hull name}\n"
+           "        rn:=Hulls[SecEvH[k,SecBest[k]]].name; Trim(rn);\n"
+           "        PanLine(DarkGray,'T'+NStr0(SecEvT[k,SecBest[k]])+' '+Copy(rn,1,15));\n"
+           "      end;\n", s)
+s = lit(f, "      Abs2Scr(Round(SecCX+(SecR0+130)*Cos(ak)),Round(SecCY+(SecR0+130)*Sin(ak)),xx,yy);\n",
+"""      if SecHW[k]>0 then                           {4.1.68: the name at its own circle}
+      begin
+        Abs2Scr(TTurn^.data^.xyplan[SecHW[k],1],TTurn^.data^.xyplan[SecHW[k],2],xx,yy);
+        yy:=yy-r-8;
+      end
+      else begin
+        Abs2Scr(Round(SecCX+SecR0*Cos(ak)),Round(SecCY+SecR0*Sin(ak)),xx,yy);
+        yy:=yy-12;
+      end;
+""", s)
+s = lit(f, "      if yy>470 then yy:=470;\n      OutTextXY(xx,yy-4,t);\n",
+           "      if yy>470 then yy:=470;\n      SecLX[k]:=xx; SecLY[k]:=yy-4; SecLW[k]:=Length(t)*8;   {4.1.68}\n      OutTextXY(xx,yy-4,t);\n", s)
+s = lit(f, "function SecName (k:int) : string;", """{4.1.68: the slice whose name is under the pointer, -1 none }
+function SecAtLabel : int;
+  var k : int;
+  begin
+    SecAtLabel:=-1;
+    if not SecOK then Exit;
+    for k:=0 to SecN-1 do
+      if (SecLW[k]>0) and (MouseX>=SecLX[k]) and (MouseX<SecLX[k]+SecLW[k]) and
+         (MouseY>=SecLY[k]-2) and (MouseY<=SecLY[k]+9) then begin SecAtLabel:=k; Exit end;
+  end;
+
+function SecName (k:int) : string;""", s)
+s = lit(f, "    k:=SecAtPoint(ax,ay);\n    if k+1=SecPanK then Exit;",
+           "    k:=SecAtLabel;                                 {4.1.68: the name counts too}\n    if k<0 then k:=SecAtPoint(ax,ay);\n    if k+1=SecPanK then Exit;", s)
+# the chooser: all planets around, a click on the map
+s = lit(f, """procedure SecChooseHW;
+  const NMax = 60;""", """procedure SecChooseHW;
+  const NMax = 250;                    {4.1.68: all planets around (400 ly), a click on the map}""", s)
+s = lit(f, """      kk : word;
+      ti : int; td : double;
+  begin
+    Scr2Abs(MouseX,MouseY,ax,ay);
+    k:=SecAtPoint(ax,ay);
+    if k<=0 then Exit;""", """      kk : word;
+      ti : int; td : double;
+      lt : longint;
+  begin
+    Scr2Abs(MouseX,MouseY,ax,ay);
+    k:=SecAtLabel;
+    if k<0 then k:=SecAtPoint(ax,ay);
+    if k<=0 then Exit;
+    lt:=0;""", s)
+s = lit(f, "          if d>200 then Continue;\n          if n<NMax then inc(n)", "          if d>400 then Continue;\n          if n<NMax then inc(n)", s)
+s = lit(f, """    cur:=1; top:=1;
+    repeat
+      DrawMap(Yes);""", """    cur:=1; top:=1;
+    for i:=1 to n do if pl[i]=SecHW[k] then cur:=i;
+    ClickKeys:=Yes;
+    repeat
+      DrawMap(Yes);""", s)
+s = lit(f, """      PanLine(LightGray,'Up/Down: planet');
+      PanLine(LightGray,'Enter: homeworld');
+      PanLine(LightGray,'Del: the guess');
+      PanLine(LightGray,'Esc: back');
+      kk:=ReadKey;
+      case kk of""", """      PanLine(LightGray,'Up/Down, click:');
+      PanLine(LightGray,'  planet');
+      PanLine(LightGray,'Enter, Ctrl-Enter,');
+      PanLine(LightGray,'double click: set');
+      PanLine(LightGray,'Del: the guess');
+      PanLine(LightGray,'Esc: back');
+      kk:=ReadKey;
+      if kk=10 then kk:=13;
+      if kk=$FD00 then                   {4.1.68: a click picks the nearest planet; again or with Ctrl: set}
+      begin
+        Scr2Abs(MouseX,MouseY,ax,ay);
+        j:=cur; d:=1E12;
+        for i:=1 to n do
+        begin
+          td:=Sqr(1.0*TTurn^.data^.xyplan[pl[i],1]-ax)+Sqr(1.0*TTurn^.data^.xyplan[pl[i],2]-ay);
+          if td<d then begin d:=td; j:=i end;
+        end;
+        if (j=cur) and ((KbdFlags and KbdCtrl<>0) or ((MsTimer-lt>=0) and (MsTimer-lt<500))) then kk:=13;
+        cur:=j; lt:=MsTimer;
+      end;
+      case kk of""", s)
+s = lit(f, """    until (kk=13) or (kk=27) or (kk=$5300);
+    if kk<>27 then
+    begin
+      if kk=13 then SecSet[k]:=pl[cur] else SecSet[k]:=0;""", """    until (kk=13) or (kk=27) or (kk=$5300);
+    ClickKeys:=No;
+    if kk<>27 then
+    begin
+      if kk=13 then SecSet[k]:=pl[cur] else SecSet[k]:=0;""", s)
+s = lit(f, """    k:=Round(a/step);
+    if (k<0) or (k>=SecN) then Exit;
+    Clear(0,464,479,479);""", """    k:=Round(a/step);
+    if SecAtLabel>=0 then k:=SecAtLabel                 {4.1.68: the name or the circle under the pointer first}
+    else if SecAtPoint(ax,ay)>=0 then k:=SecAtPoint(ax,ay);
+    if (k<0) or (k>=SecN) then Exit;
+    Clear(0,464,479,479);""", s)
+s = lit(f, "{^l}    12      : if Addon.NU and NuShowB then begin SecChooseHW; DrawMap(Yes); MouseMove end;   {4.1.66}",
+           "{^l}    12      : if Addon.NU and NuShowB then begin SecChooseHW; DrawMap(Yes); MouseMove; ch:=0 end;   {4.1.66; 4.1.68 the key is used}", s)
+save(f, s)
+f = 'vpa/extfeat.pas'; s = load(f)
+s = lit(f, "uses    VPA2,VPA3,MsgRead,VPA4;", "uses    VPA2,VPA3,MsgRead,VPA4,NuGame;", s)
+s = lit(f, "{^l}    12      : ShowConnections;", "{^l}    12      : if not (Addon.NU and NuShowB) then ShowConnections;   {4.1.68: on layer B Ctrl-L is the homeworld}", s)
+save(f, s)
+f = 'vpa/messages.pas'; s = load(f)
+s = lit(f, """      if planet<>0 then msgobj:=dd[Right].id or LockP else
+      for lr:=Left to Right do
+\tif TTurn^.data^.ship[dd[lr].id]<>nil then msgobj:=dd[lr].id or LockS;""", """      if planet<>0 then msgobj:=dd[Right].id or LockP else
+      begin                               {4.1.68: our ship first, then one seen this turn, then any}
+        for lr:=Right downto Left do
+          if TTurn^.data^.ship[dd[lr].id]<>nil then msgobj:=dd[lr].id or LockS;
+        for lr:=Right downto Left do
+          if (TTurn^.data^.ship[dd[lr].id]<>nil) and (TTurn^.data^.ship[dd[lr].id]^.when=TTurn^.turn) then msgobj:=dd[lr].id or LockS;
+        for lr:=Right downto Left do
+          if (TTurn^.data^.ship[dd[lr].id]<>nil) and (TTurn^.data^.ship[dd[lr].id]^.owner=player) then msgobj:=dd[lr].id or LockS;
+      end;""", s)
+save(f, s)
+f = 'vpa/vpadata.pas'; s = load(f)
+s = lit(f, "Version = '4.1.68';", "Version = '4.1.69';", s)
+save(f, s)
+
+# ==== 4.1.70: the homeworld circle of each slice can be set (default 81 ly) ====
+f = 'vpa/vpa2.pas'; s = load(f)
+s = lit(f, "      SecSet   : array [0..30] of int;                {4.1.66: homeworld set by hand (Ctrl-L), 0 = the guess}\n",
+           "      SecSet   : array [0..30] of int;                {4.1.66: homeworld set by hand (Ctrl-L), 0 = the guess}\n"
+           "      SecRad   : array [0..30] of int;                {4.1.70: radius of the homeworld circle, ly (81)}\n", s)
+s = lit(f, "    for k:=0 to 30 do begin SecLab[k]:=''; SecSet[k]:=0 end;",
+           "    for k:=0 to 30 do begin SecLab[k]:=''; SecSet[k]:=0; SecRad[k]:=81 end;", s)
+s = lit(f, "      Val(Copy(l,1,p-1),k,code);\n      if (code=0) and (k>=1) and (k<=30) then SecLab[k]:=Copy(l,p+1,20);",
+           """      if (Length(l)>1) and (UpCase(l[1])='R') and (l[2] in ['0'..'9']) then             {4.1.70: r<slice>=radius}
+      begin
+        Val(Copy(l,2,p-2),k,code);
+        if (code=0) and (k>=0) and (k<=30) then
+        begin
+          Val(Copy(l,p+1,4),SecRad[k],code);
+          if (code<>0) or (SecRad[k]<10) or (SecRad[k]>999) then SecRad[k]:=81;
+        end;
+        Continue;
+      end;
+      Val(Copy(l,1,p-1),k,code);
+      if (code=0) and (k>=1) and (k<=30) then SecLab[k]:=Copy(l,p+1,20);""", s)
+s = lit(f, "    if SecNoAuto then WriteLn(t,'auto=0');\n",
+           "    for k:=0 to 30 do                                  {4.1.70: circles not 81 ly}\n"
+           "      if SecRad[k]<>81 then WriteLn(t,'r',k,'=',SecRad[k]);\n"
+           "    if SecNoAuto then WriteLn(t,'auto=0');\n", s)
+s = lit(f, "      r:=81*ratio2 div ratio1;\n", "      r:=SecRad[k]*ratio2 div ratio1;            {4.1.70}\n", s)
+s = lit(f, "      if Sqr(ax-hx)+Sqr(ay-hy)<=81.0*81 then begin SecAtPoint:=k; Exit end;",
+           "      if Sqr(ax-hx)+Sqr(ay-hy)<=1.0*SecRad[k]*SecRad[k] then begin SecAtPoint:=k; Exit end;   {4.1.70}", s)
+s = lit(f, "      DrawWCircle(xx,yy,81*ratio2 div ratio1);", "      DrawWCircle(xx,yy,SecRad[k]*ratio2 div ratio1);", s)
+s = lit(f, """procedure SecChooseHW;
+  const NMax = 250;                    {4.1.68: all planets around (400 ly), a click on the map}""",
+"""procedure SecChooseHW;
+  const NMax = 250;                    {4.1.68: a click on the map; 4.1.70: the planets in the circle of the slice}""", s)
+s = lit(f, """      lt : longint;
+  begin
+    Scr2Abs(MouseX,MouseY,ax,ay);
+    k:=SecAtLabel;""", """      lt : longint;
+      ss : string;
+      v,code : int;
+  procedure Build;                     {4.1.70: the planets within the circle, else the nearest}
+    var near,q,jj,tq : int;
+        nd : double;
+    begin
+      n:=0; near:=0; nd:=1E12;
+      for q:=1 to NUM_PLANETS do
+        with TTurn^.data^ do
+          if (xyplan[q,1]>=0) and not NuPlanetoid(q) then
+          begin
+            d:=Sqrt(Sqr(xyplan[q,1]-cx)+Sqr(xyplan[q,2]-cy));
+            if d<nd then begin nd:=d; near:=q end;
+            if d>SecRad[k] then Continue;
+            if n<NMax then inc(n) else if d>=dd[n] then Continue;
+            pl[n]:=q; dd[n]:=d;
+            jj:=n;
+            while (jj>1) and (dd[jj-1]>dd[jj]) do
+            begin tq:=pl[jj]; pl[jj]:=pl[jj-1]; pl[jj-1]:=tq; td:=dd[jj]; dd[jj]:=dd[jj-1]; dd[jj-1]:=td; dec(jj) end;
+          end;
+      if (n=0) and (near>0) then begin n:=1; pl[1]:=near; dd[1]:=nd end;
+      cur:=1; top:=1;
+      for q:=1 to n do if pl[q]=SecHW[k] then cur:=q;
+    end;
+  begin
+    Scr2Abs(MouseX,MouseY,ax,ay);
+    k:=SecAtLabel;""", s)
+s = lit(f, """    n:=0;
+    for i:=1 to NUM_PLANETS do
+      with TTurn^.data^ do
+        if (xyplan[i,1]>=0) and not NuPlanetoid(i) then
+        begin
+          d:=Sqrt(Sqr(xyplan[i,1]-cx)+Sqr(xyplan[i,2]-cy));
+          if d>400 then Continue;
+          if n<NMax then inc(n) else if d>=dd[n] then Continue;
+          pl[n]:=i; dd[n]:=d;
+          j:=n;
+          while (j>1) and (dd[j-1]>dd[j]) do
+          begin ti:=pl[j]; pl[j]:=pl[j-1]; pl[j-1]:=ti; td:=dd[j]; dd[j]:=dd[j-1]; dd[j-1]:=td; dec(j) end;
+        end;
+    if n=0 then Exit;
+    cur:=1; top:=1;
+    for i:=1 to n do if pl[i]=SecHW[k] then cur:=i;
+    ClickKeys:=Yes;""", """    Build;
+    if n=0 then Exit;
+    ClickKeys:=Yes;""", s)
+s = lit(f, """      PanLine(Yellow,'Slice '+SecName(k)+': homeworld');
+""", """      PanLine(Yellow,'Slice '+SecName(k)+': homeworld');
+      PanLine(LightGray,'HW Circle: '+NStr0(SecRad[k])+' ly');      {4.1.70: C changes it}
+      SetColor(White); OutTextXY(MX0+3*8,PanY-10,'C');
+""", s)
+s = lit(f, """      kk:=ReadKey;
+      if kk=10 then kk:=13;
+      if kk=$FD00 then                   {4.1.68""", """      kk:=ReadKey;
+      if kk=10 then kk:=13;
+      if (kk=ord('c')) or (kk=ord('C')) then      {4.1.70: the circle of this slice, as Ctrl-L elsewhere asks}
+      begin
+        PanLine(Yellow,'Max. Distance :');
+        PanLine(Yellow,' [lys]');
+        ClickKeys:=No;
+        ss:=GetStrMore(MX0,PanY,4,NStr0(SecRad[k]));
+        ClickKeys:=Yes;
+        if GetStrKey<>27 then
+        begin
+          Val(ss,v,code);
+          if (code=0) and (v>=10) and (v<=999) then
+          begin
+            SecRad[k]:=v;
+            SecLabSave;
+            Build;
+          end;
+        end;
+        kk:=0;
+      end;
+      if kk=$FD00 then                   {4.1.68""", s)
+save(f, s)
+f = 'vpa/vpadata.pas'; s = load(f)
+s = lit(f, "Version = '4.1.69';", "Version = '4.1.70';", s)
+save(f, s)
+f = 'vpa/vpa2.pas'; s = load(f)
+s = lit(f, "    else PanLine(DarkGray,'HW: not found');\n",
+           "    else PanLine(DarkGray,'HW: not found');\n    PanLine(DarkGray,'HW circle: '+NStr0(SecRad[k])+' ly');   {4.1.70}\n", s)
+save(f, s)
+
+# ==== 4.1.71: further sections live in port/sec/NN_name.py (run in order, same helpers) ====
+import glob as _glob
+for _fn in sorted(_glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sec', '*.py'))):
+    exec(compile(open(_fn, encoding='utf-8').read(), _fn, 'exec'))

@@ -42,6 +42,10 @@ const   StatusBuffer            : pointer = nil;
           further turns in that time are dropped, so the map never races. }
         WheelZoom               : boolean = False;
         WheelPause              : longint = 350;
+        { 4.1.63: while set, a left click becomes the key $FD00 (the pointer
+          moves there first) instead of a mouse event - for choosers that
+          wait in ReadKey }
+        ClickKeys               : boolean = False;
         MouseRawX               : longint = 0;      { 4.1.5: pointer position before it is limited to the mouse range }
         MouseRawY               : longint = 0;
 
@@ -164,6 +168,17 @@ procedure PollMouse;
             end;
         chg:=b xor LastButtons;
         LastButtons:=b;
+        if ClickKeys and (chg and LeftButton<>0) and (b and LeftButton<>0) then   { 4.1.63 }
+        begin
+          MouseRawX:=x; MouseRawY:=y;
+          if x<RX1 then x:=RX1;
+          if x>RX2 then x:=RX2;
+          if y<RY1 then y:=RY1;
+          if y>RY2 then y:=RY2;
+          MouseX:=x; MouseY:=y;
+          StuffKey($FD00);
+          Continue;
+        end;
         if chg=0 then
         begin
           if not IsProgMove(x,y) then Dispatch(EvMouseMove,x,y,b);   { 4.0a15 }

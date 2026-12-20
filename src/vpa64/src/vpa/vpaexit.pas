@@ -9,7 +9,7 @@ procedure QuitVPA;
 
 Implementation
 
-uses TPCompat,	AuxF,StrF,Mouse,Keyboard,ptcgraph,Screen,VPAData,Messages,MsgRead,Config,RST_TRN,VPAInit
+uses TPCompat,	NuGame,AuxF,StrF,Mouse,Keyboard,ptcgraph,Screen,VPAData,Messages,MsgRead,Config,RST_TRN,VPAInit
 {$IFDEF TASKS}
     ,Tasks
 {$ENDIF}
@@ -20,14 +20,14 @@ uses TPCompat,	AuxF,StrF,Mouse,Keyboard,ptcgraph,Screen,VPAData,Messages,MsgRead
 
 const	CreatedNewBase	: boolean = No;
 
-const   KnownTagN	= 21;
+const   KnownTagN	= 24;   {4.1.71: REPR}
 	KnownTag	: array [-3..KnownTagN] of long =
 			( T_TAG,V_TAG,IM_TAG,MO_TAG, { -3..0 are not rewritten }
 			  P_TAG,B_TAG,S_TAG,M_TAG,
 			  I_TAG,U_TAG,W_TAG,E_TAG,N_TAG,XY_TAG,
 			  A_TAG,OM_TAG,PP_TAG,VE_TAG,
 			  PH_TAG,PW_TAG,SC_TAG,RE_TAG,
-        SEXP_TAG,PEXP_TAG,BQ_TAG );
+        SEXP_TAG,PEXP_TAG,BQ_TAG,NS_TAG,FL_TAG,RP_TAG );   {4.1.66: NUSC, FILE; 4.1.71: REPR}
 
 procedure SaveData;
   var	tb		: TBlock;
@@ -36,6 +36,7 @@ procedure SaveData;
 	i,pn,bn,sn,mn,isn,un,wn	: int;
 	f,g		: file;
 	m		: Msg;
+	fnm		: string;       {4.1.66}
 	a		: array [1..2,1..10] of byte absolute m;
   begin
     if ResMem=nil then RunError(251);
@@ -43,7 +44,7 @@ procedure SaveData;
     begin
       Writeln('Creating VPA database...');
       OpenW(f,dbname,Yes);
-      BlockWrite(f,DBHeader,DBHeadLen);
+      BlockWrite(f,DBHeader,SizeOf(DBHeader)); BlockWrite(f,DBVersion,1);   {4.1.71: VPA-Linux e43c6d5}
       CloseData(f);
       TEnd^.fpos:=DBHeadLen;
       CreatedNewBase:=Yes;
@@ -281,6 +282,15 @@ procedure SaveData;
         IF IOResult<>0 then RunError(252);
       end;
 
+      if (repnum>0) and (repair<>nil) then begin  {4.1.71: repair reports, as in VPA-Linux 56d6239}
+        b.tag := RP_TAG;
+        b.size := long(repnum)*SizeOf(RepairRec);
+        b.number := repnum;
+        BlockWrite(f,b,Sizeof(b));
+        BlockWrite(f,repair^,b.size);
+        IF IOResult<>0 then RunError(252);
+      end;
+
       while (nmark>0) and (mark^[nmark].mtype=mrkNone) do dec(nmark);
       if nmark>0 then
       begin
@@ -392,6 +402,42 @@ procedure SaveData;
       BlockWrite(f,a,20);
       if IOResult<>0 then RunError(252);
     end;
+
+    if NuHasScore then                  {4.1.66: the NU table of this turn, for the history}
+    begin
+      b.tag:=NS_TAG;
+      b.size:=SizeOf(NuScore)+SizeOf(NuBonus);
+      b.number:=1;
+      BlockWrite(f,b,SizeOf(b));
+      BlockWrite(f,NuScore,SizeOf(NuScore));
+      BlockWrite(f,NuBonus,SizeOf(NuBonus));
+      if IOResult<>0 then RunError(252);
+    end;
+    for i:=1 to DBFileN do              {4.1.66: the working files of this turn}
+      if DBFileThere(addir+DBFileName(i)) then
+      begin
+        Assign(g,addir+DBFileName(i));
+        {$I-} Reset(g,1); {$I+}
+        if IOResult=0 then
+        begin
+          l:=FileSize(g);
+          b.tag:=FL_TAG;
+          b.size:=1+Length(DBFileName(i))+l;
+          b.number:=i;
+          BlockWrite(f,b,SizeOf(b));
+          fnm:=DBFileName(i);
+          BlockWrite(f,fnm,1+Length(fnm));
+          while l>0 do
+          begin
+            fp2:=MinL(l,ReservedMemory);
+            BlockRead(g,ResMem^,fp2);
+            BlockWrite(f,ResMem^,fp2);
+            dec(l,fp2);
+          end;
+          Close(g);
+          if IOResult<>0 then RunError(252);
+        end;
+      end;
 
     b.tag:=VE_TAG;
     b.size:=0;
@@ -572,7 +618,7 @@ procedure SaveScr;
     if byte(VPASCR_INI[0])=0 then Exit;
     if not OpenRW(f,VPASCR_INI,No) then Rewrite(f,1);
     if IOResult<>0 then Exit;
-    BlockWrite(f,ratioN,SizeOf(VPAScr)-2);
+    ScrToBuf; BlockWrite(f,ScrBuf,SizeOf(VPAScr)-2);   {4.1.63}
     BlockWrite(f,lock,2);
     BlockWrite(f,ScreenPos,SizeOf(ScreenPos));
     CloseData(f);
@@ -597,6 +643,7 @@ procedure SaveAll;
   begin
     if SimActive and Assigned(SimLeaveHook) then SimLeaveHook;    {4.1.48: a crash in a simulated turn}
     if SimActive then Exit;
+    if ResMem=nil then LockReservedMemory;   {4.1.71 (VPA-Linux 1146a54): a crash inside a menu freed it - the turn was lost}
     if RWMode then begin
       if not Batch then SaveScr;
       if MaySave and (NewTurn or DataChg

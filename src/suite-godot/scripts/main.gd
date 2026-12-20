@@ -36,6 +36,7 @@ var progress: ProgressBar
 var status_label: Label
 var log_view: RichTextLabel
 var hint_label: Label
+var extra_btn: Dictionary = {}       ## 0.52: the extra buttons by key
 
 
 func _ready() -> void:
@@ -238,7 +239,7 @@ func _build() -> void:
 	stv.add_child(sg)
 	step_buttons.clear()
 	for s in [["fetch", L.t("1 · Zug holen", "1 · Fetch turn")], ["opt", L.t("2 · Planeten optimieren", "2 · Optimise planets")],
-			["play", L.t("3 · In VPA64 spielen", "3 · Play in VPA64")], ["upload", L.t("4 · Hochladen", "4 · Upload")],
+			["play", L.t("3 · Spielen und hochladen", "3 · Play and upload")], ["upload", L.t("4 · Hochladen", "4 · Upload")],
 			["ready", L.t("5 · Zug fertig melden", "5 · Mark turn done")]]:
 		var b := _button(s[1], _act.bind(s[0]), C_ACCENT if s[0] == "play" else Color(0, 0, 0, 0))
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -266,12 +267,15 @@ func _build() -> void:
 	extra_box.add_theme_constant_override("h_separation", 8)
 	extra_box.add_theme_constant_override("v_separation", 8)
 	mv.add_child(extra_box)
-	for e in [["login", L.t("Anmelden", "Log in")], ["backup", L.t("Sicherung jetzt", "Backup now")],
+	for e in [["messages", L.t("Nachrichten lesen", "Read messages")], ["catchup", L.t("# Fehlende Züge nachholen", "# Catch up on missing turns")],
+			["login", L.t("Zugang einrichten", "Set up access")], ["backup", L.t("Sicherung jetzt", "Backup now")],
 			["list", L.t("Spieleliste vom Server", "Server game list")], ["players", L.t("Spielerprofile holen", "Fetch player profiles")],
 			["game_settings", L.t("Spiel-Einstellungen", "Game settings")], ["randmax", "randmax.ini"],
 			["vpa_settings", L.t("VPA64-Einstellungen", "VPA64 settings")], ["folder", L.t("Ordner öffnen", "Open folder")],
 			["remove", L.t("Aus der Liste nehmen", "Remove from list")]]:
-		extra_box.add_child(_button(e[1], _act.bind(e[0])))
+		var eb := _button(e[1], _act.bind(e[0]))
+		extra_box.add_child(eb)
+		extra_btn[e[0]] = eb
 
 	var lp := PanelContainer.new()
 	lp.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -280,6 +284,9 @@ func _build() -> void:
 	log_view.bbcode_enabled = true
 	log_view.scroll_following = true
 	log_view.selection_enabled = true
+	log_view.context_menu_enabled = true	# 0.44: right click: copy / select all
+	log_view.focus_mode = Control.FOCUS_CLICK	# 0.44: Ctrl-C / Ctrl-A after a click into the report
+	log_view.deselect_on_focus_loss_enabled = false
 	log_view.add_theme_font_size_override("normal_font_size", int(Suite.gui_font * 0.85))
 	log_view.add_theme_font_override("normal_font", _mono())
 	lp.add_child(log_view)
@@ -310,7 +317,7 @@ func _fill_list() -> void:
 			badge = L.t("  – NEU: Zug %d", "  – NEW: turn %d") % Suite.srv_turn[g["n"]]
 		elif Suite.new_msg_there(g):
 			badge = L.t("  – Nachricht", "  – message")
-		b.text = "%s%s\n%s %s · %s %s · %s" % [g["title"], badge, g["host"], g["hostid"], L.t("Zug", "turn"), Suite.game_turn(g), Suite.status_text(g["status"])]
+		b.text = "%s%s\n%s %s%s · %s %s · %s" % [g["title"], badge, g["host"], g["hostid"], _race_tag(g), L.t("Zug", "turn"), Suite.game_turn(g), _over_tag(g) if _over_tag(g) != "" else Suite.status_text(g["status"])]
 		var on: bool = i == sel
 		b.add_theme_stylebox_override("normal", _box(Color("#1b2b47") if on else C_CARD, C_ACCENT if on else C_LINE, 10, 14))
 		b.add_theme_stylebox_override("hover", _box(Color("#20314f"), Color("#3a5a9a"), 10, 14))
@@ -351,6 +358,7 @@ func _show_game() -> void:
 	var hostname: String = {"NU": "planets.nu", "PCC": "PlanetsCentral", "FILE": L.t("Dateien", "files")}.get(g["host"], g["host"])
 	head_sub.text = "%s · %s %s · %s %d" % [hostname, L.t("Spiel", "game"), g["hostid"], L.t("Spieler", "player"), g["player"]]
 	head_title.text = g["title"]
+	_profiles_hint(g)                            # 0.49
 	var nh := Suite.next_host(g)
 	head_host.text = nh if nh != "" else "–"
 	cards["turn"].text = Suite.game_turn(g)
@@ -362,9 +370,13 @@ func _show_game() -> void:
 		hint = L.t("Auf planets.nu liegt Zug %d bereit – „Alles der Reihe nach“ holt und startet ihn.", "Turn %d is ready on planets.nu – “All in a row” fetches and starts it.") % Suite.srv_turn[g["n"]]
 	elif g["status"] in ["geaendert", "geaendert-fertig"]:
 		hint = L.t("In VPA64 wurde seit dem letzten Hochladen etwas geändert – „4 · Hochladen“.", "Something changed in VPA64 since the last upload – “4 · Upload”.")
-	elif g["host"] != "FILE" and not FileAccess.file_exists(Suite.game_path(g).path_join("c2nu.ini" if g["host"] == "NU" else "c2connect.ini")):
-		hint = L.t("Noch nicht angemeldet – zuerst „Anmelden“.", "Not logged in yet – “Log in” first.")
+	var no_access: bool = g["host"] != "FILE" and not FileAccess.file_exists(Suite.game_path(g).path_join("c2nu.ini" if g["host"] == "NU" else "c2connect.ini"))
+	if hint == "" and no_access:
+		hint = L.t("Noch kein Zugang – „Zugang einrichten“.", "No access yet – “Set up access”.")
 	hint_label.text = hint
+	# 0.52: the login is part of creating a game - the button only while the access is missing
+	if extra_btn.has("login"):
+		extra_btn["login"].visible = no_access
 
 
 func _update_check_label() -> void:
@@ -447,6 +459,12 @@ func _act(what: String) -> void:
 			return
 		"remove":
 			_remove_dialog(g)
+			return
+		"messages":
+			_messages_dialog(g)
+			return
+		"catchup":
+			_catchup_dialog(g)
 			return
 	_set_busy(true, "…")
 	match what:
@@ -605,7 +623,28 @@ func do_play(g: Dictionary) -> bool:
 	var vpa := Suite.abs_path(Suite.vpa64)
 	var vdir := vpa.get_base_dir()
 	var args := [str(g["player"]), rel_path(vdir, Suite.game_path(g))] + _split_opts(Suite.vpa_options)
+	# 0.49: what VPA64 writes into its window (VPA64CON.LOG, VPA64 4.1.66) shows here too
+	var con := vdir.path_join("VPA64CON.LOG")
+	if FileAccess.file_exists(con):
+		DirAccess.remove_absolute(con)
+	var tail := {"pos": 0, "rest": ""}
+	var tm := Timer.new()
+	tm.wait_time = 0.5
+	add_child(tm)
+	tm.timeout.connect(func(): _con_tail(con, tail))
+	tm.start()
 	var rc := await run(vdir, vpa, args, L.t("VPA64 läuft – nach dem Beenden wird hochgeladen …", "VPA64 is running – the turn is uploaded when it ends …"), -1, true)
+	tm.stop()
+	_con_tail(con, tail)
+	if str(tail["rest"]).strip_edges() != "":
+		log_add(str(tail["rest"]).strip_edges(), C_DIM)
+	tm.queue_free()
+	# 0.50: VPA64 crashed and its window was closed by hand - no upload
+	if FileAccess.file_exists(con):
+		var ct := FileAccess.get_file_as_string(con)
+		if ct.contains("has occurred. Please report") or ct.contains("unhandled exception") or ct.contains("Runtime error"):
+			log_add(L.t("VPA64 ist abgestürzt (siehe oben) – es wird nicht hochgeladen.", "VPA64 crashed (see above) – nothing is uploaded."), C_RED)
+			return false
 	if rc == Runner.QUICK_END:
 		log_add(L.t("VPA64 hat sich gleich wieder beendet – der Grund stand im VPA64-Fenster. Es wird nicht hochgeladen.", "VPA64 ended right away – the reason was shown in the VPA64 window. Nothing is uploaded."), C_GOLD)
 		return false
@@ -713,10 +752,41 @@ func _check_all() -> void:
 				Suite.mark_seen(g)
 	check_label.set_meta("at", Time.get_time_string_from_system().substr(0, 5))
 	_update_check_label()
+	for g in Suite.games:                        # 0.45: like the console suite, new messages right away
+		if Suite.new_msg_there(g) and not _msg_logged.has(str(g["n"]) + ":" + str(Suite.srv_msg.get(g["n"], 0))):
+			_msg_logged[str(g["n"]) + ":" + str(Suite.srv_msg.get(g["n"], 0))] = true
+			_log_new_messages(g)
 	if news:
+		_beep()                                  # like the console suite: 880 Hz, 150 ms
 		DisplayServer.window_request_attention()
 	_fill_list()
 	_show_game()
+
+
+var _beeper: AudioStreamPlayer
+
+
+## a short tone for a new turn or message (the console suite uses
+## Windows.Beep(880,150)); made once as a small WAV in memory
+func _beep() -> void:
+	if _beeper == null:
+		var rate := 22050
+		var n := int(rate * 0.15)
+		var data := PackedByteArray()
+		data.resize(n * 2)
+		for i in n:
+			var env := minf(1.0, minf(i, n - i) / (rate * 0.005))   # 5 ms fade in/out, no click
+			var v := int(sin(TAU * 880.0 * i / rate) * 0.5 * env * 32767.0)
+			data.encode_s16(i * 2, v)
+		var wav := AudioStreamWAV.new()
+		wav.format = AudioStreamWAV.FORMAT_16_BITS
+		wav.mix_rate = rate
+		wav.stereo = false
+		wav.data = data
+		_beeper = AudioStreamPlayer.new()
+		_beeper.stream = wav
+		add_child(_beeper)
+	_beeper.play()
 
 
 # ================================================================ dialogs
@@ -826,6 +896,34 @@ func _new_game_dialog() -> void:
 	add.call("rst", L.t("Nur Dateien: RST-Datei", "Files only: RST file"), rst)
 	var outbox := LineEdit.new()
 	add.call("outbox", L.t("Nur Dateien: Ausgangsordner", "Files only: outbox folder"), outbox)
+	# 0.52: the access right away - from another planets.nu game of the account, or user name and password
+	var src := OptionButton.new()
+	src.add_item(L.t("– mit Benutzername und Passwort anmelden –", "– log in with user name and password –"))
+	var src_games := []
+	for og in Suite.games:
+		if og["host"] == "NU" and FileAccess.file_exists(Suite.game_path(og).path_join("c2nu.ini")):
+			src.add_item(L.t("Zugang aus „%s“ übernehmen", "access of “%s”") % og["title"])
+			src_games.append(og)
+	add.call("src", L.t("Zugang (planets.nu)", "Access (planets.nu)"), src)
+	var user := LineEdit.new()
+	user.placeholder_text = L.t("Benutzername", "User name")
+	add.call("user", L.t("Benutzername", "User name"), user)
+	var pw := LineEdit.new()
+	pw.secret = true
+	pw.placeholder_text = L.t("wird nicht gespeichert", "is not stored")
+	add.call("pw", L.t("Passwort", "Password"), pw)
+	if src_games.size() > 0:
+		src.selected = 1
+	var upd := func(_i = 0):
+		var nu: bool = host.selected == 0
+		var srv: bool = host.selected != 2
+		src.disabled = not nu or src_games.is_empty()
+		var by_pw: bool = srv and (not nu or src.selected == 0)
+		user.editable = by_pw
+		pw.editable = by_pw
+	src.item_selected.connect(upd)
+	host.item_selected.connect(upd)
+	upd.call()
 	hid.text_changed.connect(func(t): if dir.text == "" or dir.text.begins_with("NU"): dir.text = "NU" + t.strip_edges())
 	d.ok_button_text = L.t("Anlegen", "Create")
 	d.add_cancel_button(L.t("Abbrechen", "Cancel"))
@@ -836,33 +934,169 @@ func _new_game_dialog() -> void:
 		Suite.add_game({"dir": dir.text.strip_edges(), "title": title.text.strip_edges() if title.text.strip_edges() != "" else dir.text.strip_edges(),
 			"host": hosts[host.selected], "hostid": hid.text.strip_edges(), "player": int(pl.value), "randmax": rm.button_pressed,
 			"inbox": inbox.text.strip_edges(), "rst_file": rst.text.strip_edges(), "outbox": outbox.text.strip_edges()})
+		var u := user.text.strip_edges()
+		var p := pw.text
+		var from := src.selected
+		var h: String = hosts[host.selected]
 		d.queue_free()
 		sel = Suite.games.size() - 1
 		_build()
-		log_add(L.t("Spiel angelegt. Als Nächstes: „Anmelden“, dann „1 · Zug holen“.", "Game created. Next: “Log in”, then “1 · Fetch turn”."), C_OK))
+		log_add(L.t("Spiel angelegt.", "Game created."), C_OK)
+		var ng: Dictionary = Suite.games[sel]
+		if h == "NU" and from > 0 and _copy_access(src_games[from - 1], ng):
+			log_add(L.t("Zugang aus „%s“ übernommen. Als Nächstes: „1 · Zug holen“.", "Access of “%s” taken over. Next: “1 · Fetch turn”.") % src_games[from - 1]["title"], C_OK)
+		elif h != "FILE" and u != "" and p != "":
+			_set_busy(true, "…")
+			DirAccess.make_dir_recursive_absolute(Suite.game_path(ng))
+			var rc := await run(Suite.game_path(ng), Suite.exe_path(Suite.perl), [perl_script(ng), "login", u, p], L.t("Melde an …", "Logging in …"), 3)
+			log_add(L.t("Angemeldet. Als Nächstes: „1 · Zug holen“.", "Logged in. Next: “1 · Fetch turn”.") if rc == 0 else L.t("Anmeldung fehlgeschlagen (Code %d) – „Zugang einrichten“.", "Login failed (code %d) – “Set up access”.") % rc, C_OK if rc == 0 else C_RED)
+			_set_busy(false)
+		elif h != "FILE":
+			log_add(L.t("Noch kein Zugang – „Zugang einrichten“.", "No access yet – “Set up access”."), C_GOLD)
+		_show_game())
 	d.popup_centered()
 
 
+# 0.52: archive (final ZIP to OldGamesDir or <games>/old games, folder deleted),
+# delete (asked twice), only off the list, or cancel
 func _remove_dialog(g: Dictionary) -> void:
-	var d := ConfirmationDialog.new()
+	var dir := Suite.game_path(g).simplify_path()
+	var games := Suite.abs_path(Suite.games_dir).simplify_path()
+	var inside := dir.begins_with(games + "/") and dir.length() > games.length() + 1
+	var shared := false
+	for og in Suite.games:
+		if og["n"] != g["n"] and Suite.game_path(og).simplify_path() == dir:
+			shared = true
+	var there := DirAccess.dir_exists_absolute(dir)
+	var may_delete := there and inside and not shared
+	var old := _old_dir()
+	var d := AcceptDialog.new()
 	d.theme = theme
 	d.title = L.t("Aus der Liste nehmen", "Remove from list")
-	d.dialog_text = L.t("„%s“ aus der Liste nehmen?\nDer Spielordner und alle Dateien bleiben erhalten.", "Remove “%s” from the list?\nThe game folder and all files stay.") % g["title"]
+	var txt := L.t("„%s“ aus der Liste nehmen?\n\n", "Remove “%s” from the list?\n\n") % g["title"]
+	if may_delete:
+		txt += L.t("Archivieren: ZIP nach %s, dann den Spielordner löschen.\nLöschen: den Spielordner ohne Sicherung löschen.\n", "Archive: a ZIP to %s, then the game folder is deleted.\nDelete: the game folder is deleted without a backup.\n") % old
+	elif there:
+		txt += L.t("Der Ordner wird noch von einem anderen Spiel benutzt oder liegt nicht im Spieleordner – er bleibt.\n", "The folder is used by another game or is not inside the games folder – it stays.\n")
+	txt += L.t("Nur aus der Liste: alle Dateien bleiben.", "Only off the list: all files stay.")
+	d.dialog_text = txt
+	d.ok_button_text = L.t("Abbrechen", "Cancel")
+	if may_delete:
+		d.add_button(L.t("Archivieren", "Archive"), false, "archive")
+		d.add_button(L.t("Löschen", "Delete"), false, "delete")
+	d.add_button(L.t("Nur aus der Liste", "Only off the list"), false, "list")
 	add_child(d)
-	d.confirmed.connect(func():
-		var n: int = g["n"]
-		var cnt := Suite.ini.get_int("Global", "Count", 0)
-		Suite.ini.remove_section("Game%d" % n)
-		for k in range(n + 1, cnt + 1):
-			Suite.ini.rename_section("Game%d" % k, "Game%d" % (k - 1))
-		Suite.ini.save()
-		Suite.ini.put("Global", "Count", str(cnt - 1))
-		Suite.reload()
-		sel = 0
-		d.queue_free()
-		_build())
+	d.confirmed.connect(d.queue_free)
 	d.canceled.connect(d.queue_free)
+	d.custom_action.connect(func(a: StringName):
+		d.queue_free()
+		if a == "list":
+			_take_off_list(g)
+			log_add(L.t("Aus der Liste genommen – die Dateien liegen weiter in %s", "Taken off the list – the files stay in %s") % dir, C_OK)
+		elif a == "archive":
+			var zn := old.path_join(dir.get_file() + "-" + Time.get_datetime_string_from_system().replace("-", "").replace(":", "").replace("T", "-") + ".zip")
+			var err := _zip_tree(dir, zn)
+			if err != "":
+				log_add(err + L.t(" – nichts gelöscht.", " – nothing deleted."), C_RED)
+				return
+			_take_off_list(g)
+			_delete_tree(dir)
+			log_add(L.t("Archiviert nach %s, Spielordner gelöscht.", "Archived to %s, game folder deleted.") % zn, C_OK)
+		elif a == "delete":
+			var c := ConfirmationDialog.new()
+			c.theme = theme
+			c.title = L.t("Löschen", "Delete")
+			c.dialog_text = L.t("„%s“ wirklich löschen – ohne Sicherung?\nDas lässt sich nicht rückgängig machen.", "Really delete “%s” – without a backup?\nThis cannot be undone.") % g["title"]
+			c.ok_button_text = L.t("Löschen", "Delete")
+			c.cancel_button_text = L.t("Abbrechen", "Cancel")
+			add_child(c)
+			c.confirmed.connect(func():
+				c.queue_free()
+				_take_off_list(g)
+				_delete_tree(dir)
+				log_add(L.t("Aus der Liste genommen und gelöscht.", "Taken off the list and deleted."), C_OK))
+			c.canceled.connect(c.queue_free)
+			c.popup_centered())
 	d.popup_centered()
+
+
+func _old_dir() -> String:
+	if Suite.old_games_dir != "":
+		return Suite.abs_path(Suite.old_games_dir)
+	return Suite.abs_path(Suite.games_dir).path_join("old games")
+
+
+func _take_off_list(g: Dictionary) -> void:
+	var n: int = g["n"]
+	var cnt := Suite.ini.get_int("Global", "Count", 0)
+	Suite.ini.remove_section("Game%d" % n)
+	for k in range(n + 1, cnt + 1):
+		Suite.ini.rename_section("Game%d" % k, "Game%d" % (k - 1))
+	Suite.ini.save()
+	Suite.ini.put("Global", "Count", str(cnt - 1))
+	Suite.reload()
+	sel = 0
+	_build()
+
+
+## all files below dir into one ZIP (the login files only with BackupKeyFiles=1); "" = done
+func _zip_tree(dir: String, zn: String) -> String:
+	DirAccess.make_dir_recursive_absolute(zn.get_base_dir())
+	var z := ZIPPacker.new()
+	if z.open(zn) != OK:
+		return L.t("FEHLER: ZIP nicht möglich: ", "ERROR: cannot write the ZIP: ") + zn
+	var stack := [""]
+	while not stack.is_empty():
+		var rel: String = stack.pop_back()
+		var da := DirAccess.open(dir.path_join(rel))
+		if da == null:
+			continue
+		for sub in da.get_directories():
+			stack.append(rel.path_join(sub) if rel != "" else sub)
+		for name in da.get_files():
+			if not Suite.backup_key_files and name.to_lower() in ["c2nu.ini", "c2nu.bak", "c2connect.ini"]:
+				continue
+			var rp: String = rel.path_join(name) if rel != "" else name
+			z.start_file(rp)
+			z.write_file(FileAccess.get_file_as_bytes(dir.path_join(rp)))
+			z.close_file()
+	z.close()
+	if not FileAccess.file_exists(zn):
+		return L.t("FEHLER: ZIP fehlt: ", "ERROR: ZIP missing: ") + zn
+	return ""
+
+
+func _delete_tree(dir: String) -> void:
+	var da := DirAccess.open(dir)
+	if da == null:
+		return
+	for sub in da.get_directories():
+		_delete_tree(dir.path_join(sub))
+	for name in da.get_files():
+		DirAccess.remove_absolute(dir.path_join(name))
+	DirAccess.remove_absolute(dir)
+
+
+## 0.52: the access key belongs to the planets.nu account - user, apikey and cookies from one game into another
+func _copy_access(from_g: Dictionary, to_g: Dictionary) -> bool:
+	var src := Suite.game_path(from_g).path_join("c2nu.ini")
+	if not FileAccess.file_exists(src):
+		return false
+	var keep := PackedStringArray()
+	for line in FileAccess.get_file_as_string(src).split("\n"):
+		var l := line.strip_edges()
+		if l.begins_with("user=") or l.begins_with("apikey=") or l.begins_with("cookie_"):
+			keep.append(l)
+	if keep.is_empty():
+		return false
+	var dst_dir := Suite.game_path(to_g)
+	DirAccess.make_dir_recursive_absolute(dst_dir)
+	var f := FileAccess.open(dst_dir.path_join("c2nu.ini"), FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string("\n".join(keep) + "\n")
+	f.close()
+	return true
 
 
 func _vpa_settings_menu(g: Dictionary) -> void:
@@ -954,3 +1188,359 @@ func _zoom(d: int) -> void:
 	_keep_font(s)
 	theme = _make_theme(s)
 	_build()
+
+
+# ---------------------------------------------------------------- 0.45
+# messages of the players (VPA64CHAT.TXT, written by c2nu.pl when fetching and
+# on every look at the server) and catching up on missing turns - both as in
+# the console suite ([M] and [#])
+
+var _msg_logged := {}
+
+
+func _race_short(g: Dictionary, r: int) -> String:
+	if r == 0:
+		return "Host"
+	var res := L.t("Spieler ", "Player ") + str(r)
+	if r < 1 or r > 11:
+		return res
+	var f := FileAccess.open(Suite.game_path(g).path_join("RACE.NM"), FileAccess.READ)
+	if f == null:
+		return res
+	f.seek(11 * 30 + (r - 1) * 20)
+	var b := f.get_buffer(20)
+	f.close()
+	var t := ""
+	for c in b:
+		if c >= 32:
+			t += char(c)
+	t = t.strip_edges()
+	return res if t == "" else "%s (%d)" % [t, r]
+
+
+## the lines of VPA64CHAT.TXT: [id, turn, date, dir, race, text]
+func _chat(g: Dictionary) -> Array:
+	var fn := Suite.game_path(g).path_join("VPA64CHAT.TXT")
+	var out := []
+	if not FileAccess.file_exists(fn):
+		return out
+	for line in _cp437(FileAccess.get_file_as_bytes(fn)).split("\n"):
+		var f := line.strip_edges(false, true).split("\t")
+		if f.size() < 6:
+			continue
+		var txt := f[5]
+		for j in range(6, f.size()):
+			txt += " " + f[j]
+		out.append([f[0], f[1], f[2], f[3], int(f[4]) if f[4].is_valid_int() else 0, txt])
+	# 0.49: sent ones (VPA64CHAT.SNT, c2nu 0.4.38: "D<date time>" first) - unless the list has them
+	var snt := Suite.game_path(g).path_join("VPA64CHAT.SNT")
+	if FileAccess.file_exists(snt):
+		var have := {}
+		for m in out:
+			if m[3] == "O":
+				have[str(m[5]).strip_edges().substr(0, 40)] = true
+		for line in _cp437(FileAccess.get_file_as_bytes(snt)).split("\n"):
+			var f := line.strip_edges(false, true).split("\t")
+			var date := ""
+			if f.size() > 0 and f[0].begins_with("D"):
+				date = f[0].substr(1)
+				f.remove_at(0)
+			if f.size() < 3:
+				continue
+			var txt := f[2]
+			for j in range(3, f.size()):
+				txt += " " + f[j]
+			if have.has(txt.strip_edges().substr(0, 40)):
+				continue
+			out.append(["s", f[0], date, "O", int(f[1]) if f[1].is_valid_int() else 0, txt])
+		out.sort_custom(func(a, b): return int(a[1]) < int(b[1]) if int(a[1]) != int(b[1]) else str(a[2]) < str(b[2]))
+	return out
+
+
+func _msg_is_new(m: Array, seen: int) -> bool:
+	return m[0] != "" and m[0].substr(0, 1).is_valid_int() and int(m[0]) > seen
+
+
+func _msg_head(g: Dictionary, m: Array) -> String:
+	var h := ""
+	if m[3] == "O":
+		h = L.t("an ", "to ") + _race_short(g, m[4])
+	elif m[3] == "P":
+		h = _race_short(g, m[4]) + L.t(" an alle", " to all")
+	else:
+		h = L.t("Diplomatie", "Diplomacy") if m[0].begins_with("m") else _race_short(g, m[4])
+	return L.t("Zug ", "Turn ") + m[1] + ("" if m[2] == "" else " " + m[2]) + "  " + h
+
+
+## below, in the report: the new messages, short (they stay new until read)
+func _log_new_messages(g: Dictionary) -> void:
+	var seen := Suite.seen_msg(g)
+	var first := true
+	for m in _chat(g):
+		if not _msg_is_new(m, seen) or m[3] == "O":
+			continue
+		if first:
+			log_add(L.t("Neue Nachrichten in %s:", "New messages in %s:") % g["title"], C_GOLD)
+			first = false
+		var t: String = m[5]
+		log_add("  " + _msg_head(g, m) + ": " + (t if t.length() <= 220 else t.substr(0, 220) + " …"))
+	if not first:
+		log_add(L.t("  (ganz: „Nachrichten lesen“)", "  (in full: “Read messages”)"), C_DIM)
+
+
+func _messages_dialog(g: Dictionary) -> void:
+	var msgs := _chat(g)
+	var d := _dialog(L.t("Nachrichten – ", "Messages – ") + g["title"])
+	d.min_size = Vector2i(900, 640)
+	var v := VBoxContainer.new()
+	d.add_child(v)
+	var opt := OptionButton.new()
+	opt.add_item(L.t("Neue und die letzten 15", "New ones and the last 15"))
+	opt.add_item(L.t("Alle", "All"))
+	opt.add_item(L.t("Alle ohne Diplomatie-Meldungen", "All without diplomacy notes"))
+	v.add_child(opt)
+	var rt := RichTextLabel.new()
+	rt.selection_enabled = true
+	rt.context_menu_enabled = true
+	rt.focus_mode = Control.FOCUS_CLICK
+	rt.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rt.custom_minimum_size = Vector2(860, 540)
+	rt.add_theme_font_override("normal_font", _mono())
+	v.add_child(rt)
+	var seen := Suite.seen_msg(g)
+	var fill := func(mode: int) -> void:
+		rt.clear()
+		var shown := 0
+		for i in msgs.size():
+			var m: Array = msgs[i]
+			var isnew := _msg_is_new(m, seen)
+			if mode == 2 and m[0].begins_with("m"):
+				continue
+			if mode == 0 and not isnew and i < msgs.size() - 15:
+				continue
+			rt.push_color(C_GOLD if isnew else (Color("#7fc8ff") if m[3] == "O" else C_DIM))
+			rt.add_text((L.t("NEU ", "NEW ") if isnew else "    ") + _msg_head(g, m) + "\n")
+			rt.pop()
+			rt.add_text("    " + m[5] + "\n\n")
+			shown += 1
+		if shown == 0:
+			rt.add_text(L.t("Keine Nachrichten (VPA64CHAT.TXT entsteht beim Holen des Zugs).", "No messages (VPA64CHAT.TXT is made when the turn is fetched)."))
+		rt.add_text(L.t("Antworten: in VPA64 mit Alt-D, dann Enter auf dem Spieler.", "To reply: in VPA64 press Alt-D, then Enter on the player."))
+	opt.item_selected.connect(fill)
+	fill.call(0)
+	# everything shown is read now
+	var mx := 0
+	for m in msgs:
+		if m[0] != "" and m[0].substr(0, 1).is_valid_int():
+			mx = maxi(mx, int(m[0]))
+	if mx > Suite.srv_msg.get(g["n"], 0):
+		Suite.srv_msg[g["n"]] = mx
+	Suite.mark_seen(g)
+	d.confirmed.connect(d.queue_free)
+	d.popup_centered()
+	_show_game()
+
+
+func _catchup_dialog(g: Dictionary) -> void:
+	if g["host"] != "NU":
+		log_add(L.t("Fehlende Züge nachholen geht nur bei planets.nu.", "Catching up on missing turns works only on planets.nu."), C_GOLD)
+		return
+	var t := Suite.local_turn(g)
+	var cur: int = maxi(t, Suite.srv_turn.get(g["n"], 0))
+	var d := ConfirmationDialog.new()
+	d.title = L.t("Fehlende Züge nachholen", "Catch up on missing turns")
+	d.theme = theme
+	add_child(d)
+	var v := VBoxContainer.new()
+	d.add_child(v)
+	var info := _label(L.t("Jeder Zug wird geholt und in VPA64 eingelesen, der älteste zuerst; zum Schluss der aktuelle.",
+		"Each turn is fetched and read into VPA64, the oldest first; at the end the current one."))
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.custom_minimum_size.x = 560
+	v.add_child(info)
+	if g["status"] in ["geaendert", "geaendert-fertig"]:
+		var w := _label(L.t("ACHTUNG: Was in VPA64 seit dem letzten Hochladen geändert wurde, geht dabei verloren – erst hochladen.",
+			"CAUTION: What was changed in VPA64 since the last upload is lost – upload first."), 0, C_RED)
+		w.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		w.custom_minimum_size.x = 560
+		v.add_child(w)
+	var h := HBoxContainer.new()
+	v.add_child(h)
+	h.add_child(_label(L.t("Erster fehlender Zug:", "First missing turn:")))
+	var sa := SpinBox.new()
+	sa.min_value = 1
+	sa.max_value = maxi(cur, 1)
+	sa.value = maxi(t - 1, 1)
+	h.add_child(sa)
+	h.add_child(_label(L.t("  bis Zug:", "  up to turn:")))
+	var sb := SpinBox.new()
+	sb.min_value = 1
+	sb.max_value = maxi(cur, 1)
+	sb.value = maxi(cur, 1)
+	h.add_child(sb)
+	d.ok_button_text = L.t("Nachholen", "Catch up")
+	d.confirmed.connect(func(): d.queue_free(); _do_catchup(g, int(sa.value), int(sb.value), cur))
+	d.canceled.connect(d.queue_free)
+	d.popup_centered()
+
+
+func _ask_yes(title: String, text: String) -> bool:
+	var d := ConfirmationDialog.new()
+	d.title = title
+	d.theme = theme
+	d.dialog_text = text
+	add_child(d)
+	var res := [false, false]                     # [yes, answered]
+	d.confirmed.connect(func(): res[0] = true; res[1] = true)
+	d.canceled.connect(func(): res[1] = true)
+	d.close_requested.connect(func(): res[1] = true)
+	d.popup_centered()
+	while not res[1]:
+		await get_tree().process_frame
+	d.queue_free()
+	return res[0]
+
+
+func _do_catchup(g: Dictionary, a: int, b: int, cur: int) -> void:
+	if b < a:
+		log_add(L.t("Ungültiger Bereich.", "Invalid range."), C_RED)
+		return
+	_set_busy(true, L.t("Hole fehlende Züge …", "Catching up …"))
+	var gd := Suite.game_path(g)
+	var perl := Suite.exe_path(Suite.perl)
+	var c2 := Suite.abs_path(Suite.c2nu)
+	var vpa := Suite.abs_path(Suite.vpa64)
+	var vdir := vpa.get_base_dir()
+	log_add(Suite.backup(g, "-vor-nachholen"), C_DIM)
+	var rc := 0
+	var aborted := false
+	for t in range(a, b + 1):
+		log_add(L.t("--- Zug %d ---", "--- Turn %d ---") % t, C_GOLD)
+		var args := [c2, "--dropmines=0", "unpack", g["hostid"]]
+		if t != b:                               # as the console suite: the last one is the current turn
+			args.append(str(t))
+		rc = await run(gd, perl, args, L.t("Hole Zug %d …", "Fetching turn %d …") % t)
+		if rc == 3:
+			if not await _ask_yes(L.t("Anderer Zug", "Another turn"), L.t("planets.nu liefert Zug %d nicht, sondern einen anderen (meist den aktuellen).\nTrotzdem überschreiben und einlesen?", "planets.nu does not deliver turn %d but another one (usually the current one).\nOverwrite and read it in anyway?") % t):
+				log_add(L.t("Abgebrochen, nichts überschrieben.", "Aborted, nothing overwritten."), C_GOLD)
+				aborted = true
+				break
+			rc = await run(gd, perl, [c2, "--dropmines=0", "--anyturn", "unpack", g["hostid"], str(t)], L.t("Hole Zug %d …", "Fetching turn %d …") % t)
+		log_add(Suite.backup(g, "-nachgeholt-" + str(t)), C_DIM)
+		if rc != 0:
+			log_add(L.t("Holen von Zug %d fehlgeschlagen (Code %d) – abgebrochen.", "Fetching turn %d failed (code %d) – aborted.") % [t, rc], C_RED)
+			break
+		rc = await run(vdir, vpa, [str(g["player"]), rel_path(vdir, gd)] + _split_opts(Suite.vpa_options) + ["/B"], L.t("VPA64 liest Zug %d ein …", "VPA64 reads turn %d …") % t)
+		if rc != 0:
+			log_add(L.t("VPA64 hat Zug %d nicht eingelesen (Code %d) – abgebrochen.", "VPA64 did not read turn %d (code %d) – aborted.") % [t, rc], C_RED)
+			break
+	if not aborted:
+		if rc != 0:
+			log_add(L.t("Den aktuellen Zug jetzt mit „1 · Zug holen“ holen, damit das Spielverzeichnis wieder stimmt.", "Now fetch the current turn with “1 · Fetch turn” so that the game folder is right again."), C_GOLD)
+		else:
+			Suite.set_status(g, "geholt")
+			Suite.note_next_host(g)
+			log_add(L.t("Fertig: Züge %d bis %d sind in VPA64.", "Done: turns %d to %d are in VPA64.") % [a, b], C_OK)
+	_set_busy(false)
+	_fill_list()
+	_show_game()
+
+
+## 0.48: VPA64CHAT.TXT is code page 437 (like everything VPA64 reads), not UTF-8
+const CP437_HI := "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■ "
+
+func _cp437(b: PackedByteArray) -> String:
+	var parts := PackedStringArray()
+	for c in b:
+		if c < 128:
+			parts.append(char(c))
+		else:
+			parts.append(CP437_HI[c - 128])
+	return "".join(parts)
+
+
+## 0.49: new lines of VPA64CON.LOG into the report
+func _con_tail(path: String, tail: Dictionary) -> void:
+	if not FileAccess.file_exists(path):
+		return
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return
+	var n := f.get_length()
+	if n < int(tail["pos"]):
+		tail["pos"] = 0
+	if n > int(tail["pos"]):
+		f.seek(int(tail["pos"]))
+		var b := f.get_buffer(n - int(tail["pos"]))
+		tail["pos"] = n
+		var txt: String = str(tail["rest"]) + _cp437(b)
+		var lines := txt.split("\n")
+		tail["rest"] = lines[lines.size() - 1]
+		for i in lines.size() - 1:
+			var l := lines[i].strip_edges(false, true)
+			if l.strip_edges() != "":
+				log_add(l, C_DIM)
+	f.close()
+
+
+## 0.49: the player profiles are older than about a month - a hint (once per game and session)
+var _prof_hint := {}
+
+# 0.50: planets.nu says the game is over (VPA64NU.INI Status = 3, c2nu 0.4.39)
+func _over_tag(g: Dictionary) -> String:
+	var fn := Suite.game_path(g).path_join("VPA64NU.INI")
+	if g.get("host", "") != "NU" or not FileAccess.file_exists(fn):
+		return ""
+	var st := 0
+	var race := 0
+	var winners := ""
+	for line in FileAccess.get_file_as_string(fn).split("\n"):
+		var l := line.strip_edges()
+		if l.begins_with("Status ") or l.begins_with("Status="):
+			st = int(l.get_slice("=", 1).strip_edges())
+		elif l.begins_with("Race ") or l.begins_with("Race="):
+			race = int(l.get_slice("=", 1).strip_edges())
+		elif l.begins_with("Winners"):
+			winners = "," + l.get_slice("=", 1).strip_edges().replace(" ", "") + ","
+	if st != 3:
+		return ""
+	if race > 0 and winners.find("," + str(race) + ",") >= 0:
+		return L.t("gewonnen!", "won!")
+	return L.t("beendet", "finished")
+
+const RACE_SHORT := ["", "FED", "LIZ", "BIRD", "KLIN", "PRIV", "BORG", "CRYS", "EMP", "ROBO", "REB", "COLO", "HORW"]
+
+# 0.50: the race you play, at most 4 letters - NU: Race in VPA64NU.INI, else the player number
+func _race_tag(g: Dictionary) -> String:
+	var r := int(g.get("player", 0))
+	var fn := Suite.game_path(g).path_join("VPA64NU.INI")
+	if g.get("host", "") == "NU" and FileAccess.file_exists(fn):
+		for line in FileAccess.get_file_as_string(fn).split("\n"):
+			var l := line.strip_edges()
+			if l.begins_with("Race ") or l.begins_with("Race="):
+				r = int(l.get_slice("=", 1).strip_edges())
+				break
+	if r <= 0 or r >= RACE_SHORT.size():
+		return ""
+	return " (%s)" % RACE_SHORT[r]
+
+func _profiles_hint(g: Dictionary) -> void:
+	if g.is_empty() or g["host"] != "NU" or _prof_hint.has(g["n"]):
+		return
+	var fn := Suite.game_path(g).path_join("VPA64PLAYERS.INI")
+	if not FileAccess.file_exists(fn):
+		return
+	var date := ""
+	for line in FileAccess.get_file_as_string(fn).split("\n"):
+		var l := line.strip_edges()
+		if l.begins_with("Date"):
+			date = l.get_slice("=", 1).strip_edges()
+			break
+	if date.length() < 10:
+		return
+	var then := Time.get_unix_time_from_datetime_string(date.substr(0, 10) + "T00:00:00")
+	var days := int((Time.get_unix_time_from_system() - then) / 86400.0)
+	_prof_hint[g["n"]] = true
+	if days >= 30:
+		log_add(L.t("Die Spielerprofile von %s sind %d Tage alt (Stand %s) – „Spielerprofile holen“ frischt sie auf.",
+			"The player profiles of %s are %d days old (as of %s) – “Fetch player profiles” refreshes them.") % [g["title"], days, date.substr(0, 10)], C_GOLD)

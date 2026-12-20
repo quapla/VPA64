@@ -1,4 +1,4 @@
-# VPA64 Suite 0.37 · Fenster-Suite 0.42
+# VPA64 Suite 0.37 · Fenster-Suite 0.48
 
 **Deine planets.nu-Spiele auf dem eigenen Windows-PC spielen – mit VPA64, dem
 klassischen VGA Planets Assistant in einer neuen 64-Bit-Fassung.**
@@ -40,23 +40,29 @@ Fenster und Maus – gebaut mit der freien Spiele-Engine Godot. Sie nutzt
 dieselbe `VPA64SUITE.INI`, dieselben Spiele und dieselben Programme; beide
 Suiten lassen sich nebeneinander verwenden.
 
-- Links stehen deine Spiele, ein Klick wählt eines. Neue Züge und Nachrichten
+- Links stehen deine Spiele (mit deiner Rasse, z. B. „(FED)“), ein Klick wählt eines. Neue Züge und Nachrichten
   erscheinen dort von selbst.
 - Rechts die fünf Schritte als Knöpfe: **1 · Zug holen**, **2 · Planeten
-  optimieren**, **3 · In VPA64 spielen** (danach wird immer hochgeladen),
+  optimieren**, **3 · Spielen und hochladen**,
   **4 · Hochladen**, **5 · Zug fertig melden** – oder **Alles der Reihe nach**.
   Ein Balken zeigt, dass gearbeitet wird; darunter steht, was die Programme
   melden.
-- **Anmelden** fragt Benutzername und Passwort in einem Fenster; das Passwort
-  ist dabei nicht zu sehen.
+- **Neues Spiel** fragt gleich nach dem Zugang: entweder Benutzername und
+  Passwort (das Passwort ist nicht zu sehen und wird nicht gespeichert) oder
+  „Zugang aus … übernehmen“ – alle planets.nu-Spiele desselben Kontos haben
+  denselben Zugang. **Zugang einrichten** erscheint nur, solange einem Spiel
+  der Zugang fehlt.
+- **Aus der Liste nehmen** fragt: **Archivieren** (ZIP nach `old games` im
+  Spieleordner bzw. nach `OldGamesDir`, dann wird der Spielordner gelöscht),
+  **Löschen** (ohne Sicherung, mit zweiter Rückfrage), **Nur aus der Liste**
+  oder **Abbrechen**.
 - **Einstellungen**, **Spiel-Einstellungen**, **randmax.ini** und
   **VPA64-Einstellungen** öffnen den Einstellungs-Editor mit Hilfe zu jedem
   Wert, **Anleitung** (oder `F1`) diese Anleitung.
 - `Strg` + `+`/`-` (oder `Strg` + Mausrad) macht alles größer oder kleiner.
 
-Noch nicht in der Fenster-Suite: Nachrichten lesen, Statistik, fehlende Züge
-nachholen und den Kampfsimulator starten – dafür die bisherige
-`vpa64suite.exe`.
+Noch nicht in der Fenster-Suite: Statistik und den Kampfsimulator starten –
+dafür die bisherige `vpa64suite.exe`.
 
 ---
 
@@ -136,8 +142,8 @@ Tasten gerade gelten.
 
 - **Vorhersage:** VPA64 rechnet vor, wo deine Schiffe nach dem Zug stehen,
   wie viel Treibstoff sie brauchen und was deine Planeten produzieren.
-- **In die Zukunft planen:** `Alt+S` spielt den nächsten Zug probeweise durch
-  (Simulation); darin geht `+` einen Zug weiter, `-` zurück, `=` wieder zum
+- **In die Zukunft planen:** `+` im echten Zug fragt, ob der nächste Zug
+  probeweise durchgespielt werden soll (Simulation, `Y`); darin geht `+` einen Zug weiter, `-` zurück, `=` wieder zum
   echten Zug. Nichts davon wird gesendet.
 - **Minen räumen (planets.nu):** Schiff wählen, mit der Leertaste die
   Entfernungslinie ziehen, den Mauszeiger in ein fremdes Netz stellen und
@@ -193,13 +199,15 @@ Tipp: `[C]` in der Spieleliste prüft, ob alle Teile gefunden werden.
 - **Randmax64:** `J`, wenn die Planeten-Automatik laufen soll (siehe Schritt
   6), sonst `N`. Das lässt sich später ändern.
 
-Das Spiel steht jetzt in der Liste. Mit seiner Nummer (z. B. `1`, Enter) öffnest
-du das **Spielmenü**.
+Gleich danach geht es um den Zugang (Schritt 4). Dann steht das Spiel in der
+Liste. Mit seiner Nummer (z. B. `1`, Enter) öffnest du das **Spielmenü**.
 
 ### 4. Anmelden (einmal pro Spiel)
 
-Im Spielmenü `L` und Enter, dann Benutzername und Passwort von planets.nu
-eingeben. **Achtung:** Das Passwort ist beim Tippen zu sehen. Die Suite merkt
+Hast du schon ein anderes planets.nu-Spiel in der Liste, bietet die Suite an,
+dessen Zugang zu übernehmen – Nummer eingeben, fertig. Sonst fragt sie gleich
+nach Benutzername und Passwort von planets.nu. Später geht das im Spielmenü
+mit `L`. **Achtung:** Das Passwort ist beim Tippen zu sehen. Die Suite merkt
 sich danach nur einen Zugangsschlüssel im Spielordner (`c2nu.ini`) – diese
 Datei gibst du nie weiter.
 
@@ -307,7 +315,7 @@ vpa64suite-gui.exe        die Verwaltung als Fenster-Programm (Godot, Vorschau)
 LIESMICH.md, README.md    diese Anleitung, deutsch und englisch
 help\                     Erklärungen aller Einstellungen für den Editor
 VPA64SUITE.INI.beispiel   Vorlage der Einstellungen (englisch: .example)
-vpa64\                    VPA64 4.1.60 mit Hilfe- und Nachrichtendateien
+vpa64\                    VPA64 4.1.71 mit Hilfe- und Nachrichtendateien
 perl\                     verkleinertes Strawberry Perl 5.40.2.2 für die beiden Skripte
                           (eigenes ZIP VPA64-Suite-Perl-5.40.2.2.zip, in denselben Ordner auspacken)
 randmax64\                Randmax64 3.7 (mit planets.nu-Erkennung)
@@ -351,176 +359,526 @@ schreibt `c2nu.pl` die Dateien bei jedem Holen selbst ins Spielverzeichnis.
 neuen planets.nu-Spiels; die Suite legt sie beim ersten Lauf von Randgen64 von
 selbst an.
 
-### Neu mit VPA64 4.1.60
-
-- Hyperjump-Schiff: Warpbrunnen-Punkte sofort hellblau, sobald es gewählt ist.
-
-### Neu mit VPA64 4.1.59
-
-- Große Netze: rote Räumpunkte bis 1 ly im Netz; normale Minenfelder mit
-  derselben Auswahl (dunkelgrau, bleibt beim Zoomen).
-
-### Neu mit VPA64 4.1.58
-
-- Räumpunkte nach der Hostreihenfolge von planets.nu (Zerfall und Treffer
-  richtig berücksichtigt); Punkte mit Kurs durch ein fremdes Minenfeld
-  fallen weg; hellcyan = zwei Felder auf einmal; Angaben rechts im
-  Infofeld (siehe vpa64\LIESMICH.txt).
-
-### Neu mit VPA64 4.1.57
-
-- `Alt+E` richtet sich nach dem Mauszeiger: in einem fremden Netz die
-  Auswahl der Räumpunkte (mit Zoom und Entfernung), in einem fremden
-  Minenfeld der gefahrlose Räumring in Hellblau, sonst die Fluchtpunkte.
-  `Alt+W` ist entfallen (siehe vpa64\LIESMICH.txt).
-
-### Neu: Fenster-Suite 0.42
-
-- `vpa64suite-gui.exe`, siehe oben „Neu: die Fenster-Suite“.
-- Die exe trägt jetzt das VPA64-Symbol und Versionsangaben.
-- Schritt 3 startet VPA64 in einem eigenen Fenster (vorher lief es unsichtbar ohne Konsole und beendete sich sofort); Schalter wie `/FF` werden unverändert übergeben. Beendet sich VPA64 gleich wieder, bleibt sein Fenster mit der Meldung offen und es wird nicht hochgeladen.
-
-### Neu in 0.37
-
-- Nach `[V]` (VPA64 spielen) lädt die Suite den Zug immer gleich hoch, wie
-  mit `[U]`. Kein vergessenes Hochladen mehr.
-
-### Neu in 0.36 (mit VPA64 4.1.56)
-
-- VPA64 4.1.56: Super-Refit-Vorschau lässt die Teile eines gleichzeitigen
-  Neubaus aus; Kampfsimulator zeigt das Ergebnis sofort (V = als Film).
-
-- VPA64 4.1.55: Simulation nur noch mit `Alt+S` starten; `Alt+W` und Klicks
-  neben Netz-Räumpunkten wählen den Punkt so, dass das Schiff ihn wirklich
-  erreicht (siehe vpa64\LIESMICH.txt).
-
-- `[I]` (Spiele aus einer `VGAPSUIT.INI` übernehmen) ist entfallen.
-
-### Neu in 0.35
-
-- Windows Terminal wird jetzt auch erkannt, wenn die Suite über eine
-  Verknüpfung startet (dann fehlt die Kennung `WT_SESSION`). Bisher hielt sie
-  das Terminal in diesem Fall für die klassische Konsole und berechnete die
-  Größe falsch: die Anzeige war verschoben und grau.
-
-### Neu in 0.34
-
-- Windows Terminal: Anleitung und Editor erscheinen gleich richtig in der
-  Größe des Fensters (in 0.32/0.33 war die Anzeige dort verschoben, bis man
-  zweimal `F11` drückte). Vollbild und Schriftgröße macht dort das Terminal
-  selbst: `F11` und `Strg` + `+`/`-`; die Tastenzeile unten sagt es.
-
-### Neu in 0.32
-
-- Die Suite startet in einem normalen Fenster; nur die Anleitung und der
-  Einstellungs-Editor machen es bildschirmgroß.
-- `+`/`-` in Anleitung und Editor: größere oder kleinere Schrift (gemerkt in
-  `[Global] FontSize`).
-- Während die Suite auf planets.nu wartet, zeigt eine Punktreihe
-  („Bitte warten, der Server antwortet ......“), dass gearbeitet wird.
-- VPA64 4.1.54: Das Mausrad zoomt die Karte (wie `Tab`/`Umschalt+Tab`), ein
-  Schritt je Raste und höchstens einer alle 0,35 Sekunden; es hält bei der
-  nächsten Stufe bzw. der ganzen Karte an, statt herumzuspringen.
-
-### Neu in 0.31
-
-- Deutsch und Englisch: Sprache beim ersten Start wählen, `[L]` wechselt.
-  Alle Begleittexte gibt es zusätzlich englisch.
-- Diese Anleitung in einer eigenen Anzeige (`[H]`, im Spielmenü `[?]`), mit
-  dem neuen Abschnitt für Umsteiger von planets.nu.
-- Einstellungs-Editor mit Hilfe zu jeder Einstellung für `VPA64SUITE.INI`
-  (`[P]`), `randmax.ini` (`[E]`), `VPA64.INI`, `VPA64ADDON.INI` und
-  `VPA64CM<Spieler>.INI` (`[O]`). Die Erklärungen liegen in `help\*.cat` und
-  sollen später auch eine Windows-App bedienen.
-- Ja/Nein-Fragen verstehen `J` und `Y`.
-
-### Neu in 0.30
-
-- `[S] Statistik`: wer vorn lag, entscheiden die Plätze, wenn beide einen haben; ausgestiegen steht nur noch als Hinweis dabei.
-
-### Neu in 0.29
-
-- `[S] Statistik` in der Spieleliste: mit welchen Mitspielern der laufenden planets.nu-Spiele du schon gespielt hast – Jahr, Spiel, Rassen, Plätze, wer vorn lag, dazu die Bilanz. Die Daten kommen mit den Spielerprofilen (c2nu `players`); auf Wunsch holt `[S]` sie für alle Spiele neu.
-
-### Neu in 0.28
-
-- Neue Nachrichten der Mitspieler stehen gleich unter der Spieleliste (je bis zu drei Zeilen, ganz mit `[M]`); sie bleiben „neu“, bis sie mit `[M]` oder in VPA64 gelesen sind.
-
-### Neu in 0.27
-
-- Spiel löschen mit `[A]`: ohne weitere Rückfragen – das Spielverzeichnis wird vorher vollständig als ZIP nach `games\old games` gesichert (von dort wiederherstellbar), dann gelöscht.
-
-### Neu in 0.26
-
-- `[#]` legt vor dem Nachholen und nach jedem geholten Zug eine Sicherung in `ARCH` an (`zug…-nachgeholt-17.zip` usw.), damit sich nachvollziehen lässt, was c2nu bei jedem Zug geliefert hat. Schickt planets.nu statt des alten Zugs den aktuellen (manche Spiele behalten keine alten Züge), fragt es: überschreiben und einlesen oder abbrechen (dann bleibt alles, wie es war).
-
-### Neu in 0.25
-
-- `[#]` holt fehlende Züge nach (gehostet, aber nie geholt): jeder Zug wird geholt und VPA64 im Stapelbetrieb (`/B`) eingelesen, der älteste zuerst, zum Schluss wieder der aktuelle.
-
-### Neu in 0.24
-
-- Spielerprofile der Mitspieler (planets.nu): werden beim ersten Holen eines Zugs einmal geholt, mit `[I]` jederzeit neu. Anzeige in VPA64 unter Alt-D, Taste P.
-
-### Neu in 0.23
-
-- `VPA64NU.INI` wird einmal neu geschrieben, damit VPA64 alle Rümpfe jeder Rasse, die Namen der Spieler und das Tarnen der Rümpfe kennt (c2nu 0.4.31).
-
-### Neu in 0.21
-
-- `[O]` bearbeitet die Einstellungen von VPA64: `VPA64.INI`, `VPA64ADDON.INI` und die Fehlerliste `VPA64CM<Spieler>.INI` (in VPA64 waren das Ctrl-O, Ctrl-U, Ctrl-W).
-- Nach `[T]` geht es zurück zur Spieleliste, wenn der Zug fertig gemeldet ist.
-- `VPA64NU.INI` wird einmal neu geschrieben, damit VPA64 die Sonderfähigkeiten der Rümpfe kennt.
-
-### Neu in 0.20
-
-- `[M]` im Spielmenü zeigt die Nachrichten der Mitspieler, ohne VPA64 zu starten: neue gelb mit „NEU“, dazu die letzten 15; `[A]` zeigt alle, `[D]` alle ohne die Meldungen des diplomatischen Rats. Danach gelten sie als gelesen. Antworten weiter in VPA64 mit Alt-D, dann Enter auf dem Spieler.
-- Status eines Spiels: „gespielt“ (hochgeladen, noch nicht fertig gemeldet), „fertig“ (mit `[T]` fertig gemeldet), „geaendert“ bzw. „geaendert-fertig“ (nach `[V]` noch nicht hochgeladen). Nach `[V]` lädt die Suite nicht von selbst hoch, sondern sagt, dass `[U]` nötig ist. War der Zug schon fertig gemeldet, meldet `[U]` ihn danach wieder fertig, sonst kommt der Hinweis auf `[T]`.
-- `[T]` meldet den Zug zuerst nur fertig (c2nu `ready`) und versucht dann, den Host zu starten. Lehnt der Server das ab (darf meist nur der Spielleiter), bleibt der Zug trotzdem fertig gemeldet.
-- `[K]` startet Kecupos Kampfsimulator, wenn er neben `vpa64suite.exe` liegt (`Planets VCR Sim.exe` mit der `.pck` daneben, oder `Planets.VCR.Sim.exe`). Bei planets.nu-Spielen bekommt er `c2rst.txt` des Spiels (`-- --turn-file=…`) und zeigt die Kämpfe des Zugs mit den Waffen- und Rumpfdaten des Spiels. Die Suite wartet nicht darauf.
-- Spielmenü neu geordnet: `[H]`/`[R]` und `[V]`/`[U]` in je einer Zeile, Leerzeilen zwischen den Gruppen.
-- c2nu 0.4.27: In VPA64 erschienen wachsende Ionenstürme als „weakening“ (planets.nu meldet das Wachsen umgekehrt). Neuer Befehl `ready`.
-
-### Neu in 0.19
-
-- Die Zugprüfung fragt auch nach Nachrichten der Mitspieler. Die Übersicht zeigt „NEUE NACHRICHT“ oder „NEU: Zug n +Msg“, mit Ton und Blinken wie bei einem neuen Zug. Gelesen werden sie in VPA64 mit Alt-D, dann Enter auf dem Spieler; dafür muss der Zug nicht neu geholt werden. Als gelesen gilt eine Nachricht, sobald VPA64 für das Spiel gestartet wurde (Datei `VPA64CHAT.SEEN` im Spielverzeichnis). Gegen den echten Server noch nicht geprüft.
-- Schlägt das Hochladen fehl, meldet die Suite das jetzt (c2nu 0.4.24).
-
-### Neu in 0.18
-
-- Randmax64 wird immer mit `-p<Spieler>` aufgerufen, wenn die `RandmaxOptions` kein eigenes `-p` nennen. Ohne `-p` bearbeitete Randmax in planets.nu-Spielen auch nur gesehene fremde Planeten und brach mit „Runtime error 207“ ab.
-- Bricht Randmax64 ab, sagt die Suite das deutlich.
-- `[G]`: Pause vor dem Start von VPA64, damit die Ausgaben von Holen, Randgen64 und Randmax64 lesbar bleiben.
-
-### Neu in 0.17
-
-- Vor Randgen64: Hat das Spiel noch keine `randmax.ini`, legt die Suite sie aus `randmax64/randmax.ini.beispiel` an (Föderation: `ctr 200`/`ntr 200`, Cyborg: `mnt 20`/`bag` werden nach der Rasse des Spiels eingeschaltet). Eine vorhandene `randmax.ini` wird nie angefasst.
-- Randgen64 läuft mit `-s5`, wenn die `RandgenOptions` des Spiels kein eigenes `-s` nennen.
-
-### Neu in 0.15
-
-- `[D]` in der Übersicht löscht ein Spiel: entweder nur aus der Liste (alle Dateien bleiben) oder samt Spielverzeichnis. Das Verzeichnis wird erst gelöscht, wenn sein Name eingetippt wurde, und vorher auf Wunsch als ZIP nach `<GamesDir>\_geloescht` gesichert (mit den Zugangsdateien, nicht weitergeben). Gelöscht wird nur ein eigenes Verzeichnis unterhalb des Spieleordners, das kein anderes Spiel benutzt. In `VPA64SUITE.INI` verschwinden nur die Kopfzeile und die Einträge des Abschnitts; Bemerkungen darüber bleiben stehen.
-- Die Übersicht fragt planets.nu beim Start und dann alle `AutoCheckMinutes` Minuten (Vorgabe 10, 0 = nie), ob ein neuer Zug bereitliegt. Dann wird die Zeile grün, der Status heißt „NEU: Zug n“, es gibt einen Signalton und das Fenster blinkt in der Taskleiste. `[A]` fragt sofort. Gefragt wird nur für Spiele mit `Host=NU`, in deren Verzeichnis schon angemeldet wurde.
+### Vorlagen und Sicherungen
 
 `VPA64SUITE.INI.beispiel` ist die Vorlage mit einer Bemerkung zu jeder Zeile
 (Bedeutung und mögliche Werte). Beim ersten Start wird daraus `VPA64SUITE.INI`.
 Danach ändert die Suite darin nur einzelne Werte (Status, Count, neue Spiele,
 die Sprache); alle anderen Zeilen und eigene Bemerkungen bleiben unverändert.
 
-### Stand
-
-Entwurf. Geprüft ist unter Wine: Menüs, Übernahme der `VGAPSUIT.INI`,
-Zeit bis zum nächsten Hostlauf, ZIP-Sicherung, Start von Randmax64, die
-zusammengesetzten Befehlszeilen, der Start beider Skripte mit dem beiliegenden
-Perl (Hilfeausgabe, eine TLS-Verbindung) und VPA64 mit den gemeinsamen Dateien
-im Hauptordner, dazu in 0.31 die Anzeige der Anleitung und der
-Einstellungs-Editor.
-
 Die ZIP-Sicherungen in `<Spiel>\ARCH` sind vollständig, also mit `c2nu.ini` bzw.
 `c2connect.ini` (Zugangsdaten). Sie sind für den eigenen Rechner gedacht; mit
-`BackupKeyFiles=0` bleiben diese Dateien draußen. **Nicht** geprüft: der echte
-Abruf und das Hochladen über Perl, weder bei planets.nu noch bei PlanetsCentral,
-und der Lauf auf einem echten Windows.
+`BackupKeyFiles=0` bleiben diese Dateien draußen.
+
+---
+
+## Was in VPA64 neu ist
+
+Was sich in VPA64 selbst geändert hat, das Neueste zuerst. Ausführlich steht
+alles in `vpa64\LIESMICH.txt`.
+
+### 4.1.71
+
+- **PHost-Kampf eingebaut:** Kampfaufzeichnungen von PHost-Spielen laufen in
+  VPA64 selbst ab, PVCR.EXE ist nicht mehr nötig. Kampfsimulator (`F5`),
+  Kampfstatistik und die Kampfprognose der Simulation rechnen bei PHost mit
+  den PHost-Regeln und `pconfig.src`.
+- **Ionenstürme bei THost und PHost** nach den Host-Regeln (Geschwindigkeit,
+  Kurswechsel); S-Drag, `Alt+I`, Simulation und Karte prüfen gleich; `Alt+O`
+  zeigt 1 und 2 Züge voraus. planets.nu bleibt wie bisher.
+- **PHost-Reparaturberichte** werden je Zug gespeichert und in `F3` als
+  „HOST REPORTS“ gezeigt.
+- **Datenbanken von VPA-Linux** werden beim ersten Start übernommen.
+- **Russische Hilfe** vollständig und aktuell, mit kyrillischer Schrift;
+  einschalten mit `HelpFile = VPA64_RUS.HLP` in der VPA64.INI.
+- **Fehlerbehebungen** aus VPA-Linux (Super Spy, Space Dock, Notspeichern,
+  Abstürze, INI-Speichern, Ctrl-F10-Farben), Farben der
+  PHost-Bauwarteschlange, Einstellung `StickyMouseRange`.
+
+### 4.1.70
+
+- **Slices** (`Shift+B`): Jeder Slice hat seinen eigenen Heimatwelt-Kreis,
+  Standard 81 ly. In der Auswahl mit `Strg+L` steht „HW Circle: 81 ly“; `C`
+  ändert ihn („Max. Distance“). Angeboten werden die Planeten in diesem Kreis.
+
+### 4.1.69
+
+- **Spielende:** Ist das Spiel aus (planets.nu meldet es, die Siegbedingung
+  „alle Planeten“ ist erreicht oder – bei jedem Host – die anderen haben
+  weder Planeten noch Schiffe mehr), zeigt VPA64 beim Start den Endstand,
+  beim Sieg mit Pokal: „VICTORY IS YOURS!“. Die Suite zeigt das Spiel als
+  „gewonnen!“ bzw. „beendet“.
+- **Slices** (`Shift+B`): Jede Rasse steht nur noch bei einem Slice; von
+  Hand vergebene Rassen und die eigene zuerst. Frachter zählen kaum noch.
+  Der Name steht an seinem Kreis, der Zeiger auf dem Namen zeigt das Panel
+  mit dem vollen Rumpfnamen.
+- **Ctrl+L** (Heimatwelt eines Slices): alle Planeten im Umkreis von
+  400 ly; Klick wählt, Doppelklick oder `Strg+Enter` setzt. Die Abfrage
+  „Max. Distance“ kommt danach nicht mehr.
+- **Kampfaufzeichnung:** Der Sprung führt zum eigenen Schiff, nicht mehr
+  in den leeren Raum.
+
+### 4.1.68
+
+- **Super Refit** (Fed): Quantum-Torpedos (planets.nu) werden erkannt;
+  vorher wurden die nächstbesten Rohre (z. B. Mark 1) angezeigt.
+
+### 4.1.67
+
+- **Behoben:** Absturz beim Start mit „Read past end of file“ (Fehler 217),
+  sobald ein neuer Zug noch nicht in der Datenbank stand.
+- **Simulation:** In Spielen ohne Supplies werden produzierte Supplies als
+  MC geführt; es wird nichts mehr zum Laden angeboten.
+- **Common Mistakes** (`Shift+F11`, Configure): Alle Prüfungen lassen sich
+  abschalten, neu S-Seen, S-HypWell, S-Interd und P-Sweep; S-IonStorm
+  schaltet jetzt wirklich die S-Drag-Gruppe.
+- **Startbildschirm:** alle Texte zentriert, die ganze Versionsnummer
+  unterstrichen, mit „64-bit rewrite 2026 by Steffen Frey“.
+
+### 4.1.66
+
+- **Start:** VPA64 beginnt wieder mit dem normalen Bildschirm. Rechts steht
+  eine Zeile „Sim plan: Alt-S“ oder „Changes: Alt-S“: Sie sagt, ob du mit
+  `Alt+S` den Plan der letzten Simulation oder die Änderungen seit dem Zug
+  davor ansehen kannst. Die Seite öffnet sich nicht mehr von selbst.
+- **NU-Tabelle** (`F10`, `N`): `+` und `-` blättern durch die Züge (jeder Zug
+  wird ab jetzt in der Datenbank gespeichert). `Enter` öffnet die
+  Nachrichtenseite (`Alt+D`) dieses Spielers, `P` seine Profilseite. Von
+  `Alt+D` geht es mit `F10` oder `N` zurück zur NU-Tabelle (auf der
+  Nachrichtenseite mit `F10`).
+- **Eigene Nachrichten** (`Alt+D`) zeigen Datum und Uhrzeit, wenn bekannt
+  (gesendete mit der Zeit des Sendens).
+- **Heimatwelt-Scheiben** (`Umschalt+B`): Steht der Zeiger in einem
+  Heimatwelt-Kreis, zeigt das Feld rechts die Scheibe, die Rasse (eigener
+  Name, Kartenmarker, erstes oder am häufigsten gesehenes Schiff), die
+  Heimatwelt (geschätzt oder festgelegt) und die Tasten. `Strg+K`: Namen
+  rechts im Feld eintippen. `Strg+L`: die Heimatwelt aus den Planeten nach
+  ihrem Abstand wählen (`Enter` setzt, `Entf` zurück zur Schätzung). Die Rasse
+  einer Scheibe wird jetzt auch aus gesehenen fremden Schiffen geschätzt
+  (frühester Zug, nächstes Schiff) und so gezeigt: „Lizards? T7 LCC“.
+- **Datenbank:** Die Spielgeschichte bleibt in der Datenbank – die NU-Punkte
+  jedes Zugs und die Arbeitsdateien des Zugs (Nachrichten der Spieler, Namen
+  und Heimatwelten der Scheiben, Diplomatie, Notizen). Liegt nur die
+  Datenbank in einem leeren Ordner, stellt VPA64 diese Dateien wieder her.
+- Spielerseite: Das Datum der Profile steht oben unter dem Strich.
+- Titelzeilen der Bildschirme: Der Strich unter dem Titel geht bis zum
+  rechten Rand.
+- Was VPA64 in sein eigenes Fenster schreibt, steht auch in `VPA64CON.LOG`
+  (die Fenster-Suite zeigt es, während VPA64 läuft).
+
+### 4.1.65
+
+- Bauhof: `-` verkauft keine Teile mehr, die der Bauauftrag der Basis braucht.
+- Kampfaufzeichnung (VCR): Der Sprung geht zum richtigen Objekt.
+- Punkteseite: Bei „alle Planeten“ steht, wie viele noch fehlen.
+- Karte: Die Räumpunkte der Netze erscheinen nur noch in der `Alt+E`-Auswahl.
+
+### 4.1.64
+
+- Prüfseite (`Alt+S`): zuerst Plan gegen echten Zug, dann die Änderungen seit
+  dem Zug davor (Schiffe, Planeten, Minenfelder), auch ohne Simulation.
+  `Enter` springt zum Objekt, `T` übernimmt die markierten Befehle.
+- Kampfsimulator ohne Animation: `S` rechnet 1 bis 10000 Kämpfe und zeigt
+  Durchschnittswerte.
+- Baubildschirm: Hinweis, wenn das Schiffslimit erreicht ist.
+
+### 4.1.63
+
+- **Wichtig:** Seit 4.1.61 landete die Missionsnummer jedes geänderten Schiffs
+  in seinem Molybdän; planets.nu lehnte solche Züge ab („Mol value does not
+  match“). Behoben – betroffene Züge neu holen.
+- `Alt+E` im Minenfeld: Punkte auch, wenn das Schiff selbst in einem Feld
+  steht oder der Weg durch eines führt (nur Warnung); die Punkte aller Felder
+  am Zeiger; `Strg+Enter` oder Doppelklick setzt.
+- Hilfe (`F1`) wieder richtig; die Symbole der Schiffsliste auf eigener Seite.
+
+### 4.1.62
+
+- Aggregator Class Interdictor: `Alt+E` zeigt je Warp Radius, Massengrenze und
+  wie viele fremde Schiffe das Feld festhielte; festgehaltene fremde Schiffe
+  rot markiert; ein eigenes Schiff im fremden Feld wird gewarnt.
+- Simulation: Das Feld hält auch dort Schiffe fest. `+` startet sie nur mit
+  `y`, jede andere Taste bricht ab.
+- Kein schwarzes Fenster mehr, während VPA64 rechnet; beim Start steht unten,
+  was gerade geschieht.
+
+### 4.1.61
+
+- `Alt+E`: Punkte mit Kurs durch ein anderes fremdes Feld bleiben wählbar, mit
+  Warnung und Vorhersage (weggeräumt, geschrumpft oder noch im Weg).
+- Simulation: `+` im echten Zug fragt vor dem Start; `Alt+S` zeigt wieder die
+  Auswertung.
+
+### 4.1.60
+
+- Hyperjump-Schiff: Die Warpbrunnen-Punkte werden sofort hellblau, sobald das
+  Schiff gewählt ist.
+
+### 4.1.59
+
+- Große Netze: rote Räumpunkte bis 1 Lj im Netz, wenn es außen keinen gibt.
+- `Alt+E` gilt auch für normale Minenfelder als Auswahl; das Infofeld nennt
+  nur noch, was schiefgeht.
+
+### 4.1.58
+
+- Räumpunkte nach der Reihenfolge des planets.nu-Hosts (Zerfall und Treffer
+  richtig berücksichtigt); Punkte mit Kurs durch ein fremdes Feld fallen weg;
+  hellcyan = zwei Felder auf einmal; die Angaben stehen rechts im Infofeld.
+
+### 4.1.57
+
+- `Alt+E` richtet sich nach dem Mauszeiger: in einem fremden Netz die Auswahl
+  der Räumpunkte, in einem fremden Minenfeld der gefahrlose Räumring, sonst
+  die Fluchtpunkte. `Alt+W` ist entfallen.
+
+### 4.1.56
+
+- Super Refit: Die Vorschau lässt Teile aus, die ein gleichzeitiger Neubau
+  an derselben Basis verbraucht.
+- Kampfsimulator: Das Ergebnis steht sofort da, `V` zeigt den Kampf als Film.
+
+### 4.1.55
+
+- Netz-Räumpunkte werden gegen das Netz zur Ankunft des Schiffs geprüft (es
+  schrumpft bis dahin).
+- Die Simulation startet nicht mehr aus Versehen mit `+`.
+
+### 4.1.54
+
+- Das Mausrad zoomt die Karte, wie `Tab`/`Umschalt+Tab`.
+
+### 4.1.52 – 4.1.53
+
+- Bauschirm: Jede Sonderfähigkeit des Rumpfs hat einen Buchstaben, der eine
+  kurze Hilfe öffnet, bei planets.nu mit dem Text von planets.nu (4.1.52);
+  die Buchstaben sind grün wie die übrigen Tasten (4.1.53).
+
+### 4.1.51
+
+- Simulation genauer: Basisbefehle nach dem Flug (Tanken, Torpedos laden,
+  Reparatur, Kapern), Schleppen über mehrere Züge, Treibstoffverbrauch.
+
+### 4.1.50
+
+- Basisbefehle: `?` in der Befehlsliste erklärt jeden Befehl.
+- Simulation korrigiert: Fracht, Kolonisieren, Basisbefehle und mehr.
+
+### 4.1.49
+
+- Diplomatie (`Alt+D`): Ein gelber Briefumschlag zeigt neue Nachrichten eines
+  Spielers.
+
+### 4.1.48
+
+- **Zukunftssimulation:** `+` rechnet den nächsten Zug mit deinen Befehlen
+  voraus (T+1, T+2 …), `-` geht zurück, `=` zum echten Zug. Kämpfe werden
+  geschätzt. Nichts davon wird gesendet.
+- Abgleich (`Alt+S`): der echte Zug gegen den Plan; geplante Befehle lassen
+  sich übernehmen.
+
+### 4.1.47
+
+- Umlaute in Spielernachrichten werden richtig angezeigt.
+- Chat (`Alt+D`): mehrzeilig schreiben; `Strg+Enter` legt die Nachricht in den
+  Postausgang.
+- Hyperjump: Die Punkte, auf die ein Sprung zum Planeten gezogen wird, sind
+  hellblau.
+
+### 4.1.46
+
+- Fluchtpunkte (`Alt+E`) als Auswahl auf der Karte: Pfeile wählen, `Enter`
+  setzt.
+- Hyperjump (planets.nu): Warnung, wenn der Sprung genau 3 Lj neben einem
+  Planeten endet und nicht zu ihm gezogen wird.
+- Ladedialog: Die Entwicklung der Kolonisten steht wieder da.
+
+### 4.1.43 – 4.1.45
+
+- Wer sieht wen nach den planets.nu-Regeln, mit Nebel und Tarnung (4.1.43).
+- `Umschalt+B`: Sensor Sweep hellrot, Sweep-Kreis nur bei Mission Sensor Sweep
+  (4.1.44); tatsächliche und mögliche Sweep-Ränder der eigenen Schiffe
+  (4.1.45).
+
+### 4.1.42
+
+- `Alt+D`: Was du schreibst, wird eine normale ausgehende Nachricht (`F3`).
+- Profilseite: „Played with you“ in festen Spalten.
+- `Umschalt+B`: was die Gegner sehen (Scan und Sensor Sweep) und was du siehst;
+  `Strg+K` benennt eine Heimatwelt-Scheibe.
+- `Umschalt+F11`: neue Einträge S-Seen (eigenes Schiff in Sicht eines
+  Gegners) und P-Sweep (eigener Planet kann auffallen).
+
+### 4.1.41
+
+- `Alt+D`: Wer schon mit dir gespielt hat, steht weiß; die Profilseite zeigt
+  die gemeinsamen Spiele.
+- `Umschalt+B`: Die Scheiben bekommen Rassen (aus Kartenmarkern oder den dort
+  gesehenen Planeten).
+
+### 4.1.40
+
+- Neue Kartenebene `Umschalt+B` (planets.nu): Heimatwelt-Scheiben bei
+  „Heimatwelten im Kreis“ – eine Schätzung für den Anfang und für
+  Grenzverhandlungen.
+
+### 4.1.38 – 4.1.39
+
+- Diplomatie: Die eigene Zeile bleibt rechts leer (4.1.38).
+- `F10` und `Alt+D` wechseln direkt ineinander (4.1.39).
+
+### 4.1.37
+
+- planets.nu: Nachrichten aus dem Postausgang (`F3`) werden beim Hochladen
+  wirklich verschickt (vorher kamen sie nie an).
+- Eigene gesendete Nachrichten bleiben in allen Zügen sichtbar.
+
+### 4.1.36
+
+- Punkteschirm (`F10`): Countdown der Siegbedingung.
+
+### 4.1.35
+
+- Diplomatie: Du hast selbst eine Zeile (öffentliche und eigene Nachrichten).
+- Nachrichten erscheinen nur noch einmal, nach der Zeit geordnet.
+
+### 4.1.34
+
+- Spielerprofile: `Alt+D` zeigt eine Einschätzung jedes Mitspielers
+  (1–5 Sterne), `P` seine Profilseite.
+
+### 4.1.31 – 4.1.33
+
+- Schiffe aller Rassen ansehen mit `Alt+B` (vorher `Umschalt+B`), nach
+  Techstufe sortiert; bei planets.nu alle Rümpfe, die eine Rasse bauen darf.
+- Die Rumpfzeile im Baubildschirm nennt auch „Cloak“.
+
+### 4.1.30
+
+- `Strg+O`, `Strg+U` und `Strg+W` gibt es in VPA64 nicht mehr; diese
+  Einstellungen änderst du in der Suite mit `[O]`.
+- Baubildschirm (planets.nu): die Sonderfähigkeiten des Rumpfs in Blau.
+- Planetenfenster: Das Einkommen steht gelb, wenn der Planet schon das
+  Höchste zahlt (5000 MC).
+- Hilfe ergänzt; Bildschirmschoner nach 5 Minuten.
+
+### 4.1.29
+
+- Aggregator Class Interdictor (planets.nu): Feld auf der Karte, Warnungen am
+  Schiff und in `Umschalt+F11`.
+- Gehärtete Minen der Robots werden beim Räumen mit Jägern beachtet.
+- Fluchtpunkte (`Alt+E`): einem Verfolger am selben Ort entkommen und ein
+  Schleppen brechen.
+- Neue Hilfeseite „Ship warnings“.
+
+### 4.1.28
+
+- Anzeigefehler in Planeten-, Fracht- und Schiffsanzeige behoben.
+
+### 4.1.27
+
+- Ionensturm-Drift wird vorausberechnet; `Alt+I` verschiebt den Wegpunkt
+  gegen die Drift; Warnungen am Schiff und in `Umschalt+F11`.
+
+### 4.1.26
+
+- Absturz von `Umschalt+F11` in planets.nu-Spielen mit Ionenstürmen behoben.
+
+### 4.1.25
+
+- VPA64 findet seine Dateien auch, wenn die Suite in einem tiefen Ordner
+  liegt; fehlt eine Datei, nennt es die durchsuchten Ordner.
+- `RESOURCE.PLN` (Schiffs- und Planetenbilder) liegt bei.
+
+### 4.1.24
+
+- Punkteschirm: Hinweis auf die Taste `N`; eigene Hilfeseiten für NU-Tabelle,
+  Diplomatie, Nachrichten und Vorteile.
+
+### 4.1.23
+
+- NU-Tabelle: Punktzahl, Sieg-Boni und das nächste Ziel; `A` zeigt die
+  Vorteile jeder Rasse.
+
+### 4.1.22
+
+- Neue NU-Punktetabelle (`F10`, `N`).
+- `Alt+D`, `Enter` auf einem Spieler: alle Nachrichten mit ihm; Nachrichten
+  schreiben und eigene Notizen zu jedem Spieler.
+
+### 4.1.21
+
+- Neuer Diplomatieschirm (`Alt+D`, planets.nu): Beziehungen ansehen und
+  anbieten.
+
+### 4.1.20
+
+- Punkteschirm (planets.nu): Fight or Fail und der Stand der Siegbedingung.
+
+### 4.1.19
+
+- Kampf (planets.nu): Gunboat-Staffeln kämpfen weiter, bis der letzte fällt;
+  Schildgeneratoren im Simulator.
+
+### 4.1.16 – 4.1.18
+
+- Randmax-Zeile am Planeten: zeigt die Zeile der `randmax.ini` (4.1.16, „R+“
+  ab 4.1.17); mit `K` änderst du sie und hältst sie fest („keep“) oder gibst
+  sie der Automatik zurück (4.1.18).
+
+### 4.1.15
+
+- Kampf (planets.nu): die Kampfwerte des Hosts; aufgezeichnete Kämpfe laufen
+  mit genau den Werten von planets.nu. Simulator: Faschisten, Staffeln und
+  weitere planets.nu-Regeln.
+
+### 4.1.14
+
+- planets.nu: Strahlung der Sternhaufen, strahlungsgeschützte Basen, echte
+  Wurmlöcher auf der Karte und Warnungen zur Mission „Enter Wormhole“.
+
+### 4.1.10 – 4.1.13
+
+- Trümmerscheiben lassen sich anklicken (4.1.10 bis 4.1.13).
+- Schwarzes Loch: erlaubter Warp je Abstand im Infofeld (4.1.10).
+- Quantum-Zeile im Bauschirm nur, wenn baubar (4.1.11); Regeln für amorphe
+  Natives und Kristalle (4.1.11).
+- Kleinere Anzeigefehler behoben (4.1.12, 4.1.13).
+
+### 4.1.9
+
+- Planetenvorhersage nach den planets.nu-Regeln (Natives im Nebel,
+  Überbevölkerung, Planetoiden).
+
+### 4.1.8
+
+- Gelbe Zeile am Mauszeiger: Strahlung, Sichtweite im Nebel, Ringe des
+  Schwarzen Lochs.
+
+### 4.1.7
+
+- Schwarze Löcher: Warnungen für Hyperjump, Chunnel, jeden Zug auf dem Weg
+  und Minenlegen.
+
+### 4.1.5 – 4.1.6
+
+- Die Karte rollt am rechten Rand nicht mehr über dem Infofeld weiter;
+  `Umschalt`, `Strg` und `Alt` werden sicher erkannt (4.1.5).
+- Der Kreis eines angeklickten Nebels verschwindet wieder (4.1.6).
+
+### 4.1.4
+
+- planets.nu: Planetoiden haben keinen Warp-Well.
+
+### 4.1.3
+
+- Kampfsimulator an den planets.nu-Client angeglichen (Torpedotreffer,
+  Fregatten, Trägerbonus, Web-Immunität).
+
+### 4.1.1 – 4.1.2
+
+- Sternkarte von planets.nu mit `Umschalt+K`: Sternhaufen, Nebel, Schwarze
+  Löcher, Trümmerscheiben; Warnungen am Schiff; neue Einträge in
+  `Umschalt+F11`; Regeln für Planetoiden.
+
+### 4.1.0
+
+- planets.nu: Quantum-Torpedos und -Rohre im Lager der Sternenbasis.
+- Die Datenbank hat Version 8. Zurück zu VPA64 4.0.x geht es danach nicht
+  mehr – vorher sichern.
+
+### 4.0.29
+
+- planets.nu: 11 Torpedoarten auf den Schiffen; Kampfsimulator mit den Regeln
+  der Standard-Spiele; Hiss nur auf eigenen Rümpfen; Web-Immunität der
+  Kristalle.
+
+### 4.0.28
+
+- planets.nu: Web-Minenfelder räumen, ohne getroffen zu werden (Punkte auf
+  der Karte, Zeile am Schiff).
+
+### 4.0.26 – 4.0.27
+
+- Vorschau „Beam'd“ für alle Rassen, auch beim Entladen von Megacredits.
+- Ladefeld richtig; die Zehnertastatur geht.
+
+### 4.0.22 – 4.0.25
+
+- Eigenes Programmsymbol (4.0.22, neu gezeichnet 4.0.25); Versionsnummern mit
+  Punkt statt „a“ (4.0.25).
+- Umlaut-Tasten und `AltGr`-Zeichen gehen (4.0.24).
+- Vorschau im Schiffsfeld gleich beim Anwählen richtig (4.0.23).
+
+### 4.0.20 – 4.0.21
+
+- planets.nu: Host-Einstellungen kommen direkt aus den Spieldaten (4.0.20).
+- Nach dem Beenden kommen keine verspäteten Tasten mehr an (4.0.21).
+
+### 4.0.19
+
+- Nicht gesehene Minenfelder erscheinen gealtert (geschätzt).
+
+### 4.0.17 – 4.0.18
+
+- Startzeile: „64-bit rewrite 2026 by Steffen Frey and Claude.ai“ (4.0.17).
+- Schalter `/FF`: Vollbild über den ganzen Bildschirm (4.0.18).
+
+### 4.0.16
+
+- Gemeinsame Dateien werden an vier Stellen gesucht (siehe oben „Wo VPA64
+  Dateien sucht“).
+
+### 4.0.13 – 4.0.15
+
+- Vollbild mit `/FS` oder `/FI`, `Alt+Enter` wechselt jederzeit (4.0.13,
+  4.0.15).
+- Schnellere Kampfanimation, Ton über die Soundkarte, Kampfregeln von
+  planets.nu (4.0.13).
+- Die Karte rollt ruhiger (4.0.14); gehaltene Pfeiltasten verlieren das
+  gewählte Objekt nicht mehr (4.0.15).
+
+### 4.0.11 – 4.0.12
+
+- planets.nu: Sondermissionen und Basisbefehle mit Namen; angeboten wird nur,
+  was der planets.nu-Client auch anbietet.
+
+### 4.0.8 – 4.0.10
+
+- Schiffsbilder im Baubildschirm und in der Kampfaufzeichnung (4.0.10).
+- Die Umwandlung alter Datenbanken bricht nicht mehr ab (4.0.9).
+- planets.nu: Sondermissionen und Basisbefehle als Nummer eingeben (4.0.8).
+- Die Karte rollt nicht mehr ungewollt (4.0.8, 4.0.10).
+
+### 4.0.6 – 4.0.7
+
+- Zwei Abstürze im Frachtfenster behoben (4.0.6).
+- Großes Fenster: VPA64 startet so groß, wie es auf den Bildschirm passt;
+  `/W` für das kleine Fenster (4.0.7).
+
+### 4.0.5
+
+- Alle Dateien heißen jetzt `VPA64…`; die Dateien des alten VPA werden einmal
+  übernommen und nie verändert, beide kommen sich nicht in die Quere.
+
+### 4.0.2 – 4.0.4
+
+- Zwölf Rassen mit Horwasp, auch als Primärfeind wählbar (4.0.2, 4.0.4).
+- Planeten bis 2047, 232 Rumpftypen, neues Datenbankformat mit einmaliger
+  Umwandlung (4.0.3).
+
+### 4.0.1
+
+- Schiffsnummern bis 2047 statt 999.
+
+### 4.0.0 (erster 64-Bit-Port)
+
+- VPA64 ist die 64-Bit-Fassung des VGA Planets Assistant 3.x für Windows.
+- Läuft auf aktuellem 64-Bit-Windows, ohne DOS-Emulator.
+- Dieselben Spieldateien und dasselbe Datenbankformat wie bisher.
+- Eigenes Fenster statt DOS-Bildschirm.
+- Mehr Schiffe (siehe 4.0.1).
+- 64-Bit-Neufassung 2026 von Steffen Frey und Claude.ai.
 
 ## Autoren
 
@@ -528,6 +886,7 @@ und der Lauf auf einem echten Windows.
 - Randmax: Steffen Pietsch und Thomas Voigt; V3.4 für planets.nu: Quapla.
 - Randgen: Thomas Voigt, V1.4.11 Hantig Dacian.
 - c2nu.pl, c2connect.pl: Stefan Reuther.
+- PHost-Kampf (PCC2ng): Stefan Reuther & Mitwirkende; VPA-Linux: Pablo Romano Gómez.
 - 64-Bit-Neufassung 2026 (VPA64, Randmax64, VPA64 Suite, Erweiterung für
   planets.nu): Steffen Frey und Claude.ai.
 
@@ -541,5 +900,11 @@ zwei Teile behalten die Lizenz ihrer Autoren. Einzelheiten: `LICENSES.md`.
   Autoren (Steffen Pietsch, Thomas Voigt) keine Lizenz angegeben; Randmax64
   veröffentlicht der heutige Betreuer unter der MPL 2.0.
 - Randgen/Randgen64: GPL Version 2 (`randgen64/COPYING`) – bleibt GPL.
+- PHost-Kampf in VPA64 (`pvcralg.pas`): PCC II License Terms (BSD-artig),
+  (c) Stefan Reuther & Mitwirkende, aus PCC2ng über VPA-Linux
+  (`src/vpa64/LICENSE-PCC2.txt`).
+- Übernahmen aus VPA-Linux (Fehlerkorrekturen, Ionensturm-Regeln,
+  Reparaturberichte, kyrillische Hilfeschrift): (c) 2026 Pablo Romano Gómez,
+  MPL 2.0; jede Stelle ist im Quellcode mit dem Commit gekennzeichnet.
 - c2nu.pl, c2connect.pl: MIT-Lizenz, (c) Stefan Reuther (`c2nu/LICENSE-c2nu.txt`).
 - Perl: Artistic License/GPL, OpenSSL: Apache 2.0 (`perl/licenses/`).

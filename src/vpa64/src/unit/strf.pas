@@ -141,7 +141,7 @@ procedure Capitalize (var s:string);
 procedure ProcessTabs (var s:string);
   var   ls      : byte absolute s;
 	i       : byte;
-	s1	: string[7];
+	s1	: string[9];        {4.1.71 (VPA-Linux 32c75b3): 9-(i and 7) can be 9 - string[7] overflowed}
   begin
     i:=Pos(#9,s);
     while i<>0 do

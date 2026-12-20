@@ -9,7 +9,7 @@ function SimLossPct (a,b,pl,bs:pointer; n:smallint) : smallint;   {4.1.48}
 
 Implementation
 
-uses TPCompat,	VPAData,ptcgraph,Screen,Mouse,Keyboard,StrF,AuxF,TCombat,NuGame;
+uses TPCompat,	VPAData,ptcgraph,Screen,Mouse,Keyboard,StrF,AuxF,TCombat,NuGame,PVCRALG; {4.1.71: PVCRALG}
 
 type    CArr20	= array [1..20] of char;
 	VRec	= record
@@ -80,6 +80,8 @@ procedure InitVCR;
 
 { 4.1.48: CombatSimulation with SimFOn set fights the simulation's fights
   without a screen (SimLossPct) }
+const	VCNum	: byte = 2;             {4.1.64: fights per S without animation: 1,10,100,1000,10000 (index 0..4)}
+	VCQuiet	: boolean = False;      {4.1.64: StartCombat draws nothing}
 var	SimFOn	: boolean;
 	SimFA,SimFB,SimFPl,SimFBs : pointer;
 	SimFN,SimFRes : smallint;
@@ -163,6 +165,7 @@ procedure WriteAtt;
     OutTextXY(SettX+2*8,SettY+4*12,'o');
     OutTextXY(SettX+8,SettY+5*12,'A');
     OutTextXY(SettX+8*8,SettY+6*12,'1 9');
+    OutTextXY(SettX+8,SettY+7*12,'N');                 {4.1.64}
     SetColor(White);
     OutTextXY(VersusX,VersusY,'versus');
     OutTextXY(SettX,SettY,'Settings:');
@@ -178,6 +181,9 @@ procedure WriteAtt;
     if VCSet and 2=0 then s:='ON' else s:='OFF';
     OutTextXY(SettX+2*8,SettY+5*12,'nimation    '+s);
     OutTextXY(SettX+8,SettY+6*12,'Speed ( - )  '+chr(VCSpeed+ord('0')));
+    Clear(SettX+14*8,SettY+7*12,639,SettY+7*12+7);
+    case VCNum of 0 : s:='1'; 1 : s:='10'; 2 : s:='100'; 3 : s:='1000'; else s:='10000' end;
+    OutTextXY(SettX+2*8,SettY+7*12,'o. fights   '+s);   {4.1.64: without animation}
     OutTextXY(StartX+8,StartY,'IMULATE');
     OutTextXY(0,PromptY,'Press      ,   and   to modify parameters,     to swap ships');
     OutTextXY(48,PromptY+12,'Space to accept');
@@ -809,6 +815,7 @@ procedure AcceptShip (lr:LRType);
       if damage<>-1 then v[lr].dam:=damage;
       if crew<>-1 then v[lr].crew:=crew;
       v[lr].owner:=IIF(Race[owner] in [1,2,3,5],Race[owner],IIF(Addon.NU and (Race[owner]=4),4,3));   {4.1.15: Fascist beams}
+      PvcrSimPlayer[lr]:=owner;         {4.1.71}
       if (Wl<>-1) and (weapons<>-1) then
       begin
 	v[lr].weaps:=weapons;
@@ -839,6 +846,7 @@ procedure AcceptPln;
       FillChar(name,20,' ');
       Move(PlanName^[lock and LockLo],name,20);
       owner:=IIF(Race[p^.owner] in [1,2,3,5],Race[p^.owner],IIF(Addon.NU and (Race[p^.owner]=4),4,3));   {4.1.15}
+      PvcrSimPlayer[Right]:=p^.owner;   {4.1.71}
       if (p^.defense<>-1) then shpw:=p^.defense
       else if (p^.colonists>50) then shpw:=50+round(SQRT(p^.colonists-50))
       else if (p^.colonists>0) then shpw:=p^.colonists
@@ -978,6 +986,27 @@ procedure WriteNuNote;
     OutTextXY(0,PromptY-14,Copy('NU: '+nunote,1,79));
   end;
 
+{ 4.1.71: PHost games (not planets.nu) fight with the native PHost combat.
+  PvSeed <> 0: the PHost random seed of the next fight (statistics), else
+  the seed is the number 1..119 of the fight }
+const   PvSeed  : word = 0;
+function PvcrOn : boolean;
+  begin
+    PvcrOn:=PHOST and not Addon.NU;
+  end;
+function PvcrCaps : word;              { capabilities: those of the VCR file, else by host version }
+  begin
+    if VcrFileCaps<>0 then PvcrCaps:=VcrFileCaps
+    else if PHOSTver>='4' then PvcrCaps:=7      { death ray, experience, beam behaviour 4.0k (as PCC2) }
+    else PvcrCaps:=0;
+  end;
+procedure PvcrFight (Show:boolean);
+  begin
+    if PvSeed<>0 then d.K0:=int(PvSeed);
+    if Show then CombatPHost(d,Show,VCSpeed,VCSet and 8<>0,No,PvcrCaps,PHOSTver>='3',Yes)
+            else CombatPHost(d,No,0,No,No,PvcrCaps,PHOSTver>='3',Yes);
+  end;
+
 procedure StartCombat (RND:byte; Show:boolean);
   var	f	: file;
 	pln	: boolean;
@@ -1059,7 +1088,7 @@ procedure StartCombat (RND:byte; Show:boolean);
     if (VCSet and 4=0) and (not pln) and
        (alw_rnd>=400) and ((d.shpw[Right]>140) or (Addon.NU and (d.shpw[Right]=140))) and (v[Left].bays>0) then {4.1.3}
       inc(d.shpw[Right],360);	{ Anti-LeftWin }
-    if not Show then
+    if not Show and not VCQuiet then
     begin
       Clear(StartX-3*8,StartY,StartX+11*8-1,StartY+7);
       SetColor(White);
@@ -1068,6 +1097,7 @@ procedure StartCombat (RND:byte; Show:boolean);
     NuCombatDefaults;                   {4.0.29}
     nunote:='';
     if Addon.NU and NuInfo then NuRules(pln);
+    if PvcrOn then PvcrFight(Show) else {4.1.71}
     Combat(d,Show,VCSpeed,VCSet and 8<>0,No);
     NuCombatDefaults;
     if Addon.NU and (VCSet and 1=0) then        {4.0a13: Fed shields +25% after the fight}
@@ -1080,6 +1110,7 @@ procedure StartCombat (RND:byte; Show:boolean);
            not (d.dd[lr].pic in [ExplPic,SurrPic]) then
           d.shld[lr]:=Min(d.shld[lr]+25*NuSimSSG[lr],
                           IIF(d.dd[lr].dam<=0,100+25*NuSimSSG[lr],Max(0,100-d.dd[lr].dam)));
+    if VCQuiet then Exit;               {4.1.64: many fights, the averages afterwards}
     if not Show then Clear(StartX-3*8,StartY,StartX+11*8-1,StartY+7);
     WriteAtt;
     WriteResult;
@@ -1127,6 +1158,7 @@ function DoSimFights : int;
 	if damage>0 then v[lr].dam:=damage;
 	if crew>0 then v[lr].crew:=crew;
 	v[lr].owner:=IIF(Race[owner] in [1,2,3,5],Race[owner],IIF(Addon.NU and (Race[owner]=4),4,3));
+	PvcrSimPlayer[lr]:=owner;           {4.1.71}
 	if (Wl>0) and (weapons>=0) then begin v[lr].weaps:=weapons; v[lr].Wl:=Wl end;
 	if (Tl>0) and (launchers>=0) then begin v[lr].Tl:=Tl; v[lr].launs:=launchers end;
 	if TFnum>=0 then v[lr].TFn:=TFnum
@@ -1144,6 +1176,7 @@ function DoSimFights : int;
 	hull:=0;
 	if bb<>nil then name:=PBName1 else name:=PBName2;
 	owner:=IIF(Race[p^.owner] in [1,2,3,5],Race[p^.owner],IIF(Addon.NU and (Race[p^.owner]=4),4,3));
+	PvcrSimPlayer[Right]:=p^.owner;     {4.1.71}
 	if p^.defense>=0 then shpw:=p^.defense
 	else if p^.colonists>50 then shpw:=50+Round(Sqrt(p^.colonists-50))
 	else if p^.colonists>0 then shpw:=p^.colonists
@@ -1250,6 +1283,12 @@ function DoSimFights : int;
       NuCombatDefaults;
       nunote:='';
       if Addon.NU and NuInfo then NuRules(pln);
+      if PvcrOn then                    {4.1.71: PHost: the fights spread over the PHost seeds}
+      begin
+        PvSeed:=1+((i-1)*long(65534)) div SimFN;
+        PvcrFight(No);
+        PvSeed:=0;
+      end else
       Combat(d,No,0,No,No);
       NuCombatDefaults;
       if d.dd[Left].pic in [ExplPic,SurrPic] then inc(lost);
@@ -1348,6 +1387,82 @@ begin
   WriteStats;
 end;
 
+{ 4.1.64: without animation S fights N times (each with the next of the
+  119 random seeds of the host, and a new Anti-LeftWin draw) and shows
+  the averages (sign: a diameter) and how often each side was destroyed
+  or captured }
+procedure ManyFights (step:int);
+  const AVG = #237;                      { the average sign of the font }
+  var	n,k,rnd0 : longint;
+	lr	: LRType;
+	sh,dm,cr,tf : array [LRType] of double;
+	des,cap : array [LRType] of longint;
+	s,t	: string;
+  function F1 (v:double) : string;
+    var r : string;
+    begin
+      Str(v:0:1,r);
+      F1:=r;
+    end;
+  begin
+    case VCNum of 0 : n:=1; 1 : n:=10; 2 : n:=100; 3 : n:=1000; else n:=10000 end;
+    if (v[Left].name[1]=#0) or (v[Right].name[1]=#0) then Exit;
+    if n=1 then begin alw_rnd:=Random(1000); StartCombat(RR+step,No); Exit end;
+    for lr:=Left to Right do begin sh[lr]:=0; dm[lr]:=0; cr[lr]:=0; tf[lr]:=0; des[lr]:=0; cap[lr]:=0 end;
+    Clear(StartX-3*8,StartY,StartX+11*8-1,StartY+7);
+    SetColor(White);
+    OutTextXY(StartX-3*8,StartY,'SIMULATING....');
+    rnd0:=RR;
+    VCQuiet:=True;
+    for k:=0 to n-1 do
+    begin
+      alw_rnd:=Random(1000);
+      if PvcrOn then PvSeed:=1+Random(65535);   {4.1.71: PHost: any of its 65535 seeds}
+      StartCombat(((rnd0+step*(k+1)-1) mod 119 + 119) mod 119 + 1,No);
+      PvSeed:=0;
+      for lr:=Left to Right do
+      with d.dd[lr] do
+      begin
+        sh[lr]:=sh[lr]+d.shld[lr];
+        dm[lr]:=dm[lr]+dam;
+        cr[lr]:=cr[lr]+crew;
+        tf[lr]:=tf[lr]+tfn;
+        if pic=ExplPic then inc(des[lr])
+        else if pic=SurrPic then inc(cap[lr]);
+      end;
+      if k and 255=255 then if KeyPressed and (ReadKey=27) then begin n:=k+1; Break end;
+    end;
+    VCQuiet:=False;
+    Clear(StartX-3*8,StartY,StartX+11*8-1,StartY+7);
+    WriteAtt;
+    ClearResult;
+    ClearStats;
+    SetColor(_Yellow);
+    OutTextXY(ResultX-8,ResultY,AVG+' of '+NStr0(n));
+    for lr:=Left to Right do
+    begin
+      SetColor(White);
+      OutTextXY(SX[lr],ResY,'Shield    '+AVG+' : '+F1(sh[lr]/n)+'%');
+      OutTextXY(SX[lr],ResY+12,'Damage    '+AVG+' : '+F1(dm[lr]/n)+'%');
+      if (lr=Left) or (d.planet=0) then
+      begin
+        OutTextXY(SX[lr],ResY+2*12,'Crew      '+AVG+' : '+F1(cr[lr]/n));
+        if v[lr].bays>0 then OutTextXY(SX[lr],ResY+3*12,'Fighters  '+AVG+' : '+F1(tf[lr]/n))
+        else if v[lr].launs>0 then OutTextXY(SX[lr],ResY+3*12,'Torpedoes '+AVG+' : '+F1(tf[lr]/n));
+      end;
+      SetColor(LightGray);
+      Str(100.0*des[lr]/n:5:1,s);
+      Str(100.0*cap[lr]/n:5:1,t);
+      if (lr=Right) and (d.planet<>0) then
+        OutTextXY(SX[lr],ResY+6*12,'Captured    : '+NStr0(des[lr]+cap[lr])+' ('+s+'%)')
+      else begin
+        OutTextXY(SX[lr],ResY+5*12,'Destroyed   : '+NStr0(des[lr])+' ('+s+'%)');
+        OutTextXY(SX[lr],ResY+6*12,'Captured    : '+NStr0(cap[lr])+' ('+t+'%)');
+      end;
+    end;
+    result:=On;
+  end;
+
 procedure CombatSimulator;
   var	f	: file;
 	pp	: byte;
@@ -1421,14 +1536,17 @@ procedure CombatSimulator;
 		  end;
 	ord('a'): begin VCSet:=VCSet xor 2; WriteAtt end;
 	ord('o'): begin VCSet:=VCSet xor 8; WriteAtt end;
-	ord('s'): begin
+	ord('s'): if VCSet and 2<>0 then ManyFights(1)        {4.1.64: without animation N fights}
+		  else begin
 		    alw_rnd:=Random(1000);
 		    StartCombat(RR+1,VCSet and 2=0);
 		  end;
-	ord('S'): begin
+	ord('S'): if VCSet and 2<>0 then ManyFights(-1)
+		  else begin
 		    alw_rnd:=Random(1000);
 		    StartCombat(RR-1,VCSet and 2=0);
 		  end;
+	ord('n'),ord('N'): begin VCNum:=(VCNum+1) mod 5; WriteAtt end;   {4.1.64}
 	ord('w'): begin
 	            FindWorstCase(Left);
 	          end;

@@ -1,6 +1,6 @@
 German version: LIESMICH.txt
 
-VPA64 Suite - window suite 0.42 (Godot 4.3)
+VPA64 Suite - window suite 0.43 (Godot 4.3)
 ===========================================
 
 The same suite as vpa64suite.exe, as a window program. It reads and writes

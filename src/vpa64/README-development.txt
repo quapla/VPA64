@@ -1,12 +1,12 @@
 German version: LIESMICH-Entwicklung.txt
 
-VPA64 4.1.60 - source code and development environment
+VPA64 4.1.71 - source code and development environment
 ======================================================
 As of: 12.12.2026
 
 Contents
 --------
-src/               The current source code of VPA64 4.1.60 (Free Pascal, Turbo
+src/               The current source code of VPA64 4.1.71 (Free Pascal, Turbo
                    Pascal mode). This is the working state from now on: continue
                    development here. Every change against 3.83a is marked with
                    {PORT} (Windows port) or {4.0} (new limits, twelve races).
@@ -368,3 +368,103 @@ Addendum 4.1.60
 ---------------
 screen.WellHypShip (chosen or distance-line ship with hyperdrive) and
 WellHypDrawn (set in DrawMap); Main redraws the map when the two differ.
+
+Addendum 4.1.61
+---------------
+CalcOwnSweep (OwnSw per field: own ships on Mine Sweep in range), FieldRunR
+(radius in run j, optionally with own sweeping), CourseFieldX with a sweep
+switch and CourseRun; FieldPoints keeps points whose course crosses a field
+(WebPC/WebPR/WebPS). SimHint asks Y/N and starts the simulation; Alt-S is
+only Exit again (compare page in vpa.pas).
+
+Addendum 4.1.62
+---------------
+vpadata: SubspaceMove, HeldBy, TowBlockedBy, InterdictCatch; InterdictInfo
+reports "held by" / "in field, too heavy" / "(cloaked)". simul: ForeignHeld
+before HostStep, held own ships do not move, towing inside a field is
+cancelled. vpa2: InterdictTable (Alt-E on an own interdictor), message in a
+foreign field in WebAltE, red rings in DrawMap0. SimHint: only Y starts,
+another key goes on via ForceKey, the mouse cancels. portwin: RefreshThread
+(Lock/Unlock every 250 ms), PortBeforeCloseGraph stops it before
+CloseGraph. vpadata StartLog writes VPA64START.LOG and shows the phase at
+the bottom of the window (StartShow).
+
+Addendum 4.1.63
+---------------
+vpa2 CalcOwnSweep: the local variable m inside "with ship[j]^ do" was the
+field M (molybdenum) -> the mission number in M of every ship. Now without
+with. Rule: in with blocks over SRec/PRec/BRec/MRec no local names that are
+fields (m, t, d, n, x, y, fuel ...). FieldPoints with FPAppend/WebPF for
+several fields; pass 2 a warning only. mouse.pas ClickKeys ($FD00).
+VPA64SCRn.INI through ScrBuf (ScrToBuf/ScrFromBuf) instead of BlockRead into
+the typed constants from ratioN on (it wrote over helpscr).
+
+Addendum 4.1.64
+---------------
+simul: BuildChanges (real turn against TSearch(today-1)), TRow.kind 0 = a
+line, 3 = mine field; SimStart shows the page at NewTurn also without a
+plan. vcs: ManyFights/VCNum/VCQuiet. building: PlsLimitNote. Window suite
+0.45 (main.gd): _messages_dialog, _log_new_messages,
+_catchup_dialog/_do_catchup.
+
+Addendum 4.1.65/4.1.66
+----------------------
+4.1.65: building sells with - only parts above the build order need;
+nugame NuWinInfo case 5; DrawWebSweetSpots off.
+4.1.66: vpadata NS_TAG 'NUSC' (NuScore+NuBonus per turn) and FL_TAG 'FILE'
+(name length, name, bytes) for DBFileName(1..6): VPA64CHAT.TXT/.SNT/.SEE,
+VPA64SECT<pl>.INI, VPA64DIP.INI, VPA64NOTE.INI. DBGetBlock reads blocks of
+any turn, DBRestoreFiles restores missing files after ReadTurnList;
+vpaexit KnownTagN=23. simul: no auto start of the check page,
+DrawStartHint. scores: ScoreOpenNu/NuChatJump (F10-N <-> Alt-D), NuTable
++/- via DBGetBlock. vpa2: SecSet/SecPanel/SecHover/SecChooseHW (Ctrl-L only
+in layer B), SecEvidence (first foreign ship per turn, weight by distance
+and turn; auto=0 switches it off). portwin: Output also into VPA64CON.LOG.
+c2nu.pl 0.4.38: SNT lines with "D<date>\t".
+
+Addendum 4.1.67
+---------------
+vpadata DBGetBlock: {$I-} and a FileSize check - a new turn has fpos = end
+of file (AddTurn in ReadTurnList); the BlockRead behind it was error 217 in
+DBRestoreFiles. simul: ADDON.NUNS -> supplies of own planets and ships
+become MC after the host run. vpa4 CMistakes: new seen, psweep, hypwell,
+interd; S-IonStorm now Ships/boolinv and checked. vpainit StartC/StartL:
+start screen centred (right panel 18 characters). Window suite 0.50:
+_race_tag (Race from VPA64NU.INI), crash detection via VPA64CON.LOG.
+
+Addendum 4.1.68
+---------------
+building RunHost 7aaa (super refit): tube loop 11 downto 1 (LL[11] =
+Quantum, planets.nu).
+
+Addendum 4.1.69
+---------------
+simul GameOverScreen (before DrawStartHint): NuStatus=3 (c2nu 0.4.39
+Status, Winners as races), NuWinCond 5 reached or all others without
+planets and ships (TRoot score as proof they existed). vpa2: SecBest/
+SecTaken (greedy race->slice, hand/marker/own first), freighter weight 0.2,
+SecLX/SecLY/SecLW + SecAtLabel, SecChooseHW 400 ly / 250 planets /
+ClickKeys; Ctrl-L: ch:=0 and extfeat ShowConnections only outside layer B.
+messages: VCR jump own ship > when=turn > any. nugame: NuStatus,
+NuWinners. Suites: NuIniFormat 32.
+
+Addendum 4.1.70
+---------------
+vpa2 SecRad[0..30] (r<slice>= in VPA64SECT<pl>.INI, default 81): circle in
+DrawSectors, SecAtPoint, SecChooseHW (Build: planets in the circle, else
+the nearest; key C = "Max. Distance").
+
+Addendum 4.1.71
+---------------
+New sections now live in werkzeuge/port/sec/NN_name.py; mk40.py runs them in
+order at its end (same helpers load/lit/save): 10_fixes (VPA-Linux fixes
+B1-B13, build queue colours, StickyMouseRange), 20_pvcr (PHost combat:
+port/files/pvcralg.pas from PCC2ng through VPA-Linux a2c358a, PCC II licence
+in LICENSE-PCC2.txt; config.pas PvcrConfigKey, tcombat CombatPHost, messages
+without PVCR.EXE, vcs F5/statistics/forecast when PHOST and not Addon.NU;
+AnalysePic x,y int instead of word), 30_ion (IonWarpRange, IonNextPos,
+IonDrags, IonDragHost, IonForecastHost; NU unchanged), 40_db (REPR block as in
+VPA-Linux, UTIL 56 PHost only; VPA-Linux DBs are DOS format 6 and go through
+ConvertDatabase6), 50_rus (CP866 8x8 font for the help window, HelpOutText),
+99_version. Russian help: help/vpa_rus.hhh (CP866, CRLF) is now edited
+directly; rus_tools/gen.py was the one-time translation.

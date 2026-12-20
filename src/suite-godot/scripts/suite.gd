@@ -21,6 +21,7 @@ var games_dir := "games"
 var vpa_options := "/FI"
 var backup_before_fetch := true
 var backup_key_files := true
+var old_games_dir := ""                ## 0.52: OldGamesDir= - where "archive" puts the final ZIP
 var auto_check_min := 10
 var gui_font := 17
 var first_start := false
@@ -95,6 +96,7 @@ func _read_global() -> void:
 	vpa_options = ini.get_value("Global", "VpaOptions", "/FI")
 	backup_before_fetch = ini.get_bool("Global", "BackupBeforeFetch", true)
 	backup_key_files = ini.get_bool("Global", "BackupKeyFiles", true)
+	old_games_dir = ini.get_value("Global", "OldGamesDir", "")
 	auto_check_min = ini.get_int("Global", "AutoCheckMinutes", 10)
 	if auto_check_min > 0 and auto_check_min < 2:
 		auto_check_min = 2
@@ -371,7 +373,7 @@ func nu_ini_old(g: Dictionary) -> bool:
 	if not FileAccess.file_exists(fn):
 		return true
 	var t := FileAccess.get_file_as_string(fn).to_upper()
-	return t.find("[VCRS]") < 0 or t.find("[HULLSPECIAL]") < 0 or t.find("[RACEHULLS]") < 0 or t.find("NUINIFORMAT = 31") < 0
+	return t.find("[VCRS]") < 0 or t.find("[HULLSPECIAL]") < 0 or t.find("[RACEHULLS]") < 0 or t.find("NUINIFORMAT = 32") < 0
 
 
 func add_game(g: Dictionary) -> void:

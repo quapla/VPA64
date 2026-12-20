@@ -87,7 +87,7 @@ procedure ReCalcDecay (new: pptr; old: pptr);
 
 implementation
 
-uses    VPA2,VPA3,MsgRead,VPA4;
+uses    VPA2,VPA3,MsgRead,VPA4,NuGame;
 
 type
   DataMsgPtr = ^DataMsgBuf;
@@ -204,15 +204,21 @@ type
   ScoringMethodKey = (smAutoScore,smPTScore,smUnknown);
   CGExtCfgKey  = (extCConnection,extConnectionDist,extShowMapBorder,extAutoDisapprove,
                   extShowColonistPrediction,extScoringMethod,extShowCheckMark,
-                  extShowScoreValue,extConfirmNotes,kUnknown);
+                  extShowScoreValue,extConfirmNotes,extStickyMouseRange,kUnknown);
 
 const
   ScoringMethodNames      : array[1..20] of char = 'AUTOSCORE PTSCORE   ';
   ScoringMethodLabels     : array[smAutoScore..smUnknown] of str8 = ('AScore','PTScore','unknown');
   ScoringMethodLongLabels : array[smAutoScore..smUnknown] of str20 = ('AutoScore','PTScore','unknown');
-  CGExtKeyNames: array [1..135] of char =
+  { 4.1.71 (VPA-Linux 2136b9f): colour of each statistics line (Ctrl-F10) - the index
+    as colour made line 1 dark blue on black }
+  StatColor          : array[1..StatListMax] of byte =
+                       ( LightBlue, LightGreen, LightRed, Yellow, LightCyan,
+                         LightMagenta, White, LightGray, Brown, Green );
+
+  CGExtKeyNames: array [1..151] of char =
       'CONNECTION CONNECTIONDIST SHOWMAPBORDER AUTODISAPPROVE SHOWCOLONISTPREDICTION SCORINGMETHOD SHOWCHEC'+
-      'KMARK SHOWSCOREVALUE CONFIRMNOTES  ';
+      'KMARK SHOWSCOREVALUE CONFIRMNOTES STICKYMOUSERANGE ';
 
 {** territory ** }
 
@@ -1808,7 +1814,7 @@ begin
   ny:=Y0-YSize-24;
   for i:=1 to StatListMax do
     if (statList[i]>0) then begin
-      SetColor(i);
+      SetColor(StatColor[i]);   {4.1.71}
       {legend}
       if (nx+Length(GetValueName(statList[i]))*8)>639 then begin nx:=0; ny:=ny+8; end;
       OutTextXY(nx, ny, GetValueName(statList[i]));
@@ -1893,7 +1899,7 @@ var
     SetLineStyle(SolidLn,0,NormWidth);
     SetColor(White);
     OutTextXY(640-20*8,0,'RESOURCE STATISTICS');
-    Line(640-20*8,9,637-8,9);
+    Line(640-20*8,9,639,9);
     SetColor(LightGray);
     OutTextXY(0+4,32,' Resource      Available    Production  Reserve    ');
     Line(0,24,CX2,24);
@@ -1923,7 +1929,7 @@ var
     OutTextXY(0+4 + k*8-8 + (13-ls)*8, 40+i*lheight, s[k]);
     for j:=1 to StatListMax do
       if (statList[j] and StatMaskValue) = i then begin
-        SetColor(j);
+        SetColor(StatColor[j]);   {4.1.71}
         case ( (statList[j] and StatMaskVariant) shr 8 ) of
           $00 : OutTextXY(0+4+(ls0+5)*8, 40+i*lheight, s1);
           $01 : OutTextXY(0+4+(ls0+5)*8+(ls1+3)*8, 40+i*lheight, s2);
@@ -4155,6 +4161,117 @@ begin
   end;
 end;
 
+{ 4.1.71: Alt-O for THost and PHost: where the ion storms will be in one and
+  two turns, drawn as dotted outlines (nothing filled).  Taken from VPA-Linux
+  9a1fab3, 8ce074a and b052e9d (IonFcGetCenters, IonFcLikely, DrawIonForecast),
+  (c) 2026 Pablo Romano Gomez, MPL 2.0; speed rules derived from PCC2 (Stefan
+  Reuther, ion.html), see IonWarpRange.  All possible centres are computed
+  (warps x headings +-10; HOST keeps the heading on the first move, PHost
+  already changes it).  Next turn: dense dots at the likely position (likely
+  warp, heading unchanged) with a white cross, sparse dots around all of the
+  area it may cover; the turn after: the same in dark grey. }
+const IonFcMax = 3969;               { (3 warps x 21 headings)^2 }
+type  IonFcCenters = record
+        n    : int;
+        x, y : array [1..IonFcMax] of int;
+      end;
+
+procedure IonFcMove (x,y,heading,warp:int; var nx,ny:int);
+  var d : real;
+  begin
+    d:=1.0*warp*warp;
+    nx:=x+Round(Sin(heading*Pi/180.0)*d);
+    ny:=y+Round(Cos(heading*Pi/180.0)*d);
+  end;
+
+procedure IonFcGetCenters (ion:iptr; turns:int; var c:IonFcCenters);
+  var w1,w2,i,j,a,a1,amax,x1,y1 : int;
+  begin
+    c.n:=0;
+    IonWarpRange(ion,w1,w2);
+    if PHOST then amax:=10 else amax:=0;
+    for i:=w1 to w2 do
+      for a1:=-amax to amax do
+      begin
+        IonFcMove(ion^.x,ion^.y,ion^.heading+a1,i,x1,y1);
+        if turns<2 then
+        begin
+          inc(c.n); c.x[c.n]:=x1; c.y[c.n]:=y1;
+        end
+        else
+          for j:=w1 to w2 do
+            for a:=-10 to 10 do
+            begin
+              inc(c.n);
+              IonFcMove(x1,y1,ion^.heading+a1+a,j,c.x[c.n],c.y[c.n]);
+            end;
+      end;
+  end;
+
+procedure IonFcDraw (ion:iptr; turns:int; col:byte);
+  var c          : IonFcCenters;
+      i,j,na,fx,fy,sx,sy : int;
+      rs         : long;
+      r,th,ux,uy,dx,dy,b,q,rho : real;
+  begin
+    IonFcGetCenters(ion,turns,c);
+    IonNextPos(ion,turns,fx,fy);
+    r:=ion^.radius;
+    rs:=long(ion^.radius)*ratio2 div ratio1;
+    na:=Round(2*Pi*rs/(4*turns));            { a dot every 4 (8) pixels }
+    if na<16 then na:=16;
+    if na>720 then na:=720;
+    for j:=0 to na-1 do
+    begin
+      th:=2*Pi*j/na;
+      ux:=Sin(th); uy:=Cos(th);
+      if Abs2Scr(fx+Round(r*ux),fy+Round(r*uy),sx,sy) then PutPixel(sx,sy,col);
+      if not Odd(j) then
+      begin
+        rho:=r;                                { the farthest circle in this direction }
+        for i:=1 to c.n do
+        begin
+          dx:=c.x[i]-fx; dy:=c.y[i]-fy;
+          b:=dx*ux+dy*uy;
+          q:=b*b-dx*dx-dy*dy+r*r;
+          if (q>=0) and (b+Sqrt(q)>rho) then rho:=b+Sqrt(q);
+        end;
+        if (rho>r+1.5) and Abs2Scr(fx+Round(rho*ux),fy+Round(rho*uy),sx,sy) then PutPixel(sx,sy,col);
+      end;
+    end;
+    if Abs2Scr(fx,fy,sx,sy) then
+    begin
+      SetColor(IIF(turns<2,White,DarkGray));
+      SetLineStyle(SolidLn,0,NormWidth);
+      Line(sx-3,sy,sx+3,sy);
+      Line(sx,sy-3,sx,sy+3);
+    end;
+  end;
+
+procedure IonForecastHost;
+  var k : int;
+  begin
+    DrawMap(Yes);
+    MouseOff;
+    SetViewPort(0,0,479,479,ClipOn);
+    with TTurn^.data^ do
+    begin
+      for k:=1 to 50 do
+        if (ion[k]<>nil) and (ion[k]^.voltage>0) and (ion[k]^.radius>0) then
+          IonFcDraw(ion[k],2,DarkGray);
+      for k:=1 to 50 do
+        if (ion[k]<>nil) and (ion[k]^.voltage>0) and (ion[k]^.radius>0) then
+          with ion[k]^ do
+            IonFcDraw(ion[k],1,IIF(voltage<50,cmIWeak,IIF(voltage<150,cmIMod,cmIDang)));
+    end;
+    SetViewPort(0,0,GetMaxX,GetMaxY,ClipOn);
+    Clear(0,0,479,24);
+    SetColor(Yellow);
+    if PHOST then OutTextXY(0,4,'Ion forecast PHost: dots +1 turn, grey +2')
+             else OutTextXY(0,4,'Ion forecast HOST: dots +1 turn, grey +2');
+    MouseOn;
+  end;
+
 procedure SetIonStormColors;
   var     x1, y1          : int;     {Screen 0-479}
           x2, y2          : int;        {Mapped Screen by Scr2Abs}
@@ -4168,6 +4285,7 @@ procedure SetIonStormColors;
           MyIon: array [1..50] of iptr;  {Moved ion}
           
   begin
+    if not ADDON.NU then begin IonForecastHost; Exit end;   {4.1.71: THost/PHost}
     k2 := 0;
     xa := 479; xb := 0;   { Umgekehrte Anfangswerte für die Begrenzungen }
     ya := 479; yb := 0;   { Umgekehrte Anfangswerte für die Begrenzungen }
@@ -4311,15 +4429,16 @@ procedure EscapeShip;
       m:='Escape '+NStr0(k)+'/'+NStr0(EscN)+' warp '+NStr0(w)+': ends '+NStr0(hs^.x+EscX[k])+','+
          NStr0(hs^.y+EscY[k])+' ('+NStr0(Round(Sqrt(1.0*EscX[k]*EscX[k]+1.0*EscY[k]*EscY[k])))+' ly)';
       if (hs^.fuel<25) or (Hulls[hs^.hull].engines<2) then m:=m+' no tow break';
-      Say(m,'<- -> choose   Enter set   Esc cancel');
+      Say(m,'<- -> choose   Ctrl-Enter set   Esc cancel');
       kk:=ReadKey;
       case kk of
         $4B00,$4800 : if k>1 then dec(k) else k:=EscN;
         $4D00,$5000 : if k<EscN then inc(k) else k:=1;
       end;
-    until (kk=13) or (kk=27);
-    if kk=13 then
+    until (kk=13) or (kk=10) or (kk=27);
+    if (kk=13) or (kk=10) then
     begin
+      if distlock<>0 then begin distlock:=0; Clear(483,dll-1,639,479) end;   {4.1.63: the distance mode ends}
       IonFixSet(n+10000,hs^.wx,hs^.wy,Yes);           { the old waypoint is kept for Alt-E }
       hs^.wx:=EscWX[k]; hs^.wy:=EscWY[k];
       if hs^.warp=0 then hs^.warp:=w;
@@ -4378,6 +4497,7 @@ var
   dstr    : int;
   PrTurn  : tptr;
   inside  : boolean;
+  idr     : TIonDrag;   {4.1.71}
   
   procedure CompensateDrag(var mx, my: int; heading, dist: int);
   begin
@@ -4404,11 +4524,32 @@ var
     x1,y1   : int;
     px,py   : int;
     i       : int;
-    color   : int;    
+    color   : int;
+    w,w1,w2,wl : int;    {4.1.71}    
     
   begin
     {storms drag for 75% of own movement}
     d:=Round( long(ion^.warp*ion^.warp) * 0.75 );
+    if not ADDON.NU then   {4.1.71: THost/PHost: likely warp, heading +-10, all possible warps}
+    begin
+      wl:=IonWarpRange(ion,w1,w2);
+      d:=Round(0.75*wl*wl);
+      CompensateDrag(mx, my, ion^.heading, d);
+      Abs2Scr(mx,my,px,py);
+      MoveMouseTo(px,py);
+      WriteCoord;
+      LockDistTarget(mx,my);
+      for w:=w1 to w2 do
+        for i:=-10 to 10 do begin
+          if w<>wl then color:=DarkGray
+          else if Abs(i)>5 then color:=LightGreen
+          else color:=White;
+          x:=mx; y:=my;
+          Drag(x, y, ion^.heading+i, Round(0.75*w*w));
+          if Abs2Scr(x,y,x1,y1) then PutPixel(x1,y1,color);
+        end;
+      Exit;
+    end;
 
     {assume unchanged heading for default location}
     CompensateDrag(mx, my, ion^.heading, d);
@@ -4445,6 +4586,19 @@ begin
 
   Scr2Abs(MouseX,MouseY,mx,my);
   sx := dlx; sy := dly;
+  if not ADDON.NU then   {4.1.71: THost/PHost: the same test as IonDragAt (S-Drag, map, simulation)}
+  begin
+    Clear(0,0,479,24);
+    SetColor(Yellow);
+    if IonDragAt(sx,sy,1,idr) then
+    begin
+      OutTextXY(0,4,'inside Ion Storm '+NStr0(idr.ion)+' - '+NStr0(TTurn^.data^.ion[idr.ion]^.voltage)+
+                ' MeV, drag '+NStr0(idr.dist)+' ly, '+NStr0(idr.prob)+'% sure');
+      HandleStorm(mx, my, TTurn^.data^.ion[idr.ion]);
+    end
+    else OutTextXY(0,4,'Not inside any Ion Storms (dragging next turn)');
+    Exit;
+  end;
   Clear(0,0,400,24); 
   inside := false;
   dist2 := 9999;
@@ -4842,7 +4996,7 @@ var
             dec(j);
           hullStart:=j;
         end;
-        if (k=3) then exit;
+        if (k=3) then begin SetViewPort(vp.x1,vp.y1,vp.x2,vp.y2,vp.clip); exit end;   {4.1.71: VPA-Linux 2136b9f}
         if (k =2) then begin
           LoadPic(Right,Hulls[ship^.hull].pic,No,No,yes,Yes);
           DrawPic(Right,0,sheight*(hullStart-offset-1)+space);
@@ -5288,7 +5442,7 @@ begin
                     ForceKey:=13;
                   end;
 {_l}    ord('L'): begin showL:=not showL; WriteShows; MouseMove; DrawMap(Yes) end;
-{^l}    12      : ShowConnections;
+{^l}    12      : if not (Addon.NU and NuShowB) then ShowConnections;   {4.1.68: on layer B Ctrl-L is the homeworld}
 
 {^b}    2       : if (ltype=LockP) then Borgculator;
 {^c}    3       : DrawMap(No);
@@ -5495,6 +5649,10 @@ begin
           extAutoDisapprove         : begin AutoDisapprove:=YesNo; r:=true;  end;
           extScoringMethod          : begin ScoringMethod:=s; r:=true; end;
           extConfirmNotes           : begin ConfirmNotes:=YesNo; r:=true;  end;
+          extStickyMouseRange       : begin StickyMouseRange:=Value(s);   {4.1.71: VPA-Linux f25c5ad}
+                                        if StickyMouseRange<0 then StickyMouseRange:=0;
+                                        if StickyMouseRange>100 then StickyMouseRange:=100;
+                                        r:=true; end;
                     end;
         {moved to config.pas}
         {

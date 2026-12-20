@@ -18,6 +18,7 @@ const BigWindow  : boolean = True;
 procedure PortBeforeInitGraph;
 procedure PortAfterInitGraph;
 procedure PortToggleFullScreen;   { 4.0a15: Alt+Enter }
+procedure PortBeforeCloseGraph;   { 4.1.62: stops the refresh thread }
 
 implementation
 
@@ -167,13 +168,50 @@ procedure PortToggleFullScreen;
     SetForegroundWindow(VpaWnd);
   end;
 
+{ 4.1.62: the picture is shown again four times a second from a thread of its
+  own.  The keyboard did this only while VPA64 waited for a key; while it
+  computes (start, simulation check) a window that Windows wants repainted -
+  e.g. because work goes on on the other screen - stayed black. }
+var RefreshRun : boolean = False;
+    RefreshDone : boolean = True;
+
+function RefreshThread (p:pointer) : ptrint;
+  begin
+    RefreshThread:=0;
+    repeat
+      Sleep(250);
+      if not RefreshRun then Break;
+      if (VpaWnd=0) or not IsWindow(VpaWnd) then Break;
+      if not IsIconic(VpaWnd) and (PTCWrapperObject<>nil) and PTCWrapperObject.IsOpen then
+      begin
+        PTCWrapperObject.Lock(0);
+        PTCWrapperObject.Unlock;
+      end;
+    until False;
+    RefreshDone:=True;
+  end;
+
+procedure PortBeforeCloseGraph;
+  var t : longint;
+  begin
+    RefreshRun:=False;
+    t:=0;
+    while not RefreshDone and (t<100) do begin Sleep(10); inc(t) end;
+  end;
+
 procedure PortAfterInitGraph;
   var h : HWND;
       ic : HICON;
+      rtid : TThreadID;
   begin
     h:=FindWindowA('PTC_GDI_WINDOWED_RESIZABLE',nil);
     if h=0 then Exit;
     VpaWnd:=h;
+    if RefreshDone then
+    begin
+      RefreshRun:=True; RefreshDone:=False;
+      BeginThread(@RefreshThread,nil,rtid);        {4.1.62}
+    end;
     { 4.0a22: the window shows the icon of the program (resource MAINICON) }
     ic:=LoadIconA(HInstance,'MAINICON');
     if ic<>0 then
@@ -210,4 +248,54 @@ procedure SizeWindow (h:HWND);
     SetWindowPos(h,0,wa.Left+((wa.Right-wa.Left)-ww) div 2,wa.Top+((wa.Bottom-wa.Top)-wh) div 2,ww,wh,SWP_NOZORDER);
   end;
 
+
+{ 4.1.66: everything VPA64 writes into its console window also goes into
+  VPA64CON.LOG in the folder it runs in (the folder of vpa64.exe); the
+  window suite reads it along and shows the lines in its report }
+type  TTextIO = function (var t:TextRec) : longint;
+var   TeeOrig  : TTextIO;
+      TeeFlush : TTextIO;
+      TeeH     : THandle = INVALID_HANDLE_VALUE;
+
+procedure TeeWrite (var t:TextRec);
+  var w : DWORD;
+  begin
+    if (TeeH<>INVALID_HANDLE_VALUE) and (t.BufPos>0) then
+      WriteFile(TeeH,t.BufPtr^,t.BufPos,w,nil);
+  end;
+
+function TeeInOut (var t:TextRec) : longint;
+  begin
+    TeeWrite(t);
+    TeeInOut:=TeeOrig(t);
+  end;
+
+function TeeFl (var t:TextRec) : longint;
+  begin
+    TeeWrite(t);
+    TeeFl:=TeeFlush(t);
+  end;
+
+procedure TeeStart;
+  begin
+    TeeH:=CreateFileA('VPA64CON.LOG',GENERIC_WRITE,FILE_SHARE_READ or FILE_SHARE_WRITE,nil,
+                      CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,0);
+    if TeeH=INVALID_HANDLE_VALUE then Exit;
+    with TextRec(Output) do
+    begin
+      if (InOutFunc=nil) then Exit;
+      TeeOrig:=TTextIO(InOutFunc);
+      InOutFunc:=@TeeInOut;
+      if FlushFunc<>nil then
+      begin
+        TeeFlush:=TTextIO(FlushFunc);
+        FlushFunc:=@TeeFl;
+      end;
+    end;
+  end;
+
+initialization
+  TeeStart;
+finalization
+  if TeeH<>INVALID_HANDLE_VALUE then CloseHandle(TeeH);
 end.

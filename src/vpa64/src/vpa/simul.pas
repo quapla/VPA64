@@ -27,12 +27,15 @@ uses TPCompat, AuxF, VPAData;
 procedure SimKey (dir:int);            { +1 one turn on, -1 one back, 0 = back to the real turn }
 
 var   SimWas : boolean;                { 4.1.55: starts False;: the simulation was used in this session (then + goes on) }
-function  SimStart : boolean;          { at the start; Yes if the compare page was shown }
+function  SimStart : boolean;          { at the start; 4.1.66: never shows the page, sets StartHint }
+var   StartHint : byte;                { 4.1.66: 1 = a plan of the turn before (Alt-S), 2 = changes (Alt-S) }
+procedure DrawStartHint;
+function  GameOverScreen : boolean;   { 4.1.68: Yes = it was shown }
 procedure SimComparePage (auto:boolean);   { Alt-S }
 
 implementation
 
-uses StrF, ptcgraph, Screen, Keyboard, Mouse, Building, ExtFeat, VCS, VPA2, VPA3;
+uses StrF, ptcgraph, Screen, Keyboard, Mouse, Building, ExtFeat, VCS, VPA2, VPA3, NuGame;
 
 const SimMax  = 99;
       SimVer  = 1;
@@ -203,6 +206,12 @@ function CopyTD (src:tdptr) : tdptr;
       if shipexp<>nil then begin New(shipexp); shipexp^:=src^.shipexp^ end;
       if planetexp<>nil then begin New(planetexp); planetexp^:=src^.planetexp^ end;
       if buildQ<>nil then begin New(buildQ); buildQ^:=src^.buildQ^ end;
+      if (repair<>nil) and (repnum>0) then       {4.1.71}
+      begin
+        GetMem(repair,long(repnum)*SizeOf(RepairRec));
+        Move(src^.repair^,repair^,long(repnum)*SizeOf(RepairRec));
+      end
+      else begin repair:=nil; repnum:=0 end;
     end;
     CopyTD:=d;
   end;
@@ -228,6 +237,7 @@ procedure FreeTD (var p:tdptr);
       if shipexp<>nil then Dispose(shipexp);
       if planetexp<>nil then Dispose(planetexp);
       if buildQ<>nil then Dispose(buildQ);
+      if repair<>nil then FreeMem(repair,long(repnum)*SizeOf(RepairRec));   {4.1.71}
     end;
     Dispose(p);
     p:=nil;
@@ -703,8 +713,33 @@ procedure BuildShips (w:tdptr; tno:int);
   end;
 
 { the start of turn tno+1 from the data of turn tno (src stays as it is) }
+{ 4.1.62: a foreign ship (current data) in the field of an own interdictor,
+  lighter than its strength, whose move (heading, warp) leads away: held }
+function ForeignHeld (i:int) : boolean;
+  var s,o : sptr;
+      k,tx,ty : int;
+      r,st : longint;
+      sure : boolean;
+      d0 : long;
+  begin
+    ForeignHeld:=No;
+    s:=TTurn^.data^.ship[i];
+    if (s=nil) or (s^.hull<1) or (s^.hull>NUM_HULLS) or (s^.warp<=0) then Exit;
+    for k:=1 to NUM_SHIPS do
+      if (k<>i) and InterdictField(k,r,st,sure) and sure then
+      begin
+        o:=TTurn^.data^.ship[k];
+        d0:=Distance(s^.x,s^.y,o^.x,o^.y);
+        if (d0>r) or (Hulls[s^.hull].mass>=st) then Continue;
+        tx:=s^.x; ty:=s^.y;
+        MoveBy(tx,ty,s^.enemy,s^.warp);
+        if Distance(tx,ty,o^.x,o^.y)>d0 then begin ForeignHeld:=Yes; Exit end;
+      end;
+  end;
+
 function HostStep (src:tdptr; tno:int; risk:PRisk) : tdptr;
   var g     : TGlob;
+      towoff : array [1..NUM_SHIPS] of boolean;      {4.1.62: tow stopped by an interdiction field}
       w     : tdptr;
       buf,pre : ^shipTable;
       endp  : ^TBoolS;
@@ -717,6 +752,7 @@ function HostStep (src:tdptr; tno:int; risk:PRisk) : tdptr;
       hadB  : boolean;
       s,e   : sptr;
       idr   : TIonDrag;
+      ic1,ic2 : int;    {4.1.71}
       tx,ty : int;
   procedure Fill;
     var k : int;
@@ -771,6 +807,24 @@ function HostStep (src:tdptr; tno:int; risk:PRisk) : tdptr;
       end
       else if (e^.mission=-1) and (e^.when=tno) then MoveBy(tx,ty,e^.enemy,e^.warp);
       s^.wx:=tx-s^.x; s^.wy:=ty-s^.y;
+    end;
+    { 4.1.62: planets.nu interdiction fields - a held own ship stays where it
+      is, a tow inside a field does not work (the towed ship stays too) }
+    FillChar(towoff,SizeOf(towoff),0);
+    for i:=1 to NUM_SHIPS do
+    begin
+      s:=pre^[i];
+      if (s=nil) or (s^.owner<>player) then Continue;
+      if HeldBy(i,j) then
+      begin
+        s^.wx:=0; s^.wy:=0;
+        Log('Ship '+NStr0(i)+' held by the interdictor '+NStr0(j));
+      end;
+      if TowBlockedBy(i)>0 then
+      begin
+        towoff[i]:=Yes; s^.mission:=0;
+        Log('Ship '+NStr0(i)+': tow blocked by the field of '+NStr0(TowBlockedBy(i)));
+      end;
     end;
     { mines are laid before the ships move }
     LayMines(src,w);
@@ -842,6 +896,18 @@ function HostStep (src:tdptr; tno:int; risk:PRisk) : tdptr;
       end;
     end;
 
+    if ADDON.NUNS then          {4.1.67: no supplies in this game - NU pays MC}
+    begin
+      for p:=1 to NUM_PLANETS do
+        if (w^.planet[p]<>nil) and (w^.planet[p]^.owner=player) then
+          with w^.planet[p]^ do
+            if supplies>0 then begin inc(funds,supplies); supplies:=0 end;
+      for i:=1 to NUM_SHIPS do
+        if (w^.ship[i]<>nil) and (w^.ship[i]^.owner=player) then
+          with w^.ship[i]^ do
+            if Sup>0 then begin inc(credits,Sup); Sup:=0 end;
+    end;
+
     { the own ships after the turn }
     for i:=1 to NUM_SHIPS do
     begin
@@ -873,12 +939,19 @@ function HostStep (src:tdptr; tno:int; risk:PRisk) : tdptr;
       end;
       { ion storm drag }
       UseData(src,tno);
-      if IonDragAt(src^.ship[i]^.x,src^.ship[i]^.y,1,idr) and (idr.prob>=50) then
+      if IonDragAt(src^.ship[i]^.x,src^.ship[i]^.y,1,idr) and ((idr.prob>=50) or not Addon.NU) then   {4.1.71: THost/PHost always}
       begin
         inc(s^.x,idr.dx); inc(s^.y,idr.dy);
       end;
       UseData(w,tno);
     end;
+    { 4.1.62: a tow that failed in a field stays ordered for the next turn }
+    for i:=1 to NUM_SHIPS do
+      if towoff[i] and (pre^[i]<>nil) then
+      begin
+        pre^[i]^.mission:=7;
+        if w^.ship[i]<>nil then w^.ship[i]^.mission:=7;
+      end;
     { towing: the tow order stays; the towed ship keeps its own waypoint and warp }
     for i:=1 to NUM_SHIPS do
     begin
@@ -907,6 +980,7 @@ function HostStep (src:tdptr; tno:int; risk:PRisk) : tdptr;
         with w^.base[p]^ do begin fOp:=0; fShip:=0 end;
 
     { foreign ships go on along their course }
+    UseData(w,tno);                     {4.1.62: ForeignHeld reads the current data}
     for i:=1 to NUM_SHIPS do
     begin
       s:=w^.ship[i];
@@ -916,7 +990,7 @@ function HostStep (src:tdptr; tno:int; risk:PRisk) : tdptr;
       begin
         if (mission=-1) then
         begin
-          MoveBy(x,y,enemy,warp);
+          if not ForeignHeld(i) then MoveBy(x,y,enemy,warp);    {4.1.62: held by an own field}
           p:=WellPlanet(w,x,y);           { the gravity well pulls it to the planet }
           if (p>0) and (warp>1) then begin x:=w^.xyplan[p,1]; y:=w^.xyplan[p,2] end;
         end
@@ -936,7 +1010,11 @@ function HostStep (src:tdptr; tno:int; risk:PRisk) : tdptr;
     { ion storms }
     for i:=1 to 50 do
       if w^.ion[i]<>nil then
-        with w^.ion[i]^ do MoveBy(x,y,heading,warp);
+        with w^.ion[i]^ do
+        begin
+          if not Addon.NU then warp:=IonWarpRange(w^.ion[i],ic1,ic2);   {4.1.71: THost/PHost speed rules}
+          MoveBy(x,y,heading,warp);
+        end;
     { minefields decay }
     for i:=1 to NUM_MINES do
       if w^.mines[i]<>nil then
@@ -1761,7 +1839,7 @@ procedure SimKey (dir:int);
 { the compare page                                                      }
 
 type  TRow = record
-               kind  : byte;       { 1 ship, 2 planet }
+               kind  : byte;       { 1 ship, 2 planet, 3 mine field (4.1.64), 0 a line (4.1.64) }
                id    : int;
                score : long;
                orders: boolean;
@@ -1863,6 +1941,98 @@ procedure BuildRows;
         begin tmp:=Rows^[i]; Rows^[i]:=Rows^[j]; Rows^[j]:=tmp end;
   end;
 
+{ 4.1.64: the changes of the real turn against the turn before }
+procedure BuildChanges (now,old:tdptr; first:int);
+  var i,p,j : int;
+      a,r : sptr;
+      pa,pr : pptr;
+      ma,mr : mptr;
+      d,score : long;
+      s : string;
+      tmp : TRow;
+  procedure Add (var s:string; const what:string; v:long);
+    begin
+      if v<>0 then s:=s+what+' '+Sgn(v)+' ';
+    end;
+  begin
+    for i:=1 to NUM_SHIPS do
+    begin
+      a:=old^.ship[i]; r:=now^.ship[i];
+      if (a<>nil) and ((a^.owner<>player) or (a^.when<>today-1)) then a:=nil;
+      if (r<>nil) and ((r^.owner<>player) or (r^.when<>today)) then r:=nil;
+      if (a=nil) and (r=nil) then Continue;
+      if a=nil then begin AddRow(1,i,800,No,'new ship'); Continue end;
+      if r=nil then begin AddRow(1,i,1000,No,'gone'); Continue end;
+      s:='';
+      d:=Round(Sqrt(Sqr(1.0*(r^.x-a^.x))+Sqr(1.0*(r^.y-a^.y))));
+      if d<>0 then s:=s+'moved '+NStr0(d)+'ly ';
+      score:=d;
+      Add(s,'fuel',long(r^.fuel)-a^.fuel);        inc(score,Abs(long(r^.fuel)-a^.fuel));
+      Add(s,'Tr',long(r^.T)-a^.T);                inc(score,Abs(long(r^.T)-a^.T));
+      Add(s,'Du',long(r^.D)-a^.D);                inc(score,Abs(long(r^.D)-a^.D));
+      Add(s,'Mo',long(r^.M)-a^.M);                inc(score,Abs(long(r^.M)-a^.M));
+      Add(s,'sup',long(r^.Sup)-a^.Sup);           inc(score,Abs(long(r^.Sup)-a^.Sup));
+      Add(s,'clans',long(r^.colonists)-a^.colonists); inc(score,Abs(long(r^.colonists)-a^.colonists));
+      Add(s,'MC',long(r^.credits)-a^.credits);    inc(score,Abs(long(r^.credits)-a^.credits) div 10);
+      if (r^.TFnum>=0) and (a^.TFnum>=0) then
+      begin Add(s,IIFS(r^.bays>0,'ftr','torps'),long(r^.TFnum)-a^.TFnum); inc(score,Abs(long(r^.TFnum)-a^.TFnum)) end;
+      Add(s,'damage',long(r^.damage)-a^.damage);  inc(score,Abs(long(r^.damage)-a^.damage)*5);
+      Add(s,'crew',long(r^.crew)-a^.crew);        inc(score,Abs(long(r^.crew)-a^.crew) div 10);
+      if s='' then Continue;
+      AddRow(1,i,score,No,s);
+    end;
+    for p:=1 to NUM_PLANETS do
+    begin
+      pa:=old^.planet[p]; pr:=now^.planet[p];
+      if (pa<>nil) and ((pa^.owner<>player) or (pa^.when<>today-1)) then pa:=nil;
+      if (pr<>nil) and ((pr^.owner<>player) or (pr^.when<>today)) then pr:=nil;
+      if (pa=nil) and (pr=nil) then Continue;
+      if pa=nil then begin AddRow(2,p,800,No,'new planet'); Continue end;
+      if pr=nil then begin AddRow(2,p,1000,No,'lost'); Continue end;
+      s:='';
+      Add(s,'clans',long(pr^.colonists)-pa^.colonists); score:=Abs(long(pr^.colonists)-pa^.colonists) div 10;
+      Add(s,'MC',long(pr^.funds)-pa^.funds);      inc(score,Abs(long(pr^.funds)-pa^.funds) div 10);
+      Add(s,'sup',long(pr^.supplies)-pa^.supplies); inc(score,Abs(long(pr^.supplies)-pa^.supplies) div 10);
+      Add(s,'N',long(pr^.N)-pa^.N);               inc(score,Abs(long(pr^.N)-pa^.N) div 10);
+      Add(s,'T',long(pr^.T)-pa^.T);               inc(score,Abs(long(pr^.T)-pa^.T) div 10);
+      Add(s,'D',long(pr^.D)-pa^.D);               inc(score,Abs(long(pr^.D)-pa^.D) div 10);
+      Add(s,'M',long(pr^.M)-pa^.M);               inc(score,Abs(long(pr^.M)-pa^.M) div 10);
+      d:=long(pr^.mines)+pr^.factories+pr^.defense-(long(pa^.mines)+pa^.factories+pa^.defense);
+      Add(s,'struct.',d);                         inc(score,Abs(d));
+      Add(s,'happy',long(pr^.Cstat)-pa^.Cstat);   inc(score,Abs(long(pr^.Cstat)-pa^.Cstat)*2);
+      if (pr^.natives>=0) and (pa^.natives>=0) then
+      begin Add(s,'natives',long(pr^.natives)-pa^.natives); inc(score,Abs(long(pr^.natives)-pa^.natives) div 10) end;
+      if s='' then Continue;
+      AddRow(2,p,score,No,s);
+    end;
+    for i:=1 to NUM_MINES do
+    begin
+      ma:=old^.mines[i]; mr:=now^.mines[i];
+      if (ma<>nil) and (ma^.when<>today-1) then ma:=nil;
+      if (mr<>nil) and (mr^.when<>today) then mr:=nil;
+      if (ma=nil) and (mr=nil) then Continue;
+      if (ma<>nil) and (mr<>nil) and (ma^.owner<>mr^.owner) then ma:=nil;
+      if ma=nil then
+      begin
+        if mr^.owner=player then AddRow(3,i,300,No,'new, '+NStr0(mr^.units)+' units')
+        else AddRow(3,i,600,No,'new, '+NStr0(mr^.units)+' units ('+IIFS(mr^.web and 1=1,'web','mines')+')');
+        Continue;
+      end;
+      if mr=nil then
+      begin
+        if old^.mines[i]^.owner=player then AddRow(3,i,300,No,'gone') else AddRow(3,i,100,No,'not seen any more');
+        Continue;
+      end;
+      d:=mr^.units-ma^.units;
+      if d=0 then Continue;
+      AddRow(3,i,Abs(d) div 20,No,'units '+Sgn(d)+' ('+NStr0(mr^.units)+', r '+NStr0(Trunc(Sqrt(1.0*mr^.units)))+')');
+    end;
+    for i:=first to NRows-1 do
+      for j:=i+1 to NRows do
+        if Rows^[j].score>Rows^[i].score then
+        begin tmp:=Rows^[i]; Rows^[i]:=Rows^[j]; Rows^[j]:=tmp end;
+  end;
+
 procedure DoTakeover (all:boolean);
   var i : int;
   begin
@@ -1870,8 +2040,8 @@ procedure DoTakeover (all:boolean);
     FillChar(SelS^,SizeOf(TBoolS),0);
     FillChar(SelP^,SizeOf(TBoolP),0);
     for i:=1 to NRows do
-      if all or Rows^[i].sel then
-        if Rows^[i].kind=1 then SelS^[Rows^[i].id]:=Yes else SelP^[Rows^[i].id]:=Yes;
+      if (all or Rows^[i].sel) and Rows^[i].orders then                {4.1.64: only plan rows}
+        if Rows^[i].kind=1 then SelS^[Rows^[i].id]:=Yes else if Rows^[i].kind=2 then SelP^[Rows^[i].id]:=Yes;
     UseSel:=not all;
     Takeover:=Yes;
     SimLogN:=0;
@@ -1888,6 +2058,10 @@ procedure SimComparePage (auto:boolean);
       k : word;
       done,took : boolean;
       s : string;
+      nowD,oldD : tdptr;              {4.1.64: the changes since the turn before}
+      tp : tptr;
+      plan : boolean;
+      nplan : int;
   procedure KeyHelp (x,y:int; const k,t:string);
     begin
       SetColor(Yellow);
@@ -1900,16 +2074,35 @@ procedure SimComparePage (auto:boolean);
     begin
       Clear(0,0,639,479);
       SetColor(White);
-      OutTextXY(0,0,'S I M U L A T I O N   turn '+NStr0(today)+' - the plan of turn '+NStr0(today-1));
-      SetColor(LightGray);
-      OutTextXY(0,14,'The differences, the largest first. [x] = take over the planned orders.');
-      SetColor(DarkGray);
-      OutTextXY(0,26,'    object                             difference to the plan');
+      if plan then
+      begin
+        OutTextXY(0,0,'S I M U L A T I O N   turn '+NStr0(today)+' - the plan of turn '+NStr0(today-1));
+        SetColor(LightGray);
+        OutTextXY(0,14,'Plan against the real turn, then the changes since turn '+NStr0(today-1)+'. [x] = take over.');
+        SetColor(DarkGray);
+        OutTextXY(0,26,'    object                             difference to the plan');
+      end
+      else begin
+        OutTextXY(0,0,'C H A N G E S   turn '+NStr0(today)+' against turn '+NStr0(today-1));
+        SetColor(LightGray);
+        OutTextXY(0,14,'No plan of the turn before - the changes, the largest first.');
+        SetColor(DarkGray);
+        OutTextXY(0,26,'    object                             change since the turn before');
+      end;
       for i:=0 to NV-1 do
       begin
         if top+i>NRows then Break;
         y:=Y0+i*LH;
         with Rows^[top+i] do
+        if kind=0 then
+        begin                                     {4.1.64: the line between plan and changes}
+          if top+i=cur then begin SetFillStyle(SolidFill,Blue); Bar(0,y-1,639,y+8) end;
+          SetColor(DarkGray);
+          Line(0,y+4,30,y+4); Line(40+Length(txt)*8,y+4,639,y+4);
+          SetColor(LightGray);
+          OutTextXY(36,y,txt);
+        end
+        else
         begin
           if top+i=cur then
           begin
@@ -1921,27 +2114,37 @@ procedure SimComparePage (auto:boolean);
             SetColor(Yellow);
             if sel then OutTextXY(0,y,'[x]') else OutTextXY(0,y,'[ ]');
           end;
-          SetColor(IIF(kind=1,LightCyan,LightGreen));
-          if kind=1 then s:='Ship '+NStr0(id)+' '+ShipName(RealStart^.ship[id])
-          else s:='Planet '+NStr0(id)+' '+PlName(id);
-          if (kind=1) and (s='Ship '+NStr0(id)+' ') and (PV.S^.ship[id]<>nil) then
+          SetColor(IIF(kind=1,LightCyan,IIF(kind=2,LightGreen,LightMagenta)));
+          if kind=1 then s:='Ship '+NStr0(id)+' '+ShipName(nowD^.ship[id])
+          else if kind=2 then s:='Planet '+NStr0(id)+' '+PlName(id)
+          else s:='Mines '+NStr0(id);
+          if (kind=1) and (s='Ship '+NStr0(id)+' ') and plan and (PV.S^.ship[id]<>nil) then
             s:=s+ShipName(PV.S^.ship[id]);
+          if (kind=1) and (s='Ship '+NStr0(id)+' ') and (oldD<>nil) then
+            s:=s+ShipName(oldD^.ship[id]);
           OutTextXY(4*8,y,Copy(s,1,30));
-          SetColor(IIF(score>=100,LightRed,IIF(score>=20,Yellow,LightGray)));
+          if top+i>nplan then SetColor(IIF(score>=600,LightRed,IIF(score>=100,Yellow,LightGray)))   {4.1.64: changes}
+          else SetColor(IIF(score>=100,LightRed,IIF(score>=20,Yellow,LightGray)));
           OutTextXY(35*8,y,Copy(txt,1,45));
         end;
       end;
       if NRows=0 then
       begin
         SetColor(LightGreen);
-        OutTextXY(4*8,Y0,'Everything as planned, no orders to take over.');
+        if plan then OutTextXY(4*8,Y0,'Everything as planned, no orders to take over.')
+        else OutTextXY(4*8,Y0,'No changes.');
       end;
-      KeyHelp(0,456,'Space','select');
-      KeyHelp(16*8,456,'A','take all');
-      KeyHelp(30*8,456,'Enter','take the selected');
-      KeyHelp(56*8,456,'N/Esc','take nothing');
+      if plan then
+      begin
+        KeyHelp(0,456,'Space','select');
+        KeyHelp(16*8,456,'A','take all');
+        KeyHelp(30*8,456,'T','take the selected');
+        KeyHelp(56*8,456,'N/Esc','nothing');
+      end
+      else KeyHelp(0,456,'Esc','back');
       KeyHelp(0,468,'Up/Down PgUp/PgDn','move');
-      KeyHelp(30*8,468,'F1','help');
+      KeyHelp(30*8,468,'Enter','go to it');
+      KeyHelp(52*8,468,'F1','help');
     end;
   procedure ShowLog;
     var i : int;
@@ -1963,13 +2166,18 @@ procedure SimComparePage (auto:boolean);
     end;
   begin
     if SimActive then begin SimKey(0) end;
-    if (not PVHave) or (PV.S=nil) or (PV.E=nil) or (RealStart=nil) then
+    plan:=PVHave and (PV.S<>nil) and (PV.E<>nil) and (RealStart<>nil);
+    if plan then nowD:=RealStart else nowD:=TEnd^.data;
+    oldD:=nil;
+    tp:=TSearch(today-1);
+    if (tp<>nil) and ((tp^.data<>nil) or LoadTurnData(tp)) then oldD:=tp^.data;
+    if (not plan) and (oldD=nil) then
     begin
       if not auto then
       begin
         Clear(0,468,479,479);
         SetColor(LightRed);
-        OutTextXY(0,468,'No simulation of the turn before.');
+        OutTextXY(0,468,'No turn before to compare with.');
         ReadKey;
         Clear(0,468,479,479);
       end;
@@ -1978,7 +2186,14 @@ procedure SimComparePage (auto:boolean);
     MouseOff;
     SetViewPort(0,0,639,479,ClipOn);
     New(Rows);
-    BuildRows;
+    NRows:=0;
+    if plan then BuildRows;
+    nplan:=NRows;
+    if oldD<>nil then
+    begin
+      if plan then AddRow(0,0,0,No,'changes since turn '+NStr0(today-1));
+      BuildChanges(nowD,oldD,NRows+1);
+    end;
     top:=1; cur:=1; done:=No; took:=No;
     repeat
       if cur<top then top:=cur;
@@ -1995,15 +2210,21 @@ procedure SimComparePage (auto:boolean);
                     Rows^[cur].sel:=not Rows^[cur].sel;
                     if cur<NRows then inc(cur);
                   end;
-        ord('a'),ord('A') : begin DoTakeover(Yes); took:=Yes; done:=Yes end;
-        13 : begin
+        ord('a'),ord('A') : if plan then begin DoTakeover(Yes); took:=Yes; done:=Yes end;
+        ord('t'),ord('T') : if plan then
+             begin
                n:=0;
-               for i:=1 to NRows do if Rows^[i].sel then inc(n);
+               for i:=1 to NRows do if Rows^[i].sel and Rows^[i].orders then inc(n);
                if n>0 then begin DoTakeover(No); took:=Yes end;
                done:=Yes;
              end;
+        13 : if NRows>0 then                      {4.1.64: to the object}
+             with Rows^[cur] do
+               if (kind=1) and (TEnd^.data^.ship[id]<>nil) then begin force:=id or LockS; ForceKey:=13; done:=Yes end
+               else if (kind=2) and (TEnd^.data^.planet[id]<>nil) then begin force:=id or LockP; ForceKey:=13; done:=Yes end
+               else if (kind=3) and (TEnd^.data^.mines[id]<>nil) then begin force:=id or LockM; ForceKey:=13; done:=Yes end;
         ord('n'),ord('N'),27 : done:=Yes;
-        $3B00 : begin helpscr:=HelpSimPage; Help; end;
+        $3B00 : begin i:=helpscr; helpscr:=HelpSimPage; ClearDevice; Help; helpscr:=i; ClearDevice; Draw end;   {4.1.63}
       end;
     until done;
     if took then ShowLog;
@@ -2015,6 +2236,149 @@ procedure SimComparePage (auto:boolean);
   end;
 
 { --------------------------------------------------------------------- }
+
+procedure DrawStartHint;               {4.1.66}
+  begin
+    if StartHint=0 then Exit;
+    SetViewPort(0,0,639,479,ClipOn);
+    SetColor(Yellow);                      {4.1.67: centred, below the credits}
+    if StartHint=1 then OutTextXY(MX0+(640-MX0-15*8) div 2,26*8+138,'Sim plan: Alt-S')
+    else OutTextXY(MX0+(640-MX0-14*8) div 2,26*8+138,'Changes: Alt-S');
+  end;
+
+{ 4.1.68: planets.nu says the game is finished, the win condition "all
+  planets" is reached, or (every host) all the others have neither planets
+  nor ships left while they had some at the start: the final standings,
+  with a cup for the winner }
+function GameOverScreen : boolean;
+  var r,i,j,n,np,cx,cy,y : int;
+      pl,sh,ml : array [1..11] of longint;
+      ord_ : array [1..11] of int;
+      alive : array [1..11] of boolean;
+      won,over,others : boolean;
+      s,t : string;
+      kk : word;
+  function Pad (const a:string; w:int) : string;
+    var b : string;
+    begin b:=a; while Length(b)<w do b:=b+' '; Pad:=b end;
+  function Win (r:int) : int;            { the winners of planets.nu first }
+    begin
+      Win:=0;
+      if Addon.NU and (NuWinners<>'') and (Pos(','+NStr0(r)+',',NuWinners)>0) then Win:=1;
+    end;
+  function LPad (const a:string; w:int) : string;
+    var b : string;
+    begin b:=a; while Length(b)<w do b:=' '+b; LPad:=b end;
+  begin
+    GameOverScreen:=No;
+    if (TTurn=nil) or (TRoot=nil) or (player<1) or (player>11) then Exit;
+    for r:=1 to 11 do
+    begin
+      if Addon.NU and NuHasScore then
+      begin
+        pl[r]:=NuScore[r,1]; sh[r]:=NuScore[r,3]+NuScore[r,4]; ml[r]:=NuScore[r,5];
+      end
+      else begin
+        pl[r]:=TTurn^.score[r][1]; sh[r]:=TTurn^.score[r][2]+TTurn^.score[r][3]; ml[r]:=0;
+      end;
+      alive[r]:=(TRoot^.score[r][1]>0) or (pl[r]>0) or (sh[r]>0);
+    end;
+    over:=No;
+    if Addon.NU and NuInfo then
+    begin
+      if NuStatus=3 then over:=Yes;
+      np:=NuSetInt('numplanets');
+      if (NuWinCond=5) and (np>0) and (pl[player]>=np) then over:=Yes;
+    end;
+    others:=No;
+    for r:=1 to 11 do
+      if (r<>player) and (TRoot^.score[r][1]>0) then others:=Yes;
+    if others and ((pl[player]>0) or (sh[player]>0)) then
+    begin
+      j:=0;
+      for r:=1 to 11 do
+        if (r<>player) and ((pl[r]>0) or (sh[r]>0)) then inc(j);
+      if j=0 then over:=Yes;
+    end;
+    if not over then Exit;
+    n:=0;
+    for r:=1 to 11 do
+      if alive[r] then begin inc(n); ord_[n]:=r end;
+    for i:=1 to n-1 do
+      for j:=i+1 to n do
+        if (Win(ord_[j])>Win(ord_[i])) or ((Win(ord_[j])=Win(ord_[i])) and
+           ((pl[ord_[j]]>pl[ord_[i]]) or ((pl[ord_[j]]=pl[ord_[i]]) and
+           (ml[ord_[j]]+sh[ord_[j]]>ml[ord_[i]]+sh[ord_[i]])))) then
+        begin r:=ord_[i]; ord_[i]:=ord_[j]; ord_[j]:=r end;
+    if Addon.NU and (NuWinners<>'') then won:=Pos(','+NStr0(player)+',',NuWinners)>0
+    else won:=(n>0) and (ord_[1]=player);
+    SetViewPort(0,0,639,479,ClipOn);
+    Clear(0,0,639,479);
+    cx:=320; cy:=24;
+    if won then
+    begin                                   { the cup: bowl, handles, stem, foot, laurel }
+      SetColor(Yellow);
+      Ellipse(cx,cy+6,0,360,44,7);
+      Line(cx-44,cy+6,cx-36,cy+50); Line(cx+44,cy+6,cx+36,cy+50);
+      Ellipse(cx,cy+50,180,360,36,26);
+      Ellipse(cx-44,cy+26,90,270,14,16);
+      Ellipse(cx+44,cy+26,270,360,14,16); Ellipse(cx+44,cy+26,0,90,14,16);
+      Line(cx-6,cy+76,cx-6,cy+96); Line(cx+6,cy+76,cx+6,cy+96);
+      Line(cx-26,cy+96,cx+26,cy+96); Line(cx-30,cy+108,cx+30,cy+108);
+      Line(cx-26,cy+96,cx-30,cy+108); Line(cx+26,cy+96,cx+30,cy+108);
+      SetFillStyle(SolidFill,Yellow);
+      FloodFill(cx,cy+40,Yellow);
+      SetColor(Green);
+      for i:=0 to 5 do
+      begin
+        Ellipse(cx-74-i*3,cy+90-i*16,0,360,7,4);
+        Ellipse(cx+74+i*3,cy+90-i*16,0,360,7,4);
+      end;
+      SetColor(LightGreen);
+      Arc(cx-20,cy+60,110,230,80);
+      Arc(cx+20,cy+60,310,360,80); Arc(cx+20,cy+60,0,70,80);
+    end;
+    SetTextStyle(DefaultFont,HorizDir,3);
+    if won then begin SetColor(Yellow); t:='VICTORY IS YOURS!' end
+    else begin SetColor(LightRed); t:='GAME OVER' end;
+    OutTextXY(cx-Length(t)*12,150,t);
+    SetTextStyle(DefaultFont,HorizDir,1);
+    SetColor(White);
+    if won then t:='Congratulations - you have won this game!'
+    else begin
+      s:=RaceName[ord_[1]]; Trim(s);
+      t:='The winner: '+s;
+    end;
+    OutTextXY(cx-Length(t)*4,188,t);
+    SetColor(LightGray);
+    t:='Turn '+NStr0(TTurn^.turn)+' - final standings';
+    OutTextXY(cx-Length(t)*4,202,t);
+    y:=230;
+    SetColor(Cyan);
+    if Addon.NU and NuHasScore then t:=Pad('Rank',6)+Pad('Race',22)+LPad('Planets',8)+LPad('Military',12)
+    else t:=Pad('Rank',6)+Pad('Race',22)+LPad('Planets',8)+LPad('Ships',12);
+    OutTextXY(cx-24*8,y,t);
+    Line(cx-24*8,y+10,cx+24*8,y+10);
+    for i:=1 to n do
+    begin
+      r:=ord_[i];
+      y:=y+16;
+      if y>440 then Break;
+      if r=player then SetColor(White) else SetColor(LightGray);
+      s:=RaceName[r]; Trim(s);
+      if Addon.NU and NuHasScore then t:=Pad(NStr0(i),6)+Pad(Copy(s,1,21),22)+LPad(NStr0(pl[r]),8)+LPad(NStr0(ml[r]),12)
+      else t:=Pad(NStr0(i),6)+Pad(Copy(s,1,21),22)+LPad(NStr0(pl[r]),8)+LPad(NStr0(sh[r]),12);
+      OutTextXY(cx-24*8,y,t);
+    end;
+    SetColor(DarkGray);
+    t:='Press any key';
+    OutTextXY(cx-Length(t)*4,462,t);
+    kk:=ReadKey;
+    Clear(0,0,639,479);
+    DrawRightScreen;
+    DrawMap(Yes);
+    GameOverScreen:=Yes;
+  end;
 
 function SimStart : boolean;
   var n,dirty,k : int;
@@ -2041,12 +2405,22 @@ function SimStart : boolean;
       LoadDB(SimT0,ST,SimMax,SimN,SimDirty);
       SimDirty:=1;           { the real turn may have changed since }
     end;
-    if not FileThere(SimFileName(SimT0-1)) then Exit;
+    if havecur then
+    begin
+      if not FileThere(SimFileName(SimT0-1)) then Exit;
+    end
+    else if not FileThere(SimFileName(SimT0-1)) then
+    begin                                       {4.1.66: only the hint in the start screen}
+      if TSearch(today-1)<>nil then StartHint:=2;
+      Exit;
+    end;
+    if TSearch(today-1)<>nil then StartHint:=2;
     FillChar(arr,SizeOf(arr),0);
     if not LoadDB(SimT0-1,arr,SimMax,n,dirty) then Exit;
     if n<1 then Exit;
     PV:=arr[1];
     PVHave:=Yes;
+    if not havecur then StartHint:=1;
     RealStart:=CopyTD(TEnd^.data);
     if havecur then
     begin
@@ -2057,8 +2431,7 @@ function SimStart : boolean;
     for k:=2 to n do ST[k-1]:=arr[k];
     SimN:=n-1;
     SimDirty:=1;
-    SimComparePage(Yes);
-    SimStart:=Yes;
+    SimStart:=Yes;                             {4.1.66: the page waits for Alt-S}
     SaveDB(SimT0,SimN,1,ST);
     if SimN=0 then SaveDB(SimT0,0,1,ST);
   end;

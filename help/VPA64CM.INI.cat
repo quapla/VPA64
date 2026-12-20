@@ -14,9 +14,10 @@
 #   schreibt selbst Yes/No.
 # - Schluessel "Accurate Pill/RGA" enthaelt Leerzeichen und "/":
 #   bei "==" am ERSTEN "/" trennen.
-# - Viele Meldungen der Liste haben keinen Schalter und kommen immer:
-#   P-Sweep, NU-Struct, S-Drag, S-DragFix, S-DANGER, S-IonIn, S-Ionstrm,
-#   S-HypWell, S-Seen, S-Interd, S-TowBlk, I-Drag, I-DANGER!, I-Cloud.
+# - Ohne Schalter (aus dem Original): NU-Struct, S-ReDrop, S-ReContr,
+#   I-Drag, I-DANGER!, I-Cloud. Seit VPA64 4.1.67 haben S-Seen, S-HypWell,
+#   S-Interd (auch S-TowBlk) und P-Sweep Schalter; S-IonStorm steht unter
+#   [Ships] und schaltet S-Drag, S-DragFix, S-DANGER, S-IonIn, S-Ionstrm.
 
 @file      VPA64CM*.INI
 @format    ini
@@ -25,11 +26,11 @@
 @intro.de  Umschalt-F11 zeigt in VPA64 eine Liste mit allem, was im aktuellen Zug wahrscheinlich ein Versehen ist: Schiffe ohne genug Treibstoff, Planeten mit zu niedriger Steuer, Sternenbasen, die nichts bauen, und vieles mehr. Ein Klick (Enter) auf eine Zeile springt zum Planeten oder Schiff.
 @intro.de  In dieser Datei schaltet man einzelne Prüfungen ab, die einen im eigenen Spiel nur stören. An = VPA64 prüft und meldet, Aus = diese Meldung erscheint nicht mehr. Fehlt eine Zeile, ist die Prüfung an.
 @intro.de  Die Datei liegt im Spielordner und heißt VPA64CM mit der eigenen Spielernummer, z. B. VPA64CM3.INI. VPA64 liest sie beim Start; eine Änderung wirkt beim nächsten Start von VPA64.
-@intro.de  Einige Meldungen (Ionensturm-Abdrift, Sensor-Sweep, Sichtbarkeit, Abfangen) haben keinen Schalter und erscheinen immer.
+@intro.de  Nur wenige alte Meldungen (gefährliche Ionenstürme I-Drag/I-Cloud, NU-Struct) haben keinen Schalter und erscheinen immer.
 @intro.en  In VPA64, Shift-F11 shows a list of everything in the current turn that is probably a mistake: ships without enough fuel, planets taxed too low, starbases that build nothing, and much more. Clicking a line (Enter) jumps to that planet or ship.
 @intro.en  In this file you switch off single checks that only get in your way in your game. On = VPA64 checks and reports, Off = that message no longer appears. If a line is missing, the check is on.
 @intro.en  The file lives in the game folder and is called VPA64CM plus your player number, e.g. VPA64CM3.INI. VPA64 reads it at start-up; a change takes effect the next time VPA64 starts.
-@intro.en  Some messages (ion storm drift, sensor sweep, visibility, interception) have no switch and always appear.
+@intro.en  Only a few old messages (dangerous ion storms I-Drag/I-Cloud, NU-Struct) have no switch and always appear.
 
 # ---------------------------------------------------------------------------
 @group Planeten | Planets
@@ -52,8 +53,18 @@ short.de:  P-Detect: Planet kann vom Gegner entdeckt werden
 short.en:  P-Detect: planet can be detected by the enemy
 de:        Meldet eigene Planeten mit mindestens 15 Kolonisten-Clans, mindestens 20 Minen oder 15 Fabriken und weniger als 15 Verteidigungsposten. Solche Planeten können Gegner mit ihren Sensoren erkennen.
 en:        Reports your planets with at least 15 colonist clans, at least 20 mines or 15 factories and fewer than 15 defence posts. Enemies can detect such planets with their sensors.
-effect.de: Gelbe Zeile „P-Detect“. Mehr Verteidigungsposten bauen schützt. Bei planets.nu meldet VPA64 stattdessen rot „P-Sweep“ (ohne Schalter), wenn ein gegnerisches Schiff in Sweep-Reichweite ist.
-effect.en: Yellow line “P-Detect”. Building more defence posts protects. On planets.nu VPA64 reports red “P-Sweep” instead (no switch) when an enemy ship is within sweep range.
+effect.de: Gelbe Zeile „P-Detect“. Mehr Verteidigungsposten bauen schützt. Bei planets.nu meldet VPA64 zusätzlich rot „P-Sweep“ (eigener Schalter), wenn ein gegnerisches Schiff in Sweep-Reichweite ist.
+effect.en: Yellow line “P-Detect”. Building more defence posts protects. On planets.nu VPA64 also reports red “P-Sweep” (switch of its own) when an enemy ship is within sweep range.
+
+== Planets/P-Sweep
+type:      onoff
+default:   On
+short.de:  P-Sweep: gegnerisches Schiff kann den Planeten scannen (planets.nu)
+short.en:  P-Sweep: an enemy ship can sweep the planet (planets.nu)
+de:        Nur planets.nu: Ein eigener Planet mit Industrie und weniger als 16 Verteidigungsposten liegt in Sensor-Sweep-Reichweite (200 ly) eines gegnerischen Schiffs, nicht in einem Nebel.
+en:        planets.nu only: one of your planets with industry and fewer than 16 defence posts lies within sensor sweep range (200 ly) of an enemy ship, not in a nebula.
+effect.de: Rote Zeile „P-Sweep“ mit der Planetennummer.
+effect.en: Red line “P-Sweep” with the planet number.
 
 == Planets/P-Unhappy70
 type:      onoff
@@ -321,6 +332,46 @@ en:        planets.nu only: reports your ships that want to enter a wormhole whi
 effect.de: Zeile „S-Worm“: rot ohne Eingang, gelb bei instabilem Wurmloch.
 effect.en: Line “S-Worm”: red without entry, yellow for an unstable wormhole.
 
+== Ships/S-IonStorm
+type:      onoff
+default:   On
+short.de:  S-Drag & Co.: Schiffe in oder vor Ionenstürmen
+short.en:  S-Drag & co.: ships in or heading into ion storms
+de:        Schiffe, die ein Ionensturm im nächsten Zug abdriften lässt (S-Drag, S-DANGER ab 400 Volt, S-DragFix wenn mit Alt-I dagegen gezielt), Schiffe in schwachen Stürmen (S-Ionstrm) und Schiffe, die in einen Sturm fliegen (S-IonIn). Bis VPA64 4.1.66 stand der Schlüssel unter [Setup] und wirkte nicht.
+en:        Ships an ion storm will drag next turn (S-Drag, S-DANGER from 400 volts, S-DragFix when aimed against it with Alt-I), ships in weak storms (S-Ionstrm) and ships flying into a storm (S-IonIn). Up to VPA64 4.1.66 the key was under [Setup] and had no effect.
+effect.de: Rote, gelbe oder grüne Zeilen „S-Drag“, „S-DANGER“, „S-DragFix“, „S-Ionstrm“, „S-IonIn“.
+effect.en: Red, yellow or green lines “S-Drag”, “S-DANGER”, “S-DragFix”, “S-Ionstrm”, “S-IonIn”.
+
+== Ships/S-Seen
+type:      onoff
+default:   On
+short.de:  S-Seen: der Gegner sieht das Schiff (planets.nu)
+short.en:  S-Seen: the enemy sees the ship (planets.nu)
+de:        Nur planets.nu: Ein eigenes Schiff steht in der Scan-Reichweite eines gegnerischen Schiffs oder Planeten (Tarnung und Nebel berücksichtigt).
+en:        planets.nu only: one of your ships is within scan range of an enemy ship or planet (cloaking and nebulae taken into account).
+effect.de: Gelbe Zeile „S-Seen“ mit der Schiffsnummer.
+effect.en: Yellow line “S-Seen” with the ship number.
+
+== Ships/S-HypWell
+type:      onoff
+default:   On
+short.de:  S-HypWell: Hypersprung endet neben einem Planeten (planets.nu)
+short.en:  S-HypWell: hyperjump ends beside a planet (planets.nu)
+de:        Nur planets.nu: Das Ziel eines Hypersprungs liegt im Schwerefeld eines Planeten (3 ly) – das Schiff landet nicht auf dem Planeten.
+en:        planets.nu only: the target of a hyperjump lies in the warp well of a planet (3 ly) – the ship does not end on the planet.
+effect.de: Rote Zeile „S-HypWell“.
+effect.en: Red line “S-HypWell”.
+
+== Ships/S-Interd
+type:      onoff
+default:   On
+short.de:  S-Interd / S-TowBlk: Abfangen oder Schleppen scheitert
+short.en:  S-Interd / S-TowBlk: interception or towing fails
+de:        Ein Abfang- oder Schleppauftrag wird voraussichtlich nicht ausgeführt (Ziel zu weit, zu schnell, gegenläufiger Auftrag).
+en:        An intercept or tow order will probably not be carried out (target too far, too fast, a conflicting order).
+effect.de: Gelbe oder rote Zeile „S-Interd“ bzw. „S-TowBlk“.
+effect.en: Yellow or red line “S-Interd” or “S-TowBlk”.
+
 # ---------------------------------------------------------------------------
 @group Rechenweise | Calculation
 # ---------------------------------------------------------------------------
@@ -337,14 +388,3 @@ en:        Was meant to decide whether the tax and happiness checks include ship
 effect.de: Keine.
 effect.en: None.
 
-# Wirkungslos laut Code: die Ionensturm-Pruefung in MyMax laeuft immer
-# ("{Check Ship in IonStorm - (not CMistakes.ion)}" ist nur Kommentar).
-== Setup/S-IonStorm
-type:      onoff
-default:   Off
-short.de:  Ionensturm-Prüfung (derzeit ohne Wirkung)
-short.en:  Ion storm check (currently no effect)
-de:        War als Schalter für die Ionensturm-Meldungen gedacht. VPA64 meldet Schiffe in oder vor Ionenstürmen (S-Drag, S-DragFix, S-DANGER, S-IonIn, S-Ionstrm) und gefährliche Stürme (I-Drag, I-Cloud) inzwischen immer.
-en:        Was meant as a switch for the ion storm messages. VPA64 now always reports ships in or heading into ion storms (S-Drag, S-DragFix, S-DANGER, S-IonIn, S-Ionstrm) and dangerous storms (I-Drag, I-Cloud).
-effect.de: Keine.
-effect.en: None.

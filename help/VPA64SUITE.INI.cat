@@ -105,6 +105,14 @@ short.en:  Include the access files in the backup (do not share it)
 de:        Mit 1 kommen auch c2nu.ini und c2connect.ini in die Sicherung. Darin steht der Zugangsschlüssel zum Server; eine solche Sicherung darf man niemandem geben. Mit 0 fehlen sie, dann muss man sich nach einem Wiederherstellen mit [L] neu anmelden.
 en:        With 1, c2nu.ini and c2connect.ini go into the backup as well. They hold the access key to the server; such a backup must not be given to anyone. With 0 they are left out; after a restore you log in again with [L].
 
+== Global/OldGamesDir
+type:      path
+default:
+short.de:  Ordner für archivierte Spiele
+short.en:  Folder for archived games
+de:        „Aus der Liste nehmen“ – Archivieren legt hier ein ZIP des Spielordners ab und löscht dann den Ordner. Leer: der Unterordner „old games“ im Spieleordner.
+en:        “Remove from list” – Archive puts a ZIP of the game folder here and then deletes the folder. Empty: the subfolder “old games” of the games folder.
+
 @group Programme | Programs
 
 == Global/Vpa64

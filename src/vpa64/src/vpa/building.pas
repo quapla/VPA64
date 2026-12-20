@@ -818,6 +818,28 @@ function GetBldVal (v0,v2:byte; x,y:int) : byte;
     GetBldVal:=v;
   end;
 
+{ 4.1.64: planets.nu with a ship limit per player (shiplimittype<>0):
+  limit = max(plsminships, own planets*plsshipsperplanet + plsextraships);
+  the host builds nothing while the own ships reach it }
+procedure PlsLimitNote;
+  var i,ns,np,lim : longint;
+  begin
+    if NuSetInt('shiplimittype')=0 then Exit;
+    ns:=0; np:=0;
+    with TTurn^.data^ do
+    begin
+      for i:=1 to NUM_SHIPS do
+        if (ship[i]<>nil) and (ship[i]^.owner=player) and (ship[i]^.when=turn) then inc(ns);
+      for i:=1 to NUM_PLANETS do
+        if (planet[i]<>nil) and (planet[i]^.owner=player) and (planet[i]^.when=turn) then inc(np);
+    end;
+    lim:=np*NuSetInt('plsshipsperplanet')+NuSetInt('plsextraships');
+    if lim<NuSetInt('plsminships') then lim:=NuSetInt('plsminships');
+    if ns<lim then Exit;
+    TextAttr:=LightRed;
+    WriteXY(24,StY,'Ships '+NStr0(ns)+', limit '+NStr0(lim)+': no build');
+  end;
+
 procedure WriteCalculation(var last :int);
   const limit           = 471;
     step            = 9;
@@ -993,6 +1015,7 @@ procedure WriteCalculation(var last :int);
       end;
     end;
     last:=l;
+    if Addon.NU then PlsLimitNote;        {4.1.64}
 
     ExtFeatBuildingWriteCalcHook(Hn,En,blW,Wn,blT,Tn);
 
@@ -1066,13 +1089,24 @@ function SpendResources (tr,du,mo,cash:long) : boolean;
 
 function BuildPart (n:int) : boolean;
   var   k       : byte;
+        need    : int;          {4.1.65: parts the build order of the base needs}
   begin
     BuildPart:=No;
     k:=bldN[j];
+    need:=0;
+    with lbase^ do
+      if (cHl>=1) and (cHl<=20) and (RaceHull[myrace,cHl]>=1) then
+        case j of
+          bldH : if k=cHl then need:=1;
+          bldE : if k=cEl then need:=Hulls[RaceHull[myrace,cHl]].engines;
+          bldW : if k=cWl then need:=cWn;
+          bldT : if k=cTl then need:=cTn;
+        end;
     with lbase^ do
     case j of
       bldH      : begin
                     n:=Max(n,b0.HH[k]-HH[k]);
+                    if n<0 then n:=Min(0,Max(n,need-HH[k]));
                     if n=0 then Exit;
                     with Hulls[RaceHull[myrace,k]] do
                       if (tech>Hl) or (not SpendResources(n*T,n*D,n*M,n*cost)) then Exit
@@ -1080,6 +1114,7 @@ function BuildPart (n:int) : boolean;
                   end;
       bldE      : begin
                     n:=Max(n,b0.EE[k]-EE[k]);
+                    if n<0 then n:=Min(0,Max(n,need-EE[k]));
                     if n=0 then Exit;
                     with Engines[k] do
                       if (tech>El) or (not SpendResources(n*T,n*D,n*M,n*cost)) then Exit
@@ -1087,6 +1122,7 @@ function BuildPart (n:int) : boolean;
                   end;
       bldW      : begin
                     n:=Max(n,b0.WW[k]-WW[k]);
+                    if n<0 then n:=Min(0,Max(n,need-WW[k]));
                     if n=0 then Exit;
                     with Beams[k] do
                       if (tech>Wl) or (not SpendResources(n*T,n*D,n*M,n*cost)) then Exit
@@ -1094,6 +1130,7 @@ function BuildPart (n:int) : boolean;
                   end;
       bldT      : begin
                     n:=Max(n,b0.LL[k]-LL[k]);
+                    if n<0 then n:=Min(0,Max(n,need-LL[k]));
                     if n=0 then Exit;
                     with Torps[k] do
                       if (tech>Tl) or (not SpendResources(n*T,n*D,n*M,n*tcost)) then Exit
@@ -2540,7 +2577,7 @@ end;
                  if (weapons<>Hulls[Hull].weapons) then begin weapons:=Hulls[Hull].weapons; if not SimRun then name[20]:='!'; end;
                  break;
               end;
-              for k:=10 downto 1 do 
+              for k:=11 downto 1 do              {4.1.68: 11 = Quantum (planets.nu)}
               if (lbase^.LL[k] >= Hulls[Hull].launchers) then begin
                  dec(lbase^.LL[k],Hulls[Hull].launchers);
                  if (Tl<>k) then begin Tl:=k; if not SimRun then name[20]:='!'; end;

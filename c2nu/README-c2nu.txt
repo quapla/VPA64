@@ -86,7 +86,7 @@ The country comes from the flag in the profile.
 New in c2nu.pl 0.4.31
 ---------------------
 [HULLSPECIAL] names "Cloak" if a hull can cloak (planets.nu does not write
-that in 'special'); [GAME] NuIniFormat = 31. For VPA64 4.1.32 and newer.
+that in 'special'); [GAME] NuIniFormat = 32 (0.4.39: Status, StatusName, Winners). For VPA64 4.1.32 and newer.
 
 New in c2nu.pl 0.4.30
 ---------------------

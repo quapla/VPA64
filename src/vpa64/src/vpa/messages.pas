@@ -10,12 +10,12 @@ type	Msg     = record
 		    text        : array [1..20] of string[40];
 		  end;
 	MsgBuf	= array [1..840] of byte;
-	MsgType	= (m_In,m_Out,m_VCR);
+	MsgType	= (m_In,m_Out,m_VCR,m_Rpt);	{4.1.71: m_Rpt = host reports (UTIL.DAT)}
 	MsgRaces= array [1..12] of boolean;
         str8	= string[8];
 
-const	nmsg    : array [MsgType] of word = (0,0,0);	{ # of messages }
-	msgn	: array [MsgType] of word = (1,1,1);	{ current msg number }
+const	nmsg    : array [MsgType] of word = (0,0,0,0);	{ # of messages }
+	msgn	: array [MsgType] of word = (1,1,1,1);	{ current msg number }
 	msgt	: MsgType = m_In;			{ current msg set }
 	msgfn	: string[40] = '';			{ last file name }
 	msgr	: MsgRaces = (No,No,No,No,No,No,No,No,No,No,No,No);
@@ -63,7 +63,7 @@ function  ChatOutRead (i:int; var txt:AnsiString) : byte;              {4.1.42}
 
 Implementation
 
-uses	StrF,ptcgraph,Screen,Mouse,Keyboard,TCombat,DOS,ConfigIO,nugame
+uses	StrF,ptcgraph,Screen,Mouse,Keyboard,TCombat,DOS,ConfigIO,nugame,PVCRALG {4.1.71}
 {$IFDEF VPACC},
         PHostM
 {$ENDIF}{,PVCR};
@@ -82,15 +82,15 @@ type
 
 const	IOMX	= 0;
 	MLX	= 170;
-	IOMY	: array [MsgType] of byte = (0,30,60);
+	IOMY	: array [MsgType] of byte = (0,22,44,66);	{4.1.71: four rows}
 	MsgX	= 1;
 	MsgY	= 6;
 	KeyY	= (MsgY+20)*16+10;
 	PVEX	= 0;
 	PVEY	= MsgY+22;
-	CRChar	: array [MsgType] of char = 'mev';
-	MHStr	: array [MsgType] of str8 = ('INCOMING','OUTGOING','VCR');
-	MVStr	: array [boolean] of string[7] = ('MESSAGE','RECORD');
+	CRChar	: array [MsgType] of char = 'mevm';
+	MHStr	: array [MsgType] of str8 = ('INCOMING','OUTGOING','VCR','HOST');
+	MVStr	: array [MsgType] of string[7] = ('MESSAGE','MESSAGE','RECORD','REPORT');	{4.1.71}
 	CRStr	: array [1..2] of str8 = ('write','forward');
 	SSMStr	: array [1..17] of char = 'Sub Space Message';
 	ClStr	: string[10] = 'client VPA';
@@ -428,6 +428,7 @@ function WriteMessage (var f:file; i:int; var m:Msg; ofs0,ofsm:long; incoming:bo
 
 procedure OpenMsgFile;
   begin
+    if msgt=m_Rpt then Exit;	{4.1.71: the reports are in memory (TurnData)}
     if DFiles and (turn=today) then
     begin
       case msgt of
@@ -508,7 +509,7 @@ procedure WriteMsgLine (io:MsgType);
   begin
     Clear(IOMX,IOMY[io],479,IOMY[io]+7);
     SetColor(cMsg);
-    OutTextXY(IOMX,IOMY[io],NNStr(nm1[io],MHStr[io]+' '+MVStr[io=m_VCR]));
+    OutTextXY(IOMX,IOMY[io],NNStr(nm1[io],MHStr[io]+' '+MVStr[io]));
     if nm1[io]>0 then
     begin
       i:=Max(Min((460-MLX)*10 div nm1[io],200),1);
@@ -529,8 +530,8 @@ procedure DrawMsgScreen;
   var	ii	: MsgType;
   begin
     Clear(0,0,479,479);
-    for ii:=m_In to m_VCR do WriteMsgLine(ii);
-    if nm1[m_In] or nm1[m_Out] or nm1[m_VCR]<>0 then DrawMsgRectangle;
+    for ii:=m_In to m_Rpt do WriteMsgLine(ii);
+    if nm1[m_In] or nm1[m_Out] or nm1[m_VCR] or nm1[m_Rpt]<>0 then DrawMsgRectangle;
   end;
 
 procedure ClearKeyArea;
@@ -653,6 +654,12 @@ procedure DrawMessage (var m:Msg);
 		    WriteLine(1,'<<< Visual Combat Recording >>>');
 		    di:=2;
 		  end;
+	m_Rpt	: begin			{4.1.71}
+		    TextAttr:=cMsg xor 8;
+		    WriteLine(1,text[1]);
+		    j:=2;
+		    di:=0;
+		  end;
       end;
       TextAttr:=cMsg;
       for i:=j to lines do
@@ -673,7 +680,7 @@ procedure DrawMessage (var m:Msg);
         if MessageIsKilled(m_In, msgn[m_In]) then WriteKey('Unkill')
                                              else WriteKey('Kill');
       end;
-      if (msgvcr<>0) and ((not pvcr) or pvcrexe) then WriteKey('View');
+      if msgvcr<>0 then WriteKey('View');   {4.1.71: PHost battles are shown without PVCR.EXE}
     end;
   end;
 
@@ -1340,35 +1347,31 @@ procedure GetVCRMessage (n:word; var m:Msg);
         VTResult(5, Right, pres^.u.outcome2);
       end;
      {$ENDIF}
-      if not pvcrexe then
-      begin
-	m.text[6]:='';
-	m.text[7]:='Copy '+PVCR_EXE+' to your PLANETS directory';
-	m.text[8]:='to view PHOST-generated battles';
-	m.lines:=8;
-      end;
     end;
     msgvcr:=n;
-    Seek(g,objoffs);
-    for i:=1 to nm[m_In] do
-    begin
-      BlockRead(g,oo,4);
-      if oo[2]=n then begin msgobj:=oo[1]; Break end;
-    end;
-    if msgobj=0 then
+    msgobj:=0;
     with vcr do
     begin
       if planet<>0 then msgobj:=dd[Right].id or LockP else
-      for lr:=Left to Right do
-	if TTurn^.data^.ship[dd[lr].id]<>nil then msgobj:=dd[lr].id or LockS;
+      begin                               {4.1.68: our ship first, then one seen this turn, then any}
+        for lr:=Right downto Left do
+          if TTurn^.data^.ship[dd[lr].id]<>nil then msgobj:=dd[lr].id or LockS;
+        for lr:=Right downto Left do
+          if (TTurn^.data^.ship[dd[lr].id]<>nil) and (TTurn^.data^.ship[dd[lr].id]^.when=TTurn^.turn) then msgobj:=dd[lr].id or LockS;
+        for lr:=Right downto Left do
+          if (TTurn^.data^.ship[dd[lr].id]<>nil) and (TTurn^.data^.ship[dd[lr].id]^.owner=player) then msgobj:=dd[lr].id or LockS;
+      end;
     end;
     if IOResult=0 then ;
-    if pvcr then exit;
     DrawMessage(m);
+    if pvcr then                        {4.1.71: native PHost combat, the record as it is (owner = player)}
+      CombatPHost(vcr,No,9,Off,Yes,VcrFileCaps,not pvcrlast,No)
+    else begin
     for lr:=Left to Right do vcr.dd[lr].race:=Race[vcr.dd[lr].race];
     NuVcrRules(n,vcr);                  {4.1.15}
     Combat(vcr,No,9,Off,Yes);
     NuCombatDefaults;
+    end;
     if not KeyPressed then
     begin
       m.text[4]:='';
@@ -1384,6 +1387,62 @@ procedure GetVCRMessage (n:word; var m:Msg);
     end;
   end;
 
+{4.1.71: text of a PHost repair report (UTIL.DAT record 56). PHost sends no message for it;
+ VPA writes it from the record and the ship of that turn. Taken from VPA-Linux 56d6239,
+ (c) 2026 Pablo Romano Gomez (MPL 2.0).}
+procedure GetRptMessage (n:word; var m:Msg);
+  var	r	: RepairRec;
+	sp	: sptr;
+	s	: string[40];
+  procedure AddL (const s:string);
+    begin
+      if m.lines<20 then begin inc(m.lines); m.text[m.lines]:=Copy(s,1,40) end;
+    end;
+  function ShipStr (id:int) : string;
+    var	sp1	: sptr;
+	s1	: string[20];
+    begin
+      sp1:=nil;
+      if (id>=1) and (id<=NUM_SHIPS) then sp1:=TTurn^.data^.ship[id];
+      if sp1<>nil then begin s1:=sp1^.name; ShipStr:=ITrim(s1)+' #'+NStr(id) end
+		  else ShipStr:='ship #'+NStr(id);
+    end;
+  function PlanStr (id:int) : string;
+    var	s1	: string[20];
+    begin
+      if (id>=1) and (id<=NUM_PLANETS) and (PlanName<>nil) then
+	begin s1:=PlanName^[id]; PlanStr:=ITrim(s1)+' #'+NStr(id) end
+      else PlanStr:='planet #'+NStr(id);
+    end;
+  begin
+    m.lines:=0;
+    with TTurn^.data^ do
+    begin
+      if (repair=nil) or (n<1) or (n>repnum) then Exit;
+      r:=repair^[n];
+      sp:=ship[r.sid];
+    end;
+    AddL('<<< Repair Report >>>');
+    AddL('');
+    if sp<>nil then begin s:=sp^.name; AddL(ITrim(s)) end;
+    AddL('ID # '+NStr(r.sid));
+    case r.reason of
+      0 : AddL('Supply repair');
+      1 : begin AddL('Starbase Fix order'); AddL('at '+PlanStr(r.unitid)) end;
+      2 : AddL('Self Repair mission');
+      3 : begin AddL('Super Refit mission'); AddL('at '+PlanStr(r.unitid)) end;
+      4 : begin AddL('Repair Ship mission'); AddL('by '+ShipStr(r.unitid)) end;
+      else AddL('Repair (reason '+NStr0(r.reason)+')');
+    end;
+    if r.damage>0 then AddL('Damage repaired: '+NStr(r.damage)+'%');
+    if (r.reason=0) and (r.damage>0) then AddL('Supplies used: '+NStr(5*long(r.damage)));
+    if r.crew>0 then AddL('Crew given: '+NStr(r.crew));
+    if (sp<>nil) and (sp^.damage>=0) then AddL('Damage is now at '+NStr0(sp^.damage)+'%');
+    AddL('');
+    AddL('(written by VPA from UTIL.DAT)');
+    if sp<>nil then msgobj:=r.sid or LockS;
+  end;
+
 procedure GetMessage (n:word; var m:Msg; io:MsgType);
   var	i	: int;
   begin
@@ -1394,6 +1453,12 @@ procedure GetMessage (n:word; var m:Msg; io:MsgType);
     if io=m_VCR then
     begin
       GetVCRMessage(n,m);
+      m_to:=0;
+      Exit;
+    end;
+    if io=m_Rpt then			{4.1.71}
+    begin
+      GetRptMessage(n,m);
       m_to:=0;
       Exit;
     end;
@@ -1484,7 +1549,15 @@ procedure ViewVCR (n:word);
       TCombatFinish;
       LockReservedMemory;
     end
-    else begin
+    else if True then                   {4.1.71: native PHost combat viewer instead of PVCR.EXE}
+    begin
+      UnlockReservedMemory(ReservedMemory);
+      TCombatInit(Yes);
+      CombatPHost(vcr,Yes,VCSpeed,VCSet and 8<>0,No,VcrFileCaps,not pvcrlast,No);
+      TCombatFinish;
+      LockReservedMemory;
+    end
+    else begin                          {4.1.71: the old way with PVCR.EXE, no longer used}
      GetVCR(1, vcrp);
      magic := vcrp.plnpic;
      if pvcrlast then GetVCR(nm[m_VCR],vcrp);
@@ -1567,6 +1640,8 @@ procedure CheckPVCR;
     OpenMsgFile;
     GetVCR(1,vcr);
     pvcr:=(word(vcr.K0+vcr.int0)=48879);
+    VcrFileCaps:=0;                     {4.1.71: PCC2 rule - the first record holds the capabilities}
+    if pvcr and (word(vcr.plnpic) and $8000<>0) then VcrFileCaps:=word(vcr.plnpic) and $7FFF;
     if pvcr then
     begin
       if nm[m_VCR]>1 then begin
@@ -1616,12 +1691,13 @@ procedure ViewMessages;
       nm[m_Out]:=TTurn^.data^.onum;
       nm[m_VCR]:=TTurn^.data^.vnum;
     end;
+    nm[m_Rpt]:=TTurn^.data^.repnum;	{4.1.71: in memory, for every turn}
     Move(nm,nm1,SizeOf(nm));
     {if (turn=today) and (PHOSTmn<>0) then dec(nm1[m_Out]);}
     CheckPVCR;
     if pvcrlast then dec(nm1[m_VCR]);
     DrawMsgScreen;
-    for ii:=m_In to m_VCR do
+    for ii:=m_In to m_Rpt do
       if nm1[ii]=0 then msgn[ii]:=0
       else if (msgn[ii]=0) or (msgn[ii]>nm[ii]) then msgn[ii]:=1;
     if RWMode and (turn=today) then Find1stOMsg else OpenMsgFile;
@@ -1632,7 +1708,8 @@ procedure ViewMessages;
     if nm1[msgt]=0 then
       if nm1[m_In]>0 then msgt:=m_In else
 	if nm1[m_Out]>0 then msgt:=m_Out else
-	  if nm1[m_VCR]>0 then msgt:=m_VCR else msgt:=m_In;
+	  if nm1[m_VCR]>0 then msgt:=m_VCR else
+	    if nm1[m_Rpt]>0 then msgt:=m_Rpt else msgt:=m_In;
     helpscr:=6;
     ii:=succ(msgt);
     chh:=0;
@@ -1667,9 +1744,9 @@ procedure ViewMessages;
 		    repeat msgt:=pred(msgt) until (nm1[msgt]>0) or (msgt=m_In);
 		    if nm1[msgt]=0 then msgt:=ii;
 		  end;
-	$5000	: if msgt<>m_VCR then
+	$5000	: if msgt<>m_Rpt then
 		  begin
-		    repeat msgt:=succ(msgt) until (nm1[msgt]>0) or (msgt=m_VCR);
+		    repeat msgt:=succ(msgt) until (nm1[msgt]>0) or (msgt=m_Rpt);
 		    if nm1[msgt]=0 then msgt:=ii;
 		  end;
 	$4700	: msgn[msgt]:=1;
@@ -1707,7 +1784,7 @@ procedure ViewMessages;
 		    lbase:=nil;
 		    chh:=27;
 		  end;
-	ord('v'): if (msgn[msgt]>0) and (msgvcr<>0) and ((not pvcr) or pvcrexe) then
+	ord('v'): if (msgn[msgt]>0) and (msgvcr<>0) then   {4.1.71: PHost too}
 		  begin
 		    ViewVCR(msgvcr);
 		    ii:=succ(msgt);

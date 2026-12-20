@@ -1,10 +1,10 @@
-VPA64 4.1.60 - Quellcode und Entwicklungsumgebung
+VPA64 4.1.71 - Quellcode und Entwicklungsumgebung
 ================================================
 Stand: 12.12.2026
 
 Inhalt
 ------
-src/               Der aktuelle Quellcode von VPA64 4.1.60 (Free Pascal, Turbo-Pascal-
+src/               Der aktuelle Quellcode von VPA64 4.1.71 (Free Pascal, Turbo-Pascal-
                    Modus). Das ist ab jetzt der Arbeitsstand: hier weiterentwickeln.
                    Jede Aenderung gegenueber 3.83a ist mit {PORT} (Windows-Port) oder
                    {4.0} (neue Grenzen, zwoelf Rassen) markiert.
@@ -353,3 +353,106 @@ Nachtrag 4.1.60
 screen.WellHypShip (gewaehltes oder Entfernungs-Schiff mit Hyperdrive) und
 WellHypDrawn (in DrawMap gesetzt); Main zeichnet die Karte neu, wenn beide
 auseinanderliegen.
+
+Nachtrag 4.1.61
+---------------
+CalcOwnSweep (OwnSw je Feld: eigene Schiffe mit Mine Sweep in Reichweite),
+FieldRunR (Radius im Lauf j, wahlweise mit eigenem Raeumen), CourseFieldX mit
+sweep-Schalter und CourseRun; FieldPoints behaelt Punkte mit Kurs durch ein
+Feld (WebPC/WebPR/WebPS). SimHint fragt Y/N und startet die Simulation;
+Alt-S ist wieder nur Exit (Vergleichsseite in vpa.pas).
+
+Nachtrag 4.1.62
+---------------
+vpadata: SubspaceMove, HeldBy, TowBlockedBy, InterdictCatch; InterdictInfo
+meldet "held by" / "in field, too heavy" / "(cloaked)". simul: ForeignHeld
+vor HostStep, gehaltene eigene Schiffe ohne Bewegung, Schleppen im Feld
+abgebrochen. vpa2: InterdictTable (Alt-E am eigenen Interdictor), Meldung
+im fremden Feld in WebAltE, rote Ringe in DrawMap0. SimHint: nur Y startet,
+andere Taste geht per ForceKey weiter, Maus bricht ab. portwin:
+RefreshThread (Lock/Unlock alle 250 ms), PortBeforeCloseGraph haelt ihn vor
+CloseGraph an. vpadata StartLog schreibt VPA64START.LOG und zeigt die
+Phase unten im Fenster (StartShow).
+
+Nachtrag 4.1.63
+---------------
+vpa2 CalcOwnSweep: lokale Variable m in "with ship[j]^ do" war das Feld M
+(Molybdaen) -> Missionsnummer in M aller Schiffe. Jetzt ohne with. Regel:
+in with-Bloecken ueber SRec/PRec/BRec/MRec keine lokalen Namen, die Felder
+sind (m, t, d, n, x, y, fuel ...). FieldPoints mit FPAppend/WebPF fuer
+mehrere Felder; Pass 2 nur noch Warnung. mouse.pas ClickKeys ($FD00).
+VPA64SCRn.INI ueber ScrBuf (ScrToBuf/ScrFromBuf) statt BlockRead in die
+typisierten Konstanten ab ratioN (ueberschrieb helpscr).
+
+Nachtrag 4.1.64
+---------------
+simul: BuildChanges (echter Zug gegen TSearch(today-1)), TRow.kind 0 =
+Strich, 3 = Minenfeld; SimStart zeigt die Seite bei NewTurn auch ohne
+Plan. vcs: ManyFights/VCNum/VCQuiet. building: PlsLimitNote.
+Fenster-Suite 0.46 (main.gd): _messages_dialog, _log_new_messages,
+_catchup_dialog/_do_catchup.
+
+Nachtrag 4.1.65/4.1.66
+----------------------
+4.1.65: building verkauft mit - nur Teile ueber dem Bedarf des Bauauftrags;
+nugame NuWinInfo Fall 5; DrawWebSweetSpots aus.
+4.1.66: vpadata NS_TAG 'NUSC' (NuScore+NuBonus je Zug) und FL_TAG 'FILE'
+(Namenslaenge, Name, Bytes) fuer DBFileName(1..6): VPA64CHAT.TXT/.SNT/.SEE,
+VPA64SECT<pl>.INI, VPA64DIP.INI, VPA64NOTE.INI. DBGetBlock liest Bloecke
+beliebiger Zuege, DBRestoreFiles stellt fehlende Dateien nach ReadTurnList
+wieder her; vpaexit KnownTagN=23. simul: kein Auto-Start der Abgleichseite,
+DrawStartHint. scores: ScoreOpenNu/NuChatJump (F10-N <-> Alt-D),
+NuTable +/- ueber DBGetBlock. vpa2: SecSet/SecPanel/SecHover/SecChooseHW
+(Ctrl-L nur in Ebene B), SecEvidence (erstes fremdes Schiff je Zug, Gewicht
+nach Abstand und Zug; auto=0 schaltet ab). portwin: Ausgabe nach Output
+zusaetzlich in VPA64CON.LOG. c2nu.pl 0.4.38: SNT-Zeilen mit "D<Datum>\t".
+
+Nachtrag 4.1.67
+---------------
+vpadata DBGetBlock: {$I-} und FileSize-Pruefung - ein neuer Zug hat fpos =
+Dateiende (AddTurn in ReadTurnList), das BlockRead dahinter war Fehler 217
+in DBRestoreFiles. simul: ADDON.NUNS -> Supplies der eigenen Planeten und
+Schiffe nach dem Host-Lauf in MC. vpa4 CMistakes: seen, psweep, hypwell,
+interd neu; S-IonStorm jetzt Ships/boolinv und abgefragt. vpainit
+StartC/StartL: Startbildschirm zentriert (rechte Leiste 18 Zeichen).
+Fenster-Suite 0.50: _race_tag (Race aus VPA64NU.INI), Absturz-Erkennung
+ueber VPA64CON.LOG.
+
+Nachtrag 4.1.68
+---------------
+building RunHost 7aaa (Super Refit): Rohr-Schleife 11 downto 1 (LL[11] =
+Quantum, planets.nu).
+
+Nachtrag 4.1.69
+---------------
+simul GameOverScreen (vor DrawStartHint): NuStatus=3 (c2nu 0.4.39 Status,
+Winners als Rassen), NuWinCond 5 erreicht oder alle anderen ohne Planeten
+und Schiffe (TRoot-Score als Beleg, dass es sie gab). vpa2: SecBest/
+SecTaken (gierige Zuordnung Rasse->Slice, Hand/Marker/eigene zuerst),
+Frachter-Gewicht 0.2, SecLX/SecLY/SecLW + SecAtLabel, SecChooseHW 400 ly /
+250 Planeten / ClickKeys; Ctrl-L: ch:=0 und extfeat ShowConnections nur
+ausserhalb Ebene B. messages: VCR-Sprung eigenes Schiff > when=turn >
+irgendeins. nugame: NuStatus, NuWinners. Suiten: NuIniFormat 32.
+
+Nachtrag 4.1.70
+---------------
+vpa2 SecRad[0..30] (r<slice>= in VPA64SECT<pl>.INI, Standard 81): Kreis in
+DrawSectors, SecAtPoint, SecChooseHW (Build: Planeten im Kreis, sonst der
+naechste; Taste C = "Max. Distance").
+
+Nachtrag 4.1.71
+---------------
+Neue Abschnitte liegen jetzt in werkzeuge/port/sec/NN_name.py; mk40.py fuehrt
+sie am Ende in Reihenfolge aus (gleiche Helfer load/lit/save):
+10_fixes (Fehler aus VPA-Linux B1-B13, Bauwarteschlange, StickyMouseRange),
+20_pvcr (PHost-Kampf: port/files/pvcralg.pas aus PCC2ng ueber VPA-Linux
+a2c358a, PCC-II-Lizenz in LICENSE-PCC2.txt; config.pas PvcrConfigKey,
+tcombat CombatPHost, messages ohne PVCR.EXE, vcs F5/Statistik/Prognose bei
+PHOST and not Addon.NU; AnalysePic x,y int statt word), 30_ion (IonWarpRange,
+IonNextPos, IonDrags, IonDragHost, IonForecastHost; NU unveraendert),
+40_db (REPR-Block wie VPA-Linux, UTIL 56 nur PHost; VPA-Linux-DBs sind DOS-
+Format 6 und laufen durch ConvertDatabase6), 50_rus (CP866-8x8-Schrift fuer
+das Hilfefenster, HelpOutText), 99_version.
+Russische Hilfe: help/vpa_rus.hhh (CP866, CRLF) wird jetzt direkt gepflegt;
+rus_tools/gen.py war die einmalige Uebersetzung (Zeilennummern von vpa.hhh
+4.1.70).

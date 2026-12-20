@@ -1,8 +1,8 @@
 German version: LIESMICH.txt
 
-VPA64 4.1.60 - VPA for Windows (64-bit), interim release towards version 4.0
+VPA64 4.1.71 - VPA for Windows (64-bit), interim release towards version 4.0
 ============================================================================
-As of: 18.12.2026. Based on the source code SRC_VPA.zip (version 3.83a),
+As of: 20.12.2026. Based on the source code SRC_VPA.zip (version 3.83a),
 compiled with Free Pascal 3.2.2 for Windows 64-bit.
 
 Start
@@ -10,7 +10,7 @@ Start
        vpa64.exe 1 HS541612
 from the command prompt. VPA64.MSG, VPA64.HLP, DISTTABL.DAT, VPA64.INI
 and RESOURCE.PLN must be reachable.
-The first line in the window always shows the version: "-= VPA64 4.1.60 - ...".
+The first line in the window always shows the version: "-= VPA64 4.1.71 - ...".
 If it shows something else (e.g. "VGA Planets Assistant 3.83a"), an older
 vpa.exe/winvpa.exe is still running.
 
@@ -18,6 +18,174 @@ PLEASE CONTINUE TESTING WITH A COPY OF THE GAME DIRECTORY.
 - The generated TRN file has not yet been checked against a host,
   in particular not the WinPlan format (with REG.KEY).
 - Tested under Wine, not on a real Windows.
+
+New in 4.1.71
+-------------
+- PHost combat built in: combat recordings of PHost games play inside
+  VPA64, PVCR.EXE is no longer needed. The combat simulator (F5), the
+  combat statistics (N) and the simulation's combat forecast use the PHost
+  rules and the pconfig.src values in PHost games. From PCC2ng (Stefan
+  Reuther) through VPA-Linux (Pablo Romano Gomez).
+- Ion storms in THost and PHost follow the host rules: speed (over 250 MeV
+  warp 8, radius below 200 warp 6, else warp 2-4), heading change up to 10
+  degrees (PHost before the move). S-Drag, Alt-I, the simulation and the
+  map check the drag the same way. Alt-O shows the storms 1 and 2 turns
+  ahead. planets.nu stays as it was.
+- PHost repair reports (UTIL.DAT record 56) are kept per turn and shown in
+  F3 as "HOST REPORTS".
+- Databases of VPA-Linux are taken over at the first start (like old DOS
+  databases; the old file stays as a backup).
+- Russian help: complete and up to date with the English one, with a
+  Cyrillic font in the help window. Switch on in VPA64.INI:
+  [System] HelpFile = VPA64_RUS.HLP
+- Fixes from VPA-Linux: Super Spy on a lost planet, Space Dock messages with
+  planets of the same name, emergency save after a crash inside a menu,
+  crashes with incomplete foreign ships and with ShowMaxPop, saving INI
+  files, Ctrl-F10 colours, right panel after the fleet report.
+- PHost build queue: the position is coloured by its share of all bases.
+  New setting StickyMouseRange (VPA64.INI [Interface]).
+
+New in 4.1.70
+-------------
+- Slices (Shift-B): every slice has its own homeworld circle, default
+  81 ly. The Ctrl-L chooser shows "HW Circle: 81 ly"; C asks "Max.
+  Distance" and changes the circle of this slice. Ctrl-L offers the
+  planets in this circle (the 400 ly are gone).
+
+New in 4.1.69
+-------------
+- End of the game: when the game is over (planets.nu says so, the win
+  condition "all planets" is reached or - with every host - the others
+  have neither planets nor ships left), VPA64 shows the final standings
+  at the start, with a cup when you won: "VICTORY IS YOURS!". For
+  planets.nu this needs c2nu.pl 0.4.39.
+- Slices (Shift-B): each race is given to one slice only; races you set
+  by hand and your own come first. Freighters hardly count any more (every
+  race builds them). The name of a slice stands at its circle, the pointer
+  on the name shows the panel; the panel shows the whole hull name of the
+  first ship seen.
+- Ctrl-L (homeworld of a slice): all planets within 400 ly, a click on the
+  map chooses, a double click or Ctrl-Enter sets. The "Max. Distance"
+  question no longer follows.
+- Combat recordings: the jump goes to your own ship (else to the one seen
+  this turn), no longer into empty space.
+
+New in 4.1.68
+-------------
+- Super refit (Fed): Quantum torpedoes (planets.nu) are recognised; before,
+  the next best tubes (e.g. Mark 1) were shown.
+
+New in 4.1.67
+-------------
+- Fixed: crash at start with "Read past end of file" (error 217) when a
+  new turn was not in the database yet.
+- Simulation: in games without supplies the supplies produced are kept as
+  MC (planets and ships); nothing to load any more.
+- Common Mistakes (Shift-F11, Configure): every check can be switched off,
+  new S-Seen, S-HypWell, S-Interd and P-Sweep; S-IonStorm now really
+  switches the S-Drag group.
+- Start screen: all texts centred, the whole version number underlined,
+  with "64-bit rewrite 2026 by Steffen Frey".
+
+New in 4.1.66
+-------------
+- Start: VPA64 starts with the normal screen again. On the right a line
+  "Sim plan: Alt-S" or "Changes: Alt-S" tells whether Alt-S shows the plan
+  of the last simulation or the changes since the turn before. The page
+  no longer opens by itself.
+- NU table (F10, N): + and - go through the turns (from now on each turn
+  is stored in the database). Enter opens the mail page (Alt-D) of that
+  player, P the player page. From Alt-D, F10 or N go back to the NU table
+  (on the mail page F10).
+- Own messages (Alt-D) show date and time when known (sent messages with
+  the time they were sent).
+- Homeworld slices (Shift-B): with the pointer in a homeworld circle the
+  panel on the right shows the slice, the race (own name, map marker,
+  first ship seen or seen most), the homeworld (guessed or set) and the
+  keys. Ctrl-K: type the name in the panel. Ctrl-L: choose the homeworld
+  from the planets by their distance (Enter sets, Del goes back to the
+  guess). The race of a slice is now also guessed from the foreign ships
+  seen (earliest turn, nearest) and shown like "Lizards? T7 LCC".
+- Database: the game history is kept in the database - the NU scores of
+  each turn and the working files of the turn (messages of the players,
+  slice names and homeworlds, diplomacy, notes). Given only the database
+  in an empty folder, VPA64 restores these files.
+- Player page: the date of the profiles stands at the top under the line.
+- Title lines of the screens: the line under the title goes to the right
+  edge.
+- What VPA64 writes into its own window also goes into VPA64CON.LOG (the
+  window suite shows it while VPA64 runs).
+
+New in 4.1.65
+-------------
+- Build yard: "-" no longer sells parts the build order of the base needs
+  (planets.nu built with parts VPA64 showed as sold).
+- VCR: the jump goes to the right object (before e.g. ship 24 instead of
+  planet 24).
+- Score page: with "all planets" it shows how many are still missing.
+- Map: the sweep points of webs only in the Alt-E chooser.
+
+New in 4.1.64
+-------------
+- Compare page (Alt-S, and by itself at a new turn): first the plan against
+  the real turn (if there was a simulation), then a line, then the changes
+  since the turn before (ships, planets, mine fields) - also without a
+  simulation. Enter goes to the object; T takes over the selected orders,
+  A all, N/Esc nothing.
+- Combat simulator without animation: S computes N fights (N switches
+  1, 10, 100, 1000, 10000) and shows the averages (average sign) and how
+  often each side was destroyed or captured. The host knows only 119
+  random seeds; beyond 119 fights only the Anti-LeftWin draw varies.
+- Build screen (planets.nu with a ship limit per player): "Ships 23,
+  limit 21: no build" when the limit is reached.
+
+New in 4.1.63
+-------------
+- IMPORTANT, data bug fixed: since 4.1.61 the sweep calculation (mine
+  fields on the map, Alt-E) wrote each ship's mission number into its
+  molybdenum. It was saved for every ship changed in the session;
+  planets.nu then refused the turn ("Mol value does not match"). Fetch
+  affected turns again with 4.1.63.
+- Alt-E in a mine field: points are offered also when the ship stands in
+  a field or the way leads through one (a warning only). With the pointer
+  in several foreign fields, the points of all of them are offered. Click
+  chooses, Ctrl-Enter or a double click sets; then the distance mode ends
+  (also for the escape points).
+- Help: after the simulation help, F1 always showed it; fixed. The help of
+  the compare page clears the screen first. General and ship help no
+  longer overlap; the ship list symbols have their own page (O).
+- Text in the info panel starts one character further right.
+
+New in 4.1.62
+-------------
+- Aggregator Class Interdictor (planets.nu): Alt-E on an own interdictor
+  shows per warp the radius, the mass limit and how many foreign ships
+  (seen this turn) the field would hold; arrows choose, Enter sets the
+  warp. Foreign ships in an own sure field get a red ring on the map and
+  "held by n" in the ship screen. Alt-E on an own ship in a foreign field
+  says that it can only stay, come closer, or leave by HYP or a chunnel.
+  Hyperjumps and chunnels are exempt; cloaked ships are still held
+  (note "cloaked").
+- Simulation: the field holds ships and blocks towing.
+- +: only "y" starts the simulation. Any other key, a mouse click or a
+  mouse move cancels; the key is then executed as usual (+ itself does
+  nothing).
+- Black window: the picture is now shown again four times a second, also
+  while VPA64 computes (e.g. at the start, or while working on the other
+  screen). During the start the bottom line says what is happening; the
+  times go to VPA64START.LOG in the game folder.
+
+New in 4.1.61
+-------------
+- Alt-E: if the course to a sweep point crosses another foreign field, the
+  point is no longer left out. It can be chosen; the info field says which
+  field the course crosses and what is expected of it by then: swept away
+  by your own sweepers (mission Mine Sweep in range), shrunk to which radius
+  (course free then), or still in the way (dark yellow, with radius and
+  turn).
+- Simulation: Alt-S shows the evaluation of the last simulation again.
+  + on the real turn now asks "Simulate the next turn(s)? (Y/N)" and starts
+  it with Y; after that + goes on without asking.
 
 New in 4.1.60
 -------------
@@ -401,7 +569,6 @@ New in 4.1.33
 - The normal build screen is as before again.
 - The blue line below the hull now also says "Cloak" if the hull can
   cloak; the frame lines next to it stay in place.
-- Requires c2nu.pl 0.4.31, the suite rewrites VPA64NU.INI once for this.
 - Esc in the view-ships screen opened the Borgculator when a planet was
   selected.
 
@@ -415,8 +582,7 @@ New in 4.1.30
 - Combat simulator: starts without sound and with speed 7 on every
   program start.
 - Build screen (planets.nu): below the hull it says in blue which special
-  abilities planets.nu gives it (requires c2nu.pl 0.4.29; the suite
-  rewrites VPA64NU.INI once for this).
+  abilities planets.nu gives it.
 - Help: Shift-F11 jumps from the help back to the mistake list; credits
   with version number; combat simulator page fits into the frame; the
   page on the score explains the planets.nu table (N) and the advantages
@@ -519,9 +685,8 @@ New in 4.1.26
 -------------
 - Bug: Shift-F11 ("common mistakes") crashed in planets.nu games with ion
   storms (access violation in MYMAX) when "NU-NuIonStorms" was on. The
-  check for ion clouds read storms that do not exist - a bug already in
-  VPA 3.83a that DOS silently tolerated. In addition it compared x with
-  y; the cloud warning "I-Cloud" is only correct now. The second error
+  bug was already in VPA 3.83a. The cloud warning "I-Cloud" is only
+  correct now. The second error
   on exit ("Updating game data ... 998") was just a consequence of it.
 
 New in 4.1.25
@@ -536,7 +701,6 @@ New in 4.1.25
   searched.
 - RESOURCE.PLN is included, in vpa64/ next to vpa64.exe: the pictures
   redrawn by the VPA team, as formerly in the VPA support files (MPL).
-  The check [C] of the suite looks for it there first.
 
 New in 4.1.24
 -------------
@@ -702,8 +866,7 @@ New in 4.1.16
 
 New in 4.1.15
 -------------
-planets.nu only; requires VPA64NU.INI from c2nu.pl 0.4.19 (suite 0.16
-rewrites it itself before the start).
+planets.nu only.
 - Combat: Four values per side that the host specifies for planets.nu are
   now calculated: charge rate of the beams, charge rate of the tubes,
   crew factor of the beams, crew protection.
@@ -726,9 +889,7 @@ rewrites it itself before the start).
 
 New in 4.1.14
 -------------
-Everything for planets.nu only; requires VPA64NU.INI from c2nu.pl 0.4.17
-(the suite 0.14 rewrites it itself before the start, otherwise
-"perl c2nu.pl nuini").
+Everything for planets.nu only.
 - Radiation of star clusters in "Common mistakes" (switch S-Radiation):
   red "S-Rad" = the whole crew dies (ghost ship), yellow = loss of crew
   and colonists. At the ship: "RADIATION: GHOST" or "Radiation: -N".
@@ -921,15 +1082,12 @@ courses, debris disks, planetoid rules, fighter defense, torpedo ranges,
 mines per torpedo = type x type.
 Still not reproduced: A gunboat squadron fights again after "destroyed"
 with one beam less, damage 0 and full shield.
-Which rule goes back to which client function is documented in
-src/vpa64/NU-CLIENT-REFERENZ.txt.
 
 New in 4.1.2
 ------------
 - The star map (4.1.1) requires VPA64NU.INI from c2nu.pl 0.4.15 or later.
   With an older file the layer "K" stayed empty. VPA64 now reports this at
-  startup; the suite 0.16 rewrites the file itself before starting VPA64
-  (c2nu.pl nuini, the orders in the turn remain untouched).
+  startup.
 - Shift+K off: The layer is additionally erased in a targeted way, a
   clicked stellar object together with its info panel disappears too.
 - Common mistakes, Configure: new switches P-Planetoid and S-Stellar.
@@ -999,15 +1157,10 @@ Torpedo type 11 (Quantum) in the starbase storage - planets.nu only.
   build screen Quantum tubes are selectable and buildable, "Buy
   torps/fighters" offers Quantum torpedoes, the starbase storage shows
   both, ships can load and unload Quantum torpedoes at the starbase.
-- BDATAn.DAT/.DIS keep the VGA Planets format with 10 slots. The
-  eleventh is stored in VPA64BASEn.INI in the game directory: c2nu.pl
-  (from 0.4.14) writes the file on every download, VPA64 updates [NOW]
-  when saving, c2nu.pl takes the values into the turn. SO: VPA64 4.1.0
-  and c2nu.pl 0.4.14 belong together. With an older c2nu.pl the file does
-  not exist, then the storage for type 11 is empty and orders for it do
-  not go into the turn.
-- Database VPA64_n.DB now has version 8 (starbase record 158 instead of
-  154 bytes). A version 7 database (VPA64 4.0.x) is still read without
+- The eleventh slot is stored in VPA64BASEn.INI in the game directory;
+  this needs c2nu.pl 0.4.14 or later. With an older c2nu.pl the storage
+  for type 11 is empty, and orders for it do not go into the turn.
+- Database VPA64_n.DB now has version 8. A version 7 database (VPA64 4.0.x) is still read without
   conversion and becomes version 8 on the first save; old turns in it
   remain unchanged. A VPAn.DB from VPA 3.x (version 6) is converted once
   as before (the original remains as VPA64_n.DB6) and is then also
@@ -1017,8 +1170,7 @@ Torpedo type 11 (Quantum) in the starbase storage - planets.nu only.
   foreign table entry at startup (counter "torpedoes built").
 - Known: In the build screen the eleventh line "Quantum" is at the height
   of the cost line and covers a piece of text there.
-THost/PHost: unchanged. Checked: the same operation with 4.0.29 and 4.1.0
-produces the same BDATA file and the same TRN orders.
+THost/PHost: unchanged.
 
 New in 4.0.29
 -------------
@@ -1128,32 +1280,26 @@ New in 4.0.25
 -------------
 - Version numbers with a dot instead of "a": 4.0.25 follows 4.0a24. The
   older entries below have been renamed accordingly (4.0a24 = 4.0.24
-  etc.). The old marks ({4.0a12}) remain in the source code comments.
+  etc.).
 - New icon: map section from a real VPA64 picture (home planet with range
   circle, fleet, connected planets); at 16 to 40 pixels a drawn version
   with thicker lines.
 
 New in 4.0.24
 -------------
-- Umlauts arrive again. The keyboard library of Free Pascal (ptccrt)
-  discarded all characters above 127; this made these keys dead (on a
-  German keyboard):
+- Umlauts arrive again. Until now all characters above 127 were lost;
+  this made these keys dead (on a German keyboard):
       ue  mark ship/planet as done and jump to the next one
           (like O)
       ae  set waypoint (like Ctrl+Enter)
       oe  right mouse button (like Space)
-  as well as umlauts in text input. VPA64 now brings its own copy of
-  ptccrt (source: Free Pascal 3.2.2), which converts such characters to
-  DOS codepage 437. Checked under Wine: ue marks and jumps to the next
-  ship.
+  as well as umlauts in text input.
 - Characters with AltGr (@ \ [ ] { } | ~ on a German keyboard) are passed
   through as characters instead of being swallowed as an Alt
   combination. Not tested (there is no German keyboard here).
 - Checked and OK: Enter (like the left mouse button: next object at the
   same location), "." and "," (next/previous active ship or planet), "/"
-  (toggle active). All 72 special key codes that VPA queries (F keys,
-  Alt, Ctrl and Shift combinations) can be delivered by the keyboard
-  library.
+  (toggle active), all F keys and the Alt, Ctrl and Shift combinations.
 
 New in 4.0.23
 -------------
@@ -1177,8 +1323,7 @@ New in 4.0.21
 -------------
 - VPA64 restores the console on exit to the state it had at startup, and
   discards keys still waiting. After VPA64, letters typed in the suite
-  arrived late or as empty input. (The suite from 0.9 on additionally
-  restores the state itself.)
+  arrived late or as empty input.
 
 New in 4.0.20
 -------------
@@ -1213,7 +1358,6 @@ Minefields (comparison with UFO4VPA):
   then one unit less). PHost unchanged.
 - planets.nu only: The radius is truncated instead of rounded (323 units
   = radius 17, not 18), in map, info panel and "Next turn".
-Checked under Wine with NU546659 (two fields, 1 and 2 turns old).
 
 New in 4.0.18
 -------------
@@ -1229,8 +1373,8 @@ New in 4.0.17
 -------------
 - The start line names the rewrite: "64-bit rewrite 2026 by Steffen Frey
   and Claude.ai". The line with the original authors remains.
-- Checked with the real RESOURCE.PLN (under Wine): ship pictures in the
-  build screen are correct, the colors are right again after leaving.
+- Ship pictures in the build screen are correct with the real
+  RESOURCE.PLN, the colors are right again after leaving.
 
 New in 4.0.16
 -------------
@@ -1250,11 +1394,7 @@ New in 4.0.16
 New in 4.0.15
 -------------
 - Holding down arrow keys: The selected ship/planet no longer loses the
-  focus, and the mouse pointer no longer wanders off. Cause: Windows
-  reports every pointer position that the program sets itself like a
-  user movement; with fast key repetition such a report came too late
-  and counted as a real mouse movement away from the object. Such echoes
-  are now discarded (they did not exist under DOS).
+  focus, and the mouse pointer no longer wanders off.
 - Alt+Enter switches between window and full screen, at any time. The
   full screen is that of /FS (largest 4:3 picture) or /FI if started
   with it. The selection is kept when switching. Also works with /W.
@@ -1279,8 +1419,7 @@ New in 4.0.13
   to other programs. Call e.g.:  vpa64.exe 1 HS541612 /FS
   NOT tested on a real Windows, only under Wine.
 - Combat animation (VCR and simulator): each speed level is four times as
-  fast as before, and the waiting times are kept exactly (Windows
-  previously waited in steps of about 15 ms, hence the sluggishness).
+  fast as before, and the waiting times are kept exactly.
 - Sound: The tones of the PC speaker (combat, switch "Sound" in the
   simulator) are output via the sound card. NOT tested audibly - my test
   environment has no sound output. Without a sound device nothing
@@ -1343,10 +1482,6 @@ New in 4.0.10
 - Ship pictures from RESOURCE.PLN are drawn: in the build screen and in
   the combat playback (VCR, message screen, key "v"), with the color
   palette of the picture. After leaving, the normal colors apply again.
-  ATTENTION: I did not have a real RESOURCE.PLN. Tested with a
-  self-generated file in the same format. Please check with the real
-  file: picture in the build screen, viewing direction and colors of the
-  ships in combat.
 - Start warning "Actual race name ("(Privateer) forces ...") is unknown":
   planets.nu writes the race name there in parentheses; this is now
   recognized.
@@ -1402,12 +1537,9 @@ New in 4.0.7
 
 New in 4.0.6
 ------------
-- Crash fixed (access violation in TRANSFERCARGO, vpa3.pas line 2410):
-  "c" (cargo) for a ship over a planet that does not belong to you and
-  for which VPA64 has no data. The original code read through a nil
-  pointer there; under DOS this had no consequences, under Windows it
-  aborts.
-- Second crash at the same place fixed (CALCMOVE, vpadata.pas): the
+- Crash fixed: "c" (cargo) for a ship over a planet that does not
+  belong to you and for which VPA64 has no data.
+- Second crash at the same place fixed: the
   population display in the cargo window calculated the movement of
   foreign ships with unknown engine/warp beyond the engine table.
 
@@ -1466,6 +1598,15 @@ New in 4.0.2
 New in 4.0.1
 ------------
 - Ship numbers up to 2047 instead of 999.
+
+New in 4.0.0 (first 64-bit port)
+--------------------------------
+- VPA64 is the 64-bit Windows version of VGA Planets Assistant 3.x.
+- Runs on current 64-bit Windows, without a DOS emulator.
+- Same game files and database format as before.
+- Its own window instead of a DOS screen.
+- More ships (see 4.0.1).
+- 64-bit rewrite 2026 by Steffen Frey and Claude.ai.
 
 Still open for 4.0
 ------------------

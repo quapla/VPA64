@@ -61,7 +61,13 @@ Begin
   begin
     InitVCR;
     DrawMap(Yes);
-    if SimStart then DrawMap(Yes);     {4.1.48: the check of the plan}    
+    StartLog('checking the simulation');
+    StartShow:=No;
+    if SimStart then DrawMap(Yes)      {4.1.48: the check of the plan}
+    else DrawMap(Yes);                 {4.1.63: the start line goes}
+    if not GameOverScreen then         {4.1.68: the final standings}
+    DrawStartHint;                     {4.1.66: in the start screen, not the page}
+    StartLog('ready (simulation check done)');    
     repeat
       WriteFreeMem;
       Main;

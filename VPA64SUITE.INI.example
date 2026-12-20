@@ -38,6 +38,8 @@ BackupBeforeFetch=1
 ; Include the access files (c2nu.ini, c2connect.ini) in the backup:
 ;   1 = yes, complete backup (do not pass on)   0 = no
 BackupKeyFiles=1
+; Folder for archived games ("Remove from list" - Archive). Default: <GamesDir>\old games
+OldGamesDir=
 ; The overview asks planets.nu every this many minutes whether a new turn is
 ; available for a game (line turns green, status "NEW: turn n", beep).
 ;   10 = default   0 = never ask   smallest value 2
