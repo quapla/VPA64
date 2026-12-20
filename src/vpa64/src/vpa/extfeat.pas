@@ -4375,6 +4375,8 @@ procedure EscapeShip;
       m  : string[79];
       kk : word;
       a0,a,best : double;
+      ax,ay,j : int;           {4.1.72}
+      bd,dd : double;
   procedure Say (const s1,s2:string);
     begin
       Clear(0,454,479,479);
@@ -4433,11 +4435,31 @@ procedure EscapeShip;
       m:='Escape '+NStr0(k)+'/'+NStr0(EscN)+' warp '+NStr0(w)+': ends '+NStr0(hs^.x+EscX[k])+','+
          NStr0(hs^.y+EscY[k])+' ('+NStr0(Round(Sqrt(1.0*EscX[k]*EscX[k]+1.0*EscY[k]*EscY[k])))+' ly)';
       if (hs^.fuel<25) or (Hulls[hs^.hull].engines<2) then m:=m+' no tow break';
-      Say(m,'<- -> choose   Ctrl-Enter set   Esc cancel');
+      Say(m,'<- -> choose  Tab/wheel zoom  Ctrl-Enter set  Esc');
+      ClickKeys:=Yes;                     {4.1.72: zoom and clicks as in the sweep chooser}
+      WheelZoom:=Yes;
       kk:=ReadKey;
+      WheelZoom:=No;
+      ClickKeys:=No;
+      if kk=$FD00 then                    { a click: the nearest escape point }
+      begin
+        Scr2Abs(MouseX,MouseY,ax,ay);
+        j:=k; bd:=1E18;
+        for i:=1 to EscN do
+        begin
+          dd:=Sqr(1.0*hs^.x+EscX[i]-ax)+Sqr(1.0*hs^.y+EscY[i]-ay);
+          if dd<bd then begin bd:=dd; j:=i end;
+        end;
+        k:=j;
+      end;
+      if (kk=9) or (kk=$0F00) or (kk=$9400) or (kk=$FB00) or (kk=$FC00) then
+        if Abs2Scr(hs^.x+EscX[k],hs^.y+EscY[k],x2,y2) then begin MouseX:=x2; MouseY:=y2 end;   { zoom around the point }
       case kk of
         $4B00,$4800 : if k>1 then dec(k) else k:=EscN;
         $4D00,$5000 : if k<EscN then inc(k) else k:=1;
+        9,$FB00     : if ratioN<NRatios then Zoom(1);
+        $0F00,$FC00 : if ratioN>1 then Zoom(255);
+        $9400       : Zoom(0);
       end;
     until (kk=13) or (kk=10) or (kk=27);
     if (kk=13) or (kk=10) then

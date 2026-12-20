@@ -40,6 +40,9 @@ BackupBeforeFetch=1
 BackupKeyFiles=1
 ; Folder for archived games ("Remove from list" - Archive). Default: <GamesDir>\old games
 OldGamesDir=
+; Program for the help files ([F] / "Help files ..."), the file is passed to it.
+;   (empty) = the program Windows opens the file with   Example: notepad++.exe
+HelpViewer=
 ; The overview asks planets.nu every this many minutes whether a new turn is
 ; available for a game (line turns green, status "NEW: turn n", beep).
 ;   10 = default   0 = never ask   smallest value 2
@@ -94,4 +97,21 @@ Count=0
 ; Randmax=1
 ; HostDays=SMTWTFS
 ; HostTime=03:45
+; ---------------------------------------------------------------------------
+
+; ---------------------------------------------------------------------------
+; Help files: [F] in the game list, "Help files ..." in the window suite.
+; (Before: Alt-F1 in VPA with VPAHELP.INI.) If the section [Helps] is missing,
+; the Suite takes over the used entries of VPA64HELP.INI or VPAHELP.INI in the
+; VPA64 folder on first use. The lines:
+;
+; Count=          number of help files, Help1 to Help<Count> apply
+; Help1=          title|path   path relative to the Suite folder or full,
+;                 also a web address (https://...). Empty = unused.
+;
+; Example (without the semicolons):
+; [Helps]
+; Count=2
+; Help1=Teleport|vpa64\Help\Teleport.txt
+; Help2=Rules|D:\VGAP\Help\rules.htm
 ; ---------------------------------------------------------------------------

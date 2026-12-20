@@ -16,10 +16,10 @@ program VPA64Suite;
 
 {$ifdef windows}{$R vpa64suite.res}{$endif}     { the icon; made from vpa64.ico with windres }
 
-uses {$ifdef windows}Windows,{$endif} SysUtils, StrUtils, Classes, IniFiles, DateUtils, zipper, Process, SuiteLang, SuiteView, SuiteEdit, SuiteCon;
+uses {$ifdef windows}Windows, ShellApi,{$endif} SysUtils, StrUtils, Classes, IniFiles, DateUtils, zipper, Process, SuiteLang, SuiteView, SuiteEdit, SuiteCon;
 
 const
-  SuiteVersion = '0.39';
+  SuiteVersion = '0.40';
   IniName      = 'VPA64SUITE.INI';
 
 type
@@ -66,6 +66,28 @@ function Ask (const prompt:string) : string;
     ReadLn(s);
     Ask:=Trim(s);
   end;
+
+{ 0.40: like Ask, but the typed text is not shown (password of the login) }
+function AskSecret (const prompt:string) : string;
+{$ifdef windows}
+  var h : THandle;
+      m : DWORD;
+      ok : boolean;
+  begin
+    h:=GetStdHandle(STD_INPUT_HANDLE);
+    ok:=GetConsoleMode(h,m);
+    if ok then SetConsoleMode(h,m and not ENABLE_ECHO_INPUT);
+    try
+      AskSecret:=Ask(prompt);
+    finally
+      if ok then begin SetConsoleMode(h,m); WriteLn end;
+    end;
+  end;
+{$else}
+  begin
+    AskSecret:=Ask(prompt);
+  end;
+{$endif}
 
 { 0.9: a program started from the suite may leave the console in another
   input mode (VPA64 reads single keys; afterwards whole lines were no longer
@@ -943,36 +965,6 @@ function Upload (n:integer; var g:TGame) : boolean;
     end;
   end;
 
-procedure Login (const g:TGame);
-  var user, pw, script : string;
-  begin
-    if g.Host='FILE' then begin WriteLn(T('Dieses Spiel hat keinen Server.','This game has no server.')); Exit end;
-    WriteLn(T('Die Anmeldung laeuft ueber c2nu.pl / c2connect.pl. Das Skript speichert den',
-              'The login goes through c2nu.pl / c2connect.pl. The script stores the'));
-    WriteLn(T('Zugangsschluessel im Spielverzeichnis. Benutzername und Passwort werden dem',
-              'access key in the game folder. User name and password are passed to the'));
-    WriteLn(T('Skript auf der Befehlszeile uebergeben und von der Suite nicht gespeichert.',
-              'script on the command line and are not stored by the suite.'));
-    user:=Ask(T('Benutzername: ','User name: '));
-    if user='' then Exit;
-    pw:=Ask(T('Passwort (wird angezeigt): ','Password (will be shown): '));
-    if pw='' then Exit;
-    if g.Host='NU' then script:=AbsPath(C2nu) else script:=AbsPath(C2connect);
-    if not DryRun then ForceDirectories(GamePath(g));
-    if DryRun then WriteLn('> [',GamePath(g),'] ',ExePath(Perl),' ',script,' login ',user,' ***')
-    else begin
-      { not through Run: the password must not be echoed }
-      SetCurrentDir(GamePath(g));
-      try
-        ExecuteProcess(ExePath(Perl),[script,'login',user,pw]);
-        RestoreConsole;
-      except
-        on e:Exception do WriteLn(T('FEHLER: ','ERROR: '),e.Message);
-      end;
-      SetCurrentDir(BaseDir);
-    end;
-  end;
-
 procedure ServerList (const g:TGame);
   begin
     if g.Host='NU' then Run(GamePath(g),ExePath(Perl),[AbsPath(C2nu),'list'])
@@ -1544,6 +1536,18 @@ function CopyAccess (const src, dst : string) : boolean;
       end;
       if b.Count=0 then Exit;
       ForceDirectories(dst);
+      { 0.40: switching the account of a game: its other lines stay, only the access is replaced }
+      if FileExists(IncludeTrailingPathDelimiter(dst)+'c2nu.ini') then
+      begin
+        a.LoadFromFile(IncludeTrailingPathDelimiter(dst)+'c2nu.ini');
+        for i:=a.Count-1 downto 0 do
+        begin
+          l:=Trim(a[i]);
+          if (l='') or AnsiStartsText('user=',l) or AnsiStartsText('apikey=',l) or AnsiStartsText('cookie_',l) then a.Delete(i);
+        end;
+        a.AddStrings(b);
+        b.Assign(a);
+      end;
       b.SaveToFile(IncludeTrailingPathDelimiter(dst)+'c2nu.ini');
       CopyAccess:=True;
     finally
@@ -1551,10 +1555,124 @@ function CopyAccess (const src, dst : string) : boolean;
     end;
   end;
 
-procedure NewGame;
-  var g, h : TGame;
-      s : string;
+{ 0.40: the access file of a server game holds an access key (apikey=...) -
+  a c2connect.ini without one was left by a failed login of older versions }
+function AccessFile (const g:TGame) : string;
+  begin
+    if g.Host='NU' then AccessFile:=IncludeTrailingPathDelimiter(GamePath(g))+'c2nu.ini'
+    else AccessFile:=IncludeTrailingPathDelimiter(GamePath(g))+'c2connect.ini';
+  end;
+
+{ value of a key of the access file ('' = none); only for user= and the
+  test for apikey= - the key itself is never shown }
+function AccessValue (const g:TGame; const key:string) : string;
+  var a : TStringList;
+      i : integer;
+      l : string;
+  begin
+    AccessValue:='';
+    if (g.Host='FILE') or not FileExists(AccessFile(g)) then Exit;
+    a:=TStringList.Create;
+    try
+      try
+        a.LoadFromFile(AccessFile(g));
+        for i:=0 to a.Count-1 do
+        begin
+          l:=Trim(a[i]);
+          if AnsiStartsText(key+'=',l) then begin AccessValue:=Trim(Copy(l,Length(key)+2,MaxInt)); Exit end;
+        end;
+      except
+      end;
+    finally
+      a.Free;
+    end;
+  end;
+
+function HasAccess (const g:TGame) : boolean;
+  begin
+    HasAccess:=(g.Host='FILE') or (AccessValue(g,'apikey')<>'');
+  end;
+
+{ 0.40: planets.nu - the access key belongs to the account: take it from
+  another planets.nu game (new game and [L]) }
+function TakeAccess (const g:TGame) : boolean;
+  var h : TGame;
       i, k : integer;
+      u : string;
+  begin
+    TakeAccess:=False;
+    if g.Host<>'NU' then Exit;
+    k:=0;
+    for i:=1 to Count do
+    begin
+      LoadGame(i,h);
+      if (h.Host='NU') and not SameText(GamePath(h),GamePath(g)) and HasAccess(h) then
+      begin
+        if k=0 then WriteLn(T('Zugang aus einem anderen planets.nu-Spiel uebernehmen:','Take the access of another planets.nu game:'));
+        u:=AccessValue(h,'user');
+        WriteLn('  [',i,'] ',h.Title,IfThen(u<>'','  ('+u+')',''));
+        Inc(k);
+      end;
+    end;
+    if k=0 then Exit;
+    i:=StrToIntDef(Ask(T('Nr. (Enter = mit Benutzername und Passwort anmelden): ','No. (Enter = log in with user name and password): ')),0);
+    if (i<1) or (i>Count) then Exit;
+    LoadGame(i,h);
+    if (h.Host='NU') and not SameText(GamePath(h),GamePath(g)) and CopyAccess(GamePath(h),GamePath(g)) then
+    begin
+      WriteLn(T('Zugang aus "','Access of "'),h.Title,T('" uebernommen.','" taken over.'));
+      TakeAccess:=True;
+    end
+    else WriteLn(T('Im anderen Spiel ist kein Zugang - bitte anmelden.','The other game has no access - please log in.'));
+  end;
+
+{ 0.40: [L] log in / switch account - at any time, for NU and PCC.
+  As in the batch files: perl <script> login USER PASS in the game folder.
+  The answer of the script counts (c2nu.pl ends with code 0 even when the
+  login failed).  The password is not shown, not stored and not echoed. }
+procedure Login (const g:TGame);
+  var user, pw, script, cur, text : string;
+      ok : boolean;
+  begin
+    if g.Host='FILE' then begin WriteLn(T('Dieses Spiel hat keinen Server.','This game has no server.')); Exit end;
+    cur:=AccessValue(g,'user');
+    if HasAccess(g) then
+    begin
+      if cur<>'' then WriteLn(T('Angemeldet als "','Logged in as "'),cur,'".')
+                 else WriteLn(T('Ein Zugang ist eingerichtet.','An access is set up.'));
+      WriteLn(T('Ein anderes Konto ersetzt den alten Zugang.','Another account replaces the old access.'));
+    end
+    else WriteLn(T('Noch kein Zugang in diesem Spiel.','No access in this game yet.'));
+    WriteLn;
+    if TakeAccess(g) then Exit;
+    if g.Host='NU' then script:=AbsPath(C2nu) else script:=AbsPath(C2connect);
+    WriteLn(T('Die Anmeldung laeuft ueber ','The login goes through '),ExtractFileName(script),
+            T('. Das Skript speichert einen Zugangsschluessel',' The script stores an access key'));
+    WriteLn(T('im Spielverzeichnis; Benutzername und Passwort speichert die Suite nicht.',
+              'in the game folder; the suite does not store user name and password.'));
+    if cur<>'' then user:=Ask(T('Benutzername [','User name [')+cur+']: ')
+               else user:=Ask(T('Benutzername: ','User name: '));
+    if user='' then user:=cur;
+    if user='' then Exit;
+    pw:=AskSecret(T('Passwort (wird nicht angezeigt): ','Password (not shown): '));
+    if pw='' then Exit;
+    WriteLn('> [',GamePath(g),'] ',ExePath(Perl),' ',script,' login ',user,' ***');
+    if DryRun then Exit;
+    ForceDirectories(GamePath(g));
+    Write(T('Bitte warten, der Server antwortet ','Please wait, the server is answering '));
+    ok:=RunCapture(GamePath(g),ExePath(Perl),[script,'login',user,pw],text);
+    WriteLn;
+    if text<>'' then Write(text);
+    if (text<>'') and (text[Length(text)]<>#10) then WriteLn;
+    RestoreConsole;
+    if ok and (Pos('Login succeeded',text)>0) then WriteLn(T('Angemeldet als "','Logged in as "'),user,'".')
+    else WriteLn(T('Anmeldung fehlgeschlagen - Benutzername und Passwort pruefen (der alte Zugang bleibt).',
+                   'Login failed - check user name and password (the old access stays).'));
+  end;
+
+procedure NewGame;
+  var g : TGame;
+      s : string;
   begin
     WriteLn; WriteLn(T('Neues Spiel anlegen (leere Eingabe bricht ab)','Create a new game (empty input cancels)'));
     g.Dir:=Ask(T('Verzeichnis unter "','Folder below "')+GamesDir+'": ');
@@ -1593,35 +1711,7 @@ procedure NewGame;
     end;
     WriteLn(T('Spiel ','Game '),Count,T(' angelegt: ',' created: '),GamePath(g));
     if (g.Host='FILE') or DryRun then Exit;
-    { 0.39: the login right away - or the access of another game of the account }
-    if g.Host='NU' then
-    begin
-      k:=0;
-      for i:=1 to Count-1 do
-      begin
-        LoadGame(i,h);
-        if (h.Host='NU') and FileExists(IncludeTrailingPathDelimiter(GamePath(h))+'c2nu.ini') then
-        begin
-          if k=0 then WriteLn(T('Zugang aus einem anderen planets.nu-Spiel uebernehmen:','Take the access of another planets.nu game:'));
-          WriteLn('  [',i,'] ',h.Title);
-          Inc(k);
-        end;
-      end;
-      if k>0 then
-      begin
-        i:=StrToIntDef(Ask(T('Nr. (Enter = mit Benutzername und Passwort anmelden): ','No. (Enter = log in with user name and password): ')),0);
-        if (i>=1) and (i<Count) then
-        begin
-          LoadGame(i,h);
-          if CopyAccess(GamePath(h),GamePath(g)) then
-          begin
-            WriteLn(T('Zugang uebernommen. Als Naechstes [H] Zug holen.','Access taken over. Next: [H] fetch the turn.'));
-            Exit;
-          end;
-          WriteLn(T('Im anderen Spiel ist kein Zugang - bitte anmelden.','The other game has no access - please log in.'));
-        end;
-      end;
-    end;
+    { 0.39: the login right away - or the access of another game of the account (0.40: in Login) }
     Login(g);
     WriteLn(T('Als Naechstes [H] Zug holen.','Next: [H] fetch the turn.'));
   end;
@@ -2142,6 +2232,7 @@ procedure GameMenu (n:integer);
       WriteLn(T('Verzeichnis: ','Folder: '),GamePath(g));
       if NewTurnThere(n,g) then WriteLn(T('Auf planets.nu liegt Zug ','Turn '),SrvTurn[n],T(' bereit - mit [G] holen und spielen.',' is ready on planets.nu - fetch and play it with [G].'));   { 0.15 }
       if NewMsgThere(n,g) then WriteLn(T('Ein Mitspieler hat geschrieben - mit [M] lesen.','A player has written - read it with [M].'));   { 0.19, 0.20 }
+      if not HasAccess(g) then WriteLn(T('Noch kein Zugang zum Server - mit [L] anmelden.','No access to the server yet - log in with [L].'));   { 0.40 }
       WriteLn;
       if IsEN then
         WriteLn('[G] Go: fetch',IfThen(g.Randmax,IfThen(g.Randgen,', Randgen64, Randmax64',', Randmax64'),''),', play, upload (all in a row)')
@@ -2154,8 +2245,8 @@ procedure GameMenu (n:integer);
       WriteLn(T('[V] VPA64 + hochladen       [U] Zug hochladen',
                 '[V] VPA64 + upload          [U] Upload turn'));
       WriteLn;
-      WriteLn(T('[L] Anmelden am Server      [S] Spieleliste vom Server',
-                '[L] Log in to the server    [S] Server game list'));
+      WriteLn(T('[L] An-/Ummelden            [S] Spieleliste vom Server',
+                '[L] Log in / switch account [S] Server game list'));     { 0.40 }
       WriteLn(T('[B] Sicherung jetzt         [E] randmax.ini bearbeiten',
                 '[B] Backup now              [E] Edit randmax.ini'));
       WriteLn(T('[M] Nachrichten lesen','[M] Read messages    '),IfThen(NewMsgThere(n,g),T(' (NEU) ',' (NEW) '),'       '),
@@ -2219,6 +2310,163 @@ procedure GameMenu (n:integer);
     until (c='Z') or (c='Q');
   end;
 
+{ ---------------------------------------------- 0.40: the help files
+  The collection of help files was Alt-F1 in VPA (VPAHELP.INI).  Now the
+  suite keeps it in VPA64SUITE.INI:
+    [Helps]  Count=n  Help1=Title|path  ...   (path relative to the suite)
+    [Global] HelpViewer=   ('' = the program Windows opens the file with) }
+
+procedure ReloadIni;
+  begin
+    Ini.Free; Ini:=TIniFile.Create(BaseDir+IniName); Ini.CacheUpdates:=True;
+  end;
+
+function IsAbsPath (const p:string) : boolean;
+  begin
+    IsAbsPath:=(Length(p)>1) and ((p[2]=':') or (p[1]='\') or (p[1]='/'));
+  end;
+
+{ first use: no [Helps] yet, but VPA64HELP.INI / VPAHELP.INI next to VPA64 -
+  its entries that are not "Empty" (title = file name) and the viewer }
+function ImportVpaHelps : string;
+  var a, e : TStringList;
+      vrel, src, sec, k, viewer : string;
+      i, p : integer;
+      taken : boolean;
+  begin
+    ImportVpaHelps:='';
+    if Ini.SectionExists('Helps') then Exit;
+    vrel:=ExtractFilePath(Vpa64);                       { e.g. vpa64\ }
+    src:=AbsPath(vrel)+'VPA64HELP.INI';
+    if vrel='' then src:=BaseDir+'VPA64HELP.INI';
+    if not FileExists(src) then src:=ExtractFilePath(src)+'VPAHELP.INI';
+    if not FileExists(src) then Exit;
+    a:=TStringList.Create; e:=TStringList.Create;
+    try
+      try a.LoadFromFile(src) except Exit end;
+      sec:=''; taken:=False; viewer:='';
+      for i:=0 to a.Count-1 do
+      begin
+        k:=Trim(a[i]);
+        if (k='') or (k[1]=';') or (k[1]='#') then Continue;
+        if (k[1]='[') and (Pos(']',k)>0) then
+        begin
+          sec:=UpperCase(Copy(k,2,Pos(']',k)-2)); taken:=False; Continue;
+        end;
+        p:=Pos('=',k);
+        if (p<=1) or taken then Continue;
+        taken:=True;                     { one entry per section: the first key }
+        k:=Trim(Copy(k,1,p-1));
+        if SameText(k,'Empty') then Continue;
+        if sec='LIST-PROGRAM' then
+        begin
+          { vh.exe is the DOS list viewer of VPA - it does not run on 64-bit Windows }
+          if SameText(ExtractFileName(k),'vh.exe') then Continue;
+          if IsAbsPath(k) and FileExists(k) then viewer:=k
+          else if not IsAbsPath(k) and FileExists(ExtractFilePath(src)+k) then viewer:=vrel+k;
+        end
+        else if Copy(sec,1,4)='HELP' then
+        begin
+          if IsAbsPath(k) then e.Add(ExtractFileName(k)+'|'+k)
+          else e.Add(ExtractFileName(k)+'|'+vrel+k);
+        end;
+      end;
+      PutInt('Helps','Count',e.Count);
+      for i:=0 to e.Count-1 do PutStr('Helps','Help'+IntToStr(i+1),e[i]);
+      if (viewer<>'') and (Trim(Ini.ReadString('Global','HelpViewer',''))='') then PutStr('Global','HelpViewer',viewer);
+      ImportVpaHelps:=ExtractFileName(src);
+    finally
+      a.Free; e.Free;
+    end;
+  end;
+
+procedure OpenHelp (const title, path:string);
+  var target, viewer : string;
+{$ifdef windows}
+      r : PtrUInt;
+{$endif}
+  begin
+    if Pos('://',path)>0 then target:=path else target:=AbsPath(path);
+    if (Pos('://',target)=0) and not FileExists(target) and not DirectoryExists(target) then
+    begin
+      WriteLn(T('Hilfe "','Help "'),title,'": ',target,T(' nicht gefunden.',' not found.'));
+      Pause; Exit;
+    end;
+    viewer:=Trim(Ini.ReadString('Global','HelpViewer',''));
+    if DryRun then begin WriteLn('> ',IfThen(viewer<>'',ExePath(viewer)+' ',''),target); Pause; Exit end;
+{$ifdef windows}
+    if viewer='' then r:=PtrUInt(ShellExecute(0,'open',PChar(target),nil,nil,SW_SHOWNORMAL))
+    else r:=PtrUInt(ShellExecute(0,'open',PChar(ExePath(viewer)),PChar('"'+target+'"'),nil,SW_SHOWNORMAL));
+    if r<=32 then
+    begin
+      if viewer='' then WriteLn(T('Hilfe "','Help "'),title,T('" laesst sich nicht oeffnen (kein Programm fuer diese Dateiart?).','" cannot be opened (no program for this kind of file?).'))
+      else WriteLn('HelpViewer "',viewer,T('" laesst sich nicht starten.','" cannot be started.'));
+      Pause;
+    end;
+{$else}
+    WriteLn('> ',target);
+{$endif}
+  end;
+
+procedure HelpsMenu;
+  var titles, paths : TStringList;
+      i, n, b : integer;
+      c, v, ttl, p, imp : string;
+  begin
+    titles:=TStringList.Create; paths:=TStringList.Create;
+    try
+      repeat
+        ReloadIni;                       { it may have been changed in a text editor }
+        imp:=ImportVpaHelps;
+        ClearScreen;
+        WriteLn('VPA64 Suite ',SuiteVersion,T(' - Hilfen',' - help files'));
+        WriteLn;
+        if imp<>'' then begin WriteLn(T('Hilfen aus ','Help files taken over from '),imp,T(' uebernommen.','.')); WriteLn end;
+        titles.Clear; paths.Clear;
+        n:=Ini.ReadInteger('Helps','Count',0);
+        for i:=1 to n do
+        begin
+          v:=Trim(Ini.ReadString('Helps','Help'+IntToStr(i),''));
+          b:=Pos('|',v);
+          if b>0 then begin ttl:=Trim(Copy(v,1,b-1)); p:=Trim(Copy(v,b+1,MaxInt)) end
+          else begin ttl:=''; p:=v end;
+          if p='' then Continue;
+          if ttl='' then ttl:=ExtractFileName(p);
+          titles.Add(ttl); paths.Add(p);
+          WriteLn('  [',titles.Count,'] ',ttl);
+        end;
+        if titles.Count=0 then WriteLn(T('  (noch keine Hilfen eingetragen)','  (no help files yet)'));
+        WriteLn;
+        v:=Trim(Ini.ReadString('Global','HelpViewer',''));
+        WriteLn(T('Geoeffnet mit: ','Opened with: '),IfThen(v='',T('dem Windows-Standardprogramm','the Windows default program'),v),
+                T('   (HelpViewer in [Global])','   (HelpViewer in [Global])'));
+        WriteLn;
+        WriteLn(T('[Nr] oeffnen   [+] Hilfe hinzufuegen   [E] Hilfen bearbeiten   [Enter] zurueck',
+                  '[No.] open   [+] Add a help file   [E] Edit help files   [Enter] back'));
+        c:=UpperCase(Ask('? '));
+        i:=StrToIntDef(c,0);
+        if (i>=1) and (i<=titles.Count) then OpenHelp(titles[i-1],paths[i-1])
+        else if c='+' then
+        begin
+          p:=StringReplace(Ask(T('Datei (relativ zur Suite oder voller Pfad, auch http://...): ','File (relative to the suite or full path, also http://...): ')),'"','',[rfReplaceAll]);
+          if p<>'' then
+          begin
+            if AnsiStartsText(BaseDir,p) then p:=Copy(p,Length(BaseDir)+1,MaxInt);
+            ttl:=Ask(T('Titel (Enter = Dateiname): ','Title (Enter = file name): '));
+            if ttl='' then ttl:=ExtractFileName(p);
+            n:=Ini.ReadInteger('Helps','Count',0)+1;
+            PutInt('Helps','Count',n);
+            PutStr('Helps','Help'+IntToStr(n),ttl+'|'+p);
+          end;
+        end
+        else if c='E' then EditFile(BaseDir+IniName,'VPA64SUITE.INI.cat','Helps')
+        else if (c<>'') and (c<>'Z') and (c<>'Q') then begin WriteLn(T('Unbekannte Eingabe: ','Unknown input: '),c); Pause end;
+      until (c='') or (c='Z') or (c='Q');
+    finally
+      titles.Free; paths.Free;
+    end;
+  end;
+
 procedure MainMenu;
   var c : string;
       n, wait : integer;
@@ -2250,8 +2498,8 @@ procedure MainMenu;
       WriteLn(T('[C] Einstellungen pruefen','[C] Check the settings'));   { 0.36: [I] VGAPSUIT.INI is gone }
       WriteLn(T('[P] Einstellungen der Suite   [S] Statistik (Mitspieler)',
                 '[P] Settings of the suite   [S] Statistics (players)'));
-      WriteLn(T('[H] Anleitung   [L] Language: English   [Q] Ende',
-                '[H] Guide   [L] Sprache: Deutsch   [Q] Quit'));
+      WriteLn(T('[H] Anleitung   [F] Hilfen   [L] Language: English   [Q] Ende',
+                '[H] Guide   [F] Help files   [L] Sprache: Deutsch   [Q] Quit'));     { 0.40: [F] }
       wait:=0;
       if AutoCheckMin>0 then
       begin
@@ -2270,6 +2518,7 @@ procedure MainMenu;
       else if c='S' then begin Statistics; Pause end      { 0.29 }
       else if c='P' then EditFile(BaseDir+IniName,'VPA64SUITE.INI.cat','')     { 0.31 }
       else if (c='H') or (c='?') then ShowGuide                                 { 0.31 }
+      else if c='F' then HelpsMenu                                              { 0.40 }
       else if c='L' then
       begin                                                                     { 0.31 }
         if IsEN then Lang:='DE' else Lang:='EN';

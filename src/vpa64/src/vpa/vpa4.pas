@@ -2574,13 +2574,11 @@ const
       lexist : boolean = FALSE;
 var sr	: SearchRec;
     a,b : int;		
-begin
-  Mouseoff;
-	ini_showmenu(ini_file_vpahelp,true);
-	DrawRightScreen;
-	Drawmap(TRUE);
-	ForceKey:=13;
-  Mouseon; 
+begin                                     {4.1.72: the help files live in the VPA64 Suite now}
+  Clear(0,454,479,479);
+  SetColor(Yellow);
+  OutTextXY(4,458,'Help files: in the VPA64 Suite - button');
+  OutTextXY(4,468,'"Help files" (VPA64SUITE.INI [Helps])');
 end;
 
 {$IFNDEF VPAMM}         {No Orbiter Addon for VPAMM}

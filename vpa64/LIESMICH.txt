@@ -1,4 +1,4 @@
-VPA64 4.1.71 - VPA fuer Windows (64 Bit), Zwischenstand zu Version 4.0   
+VPA64 4.1.72 - VPA fuer Windows (64 Bit), Zwischenstand zu Version 4.0   
 =======================================================================
 Stand: 20.12.2026. Grundlage: Quellcode SRC_VPA.zip (Version 3.83a),
 uebersetzt mit Free Pascal 3.2.2 fuer Windows 64 Bit.
@@ -8,7 +8,7 @@ Start
        vpa64.exe 1 HS541612
 aus der Eingabeaufforderung. VPA64.MSG, VPA64.HLP, DISTTABL.DAT, VPA64.INI
 und RESOURCE.PLN muessen erreichbar sein.
-Die erste Zeile im Fenster nennt immer die Version: "-= VPA64 4.1.71 - ...".
+Die erste Zeile im Fenster nennt immer die Version: "-= VPA64 4.1.72 - ...".
 Steht dort etwas anderes (z. B. "VGA Planets Assistant 3.83a"), laeuft noch
 eine aeltere vpa.exe/winvpa.exe.
 
@@ -16,6 +16,17 @@ BITTE WEITER MIT EINER KOPIE DES SPIELVERZEICHNISSES TESTEN.
 - Die erzeugte TRN-Datei ist noch nicht gegen einen Host geprueft,
   insbesondere nicht das WinPlan-Format (mit REG.KEY).
 - Getestet ist unter Wine, nicht auf einem echten Windows.
+
+Neu in 4.1.72
+-------------
+- Gespeicherte Zuege (bisher F11) auch mit Alt-F2 - F11 schaltet bei
+  manchen Einstellungen wie Alt-Enter das Fenster um.
+- Alt-F1: die Hilfedateien (frueher VPAHELP.INI) stehen jetzt in der
+  VPA64-Suite ("Hilfen").
+- Alt-D: eine neue Nachricht hat hoechstens 15 Zeilen (wie in F3); die
+  alten Nachrichten ruecken beim Schreiben nach oben und bleiben sichtbar.
+- Alt-E (Fluchtpunkte): Zoom mit Tab/Mausrad, ein Klick waehlt den Punkt.
+- Startbildschirm: "64-bit rewrite (c) 2026 by Steffen Frey".
 
 Neu in 4.1.71
 -------------
@@ -1583,7 +1594,7 @@ Neu in 4.0.0 (erster 64-Bit-Port)
 - Dieselben Spieldateien und dasselbe Datenbankformat wie bisher.
 - Eigenes Fenster statt DOS-Bildschirm.
 - Mehr Schiffe (siehe 4.0.1).
-- 64-bit rewrite 2026 by Steffen Frey and Claude.ai.
+- Rewrite (C) 2026 by Steffen Frey (Quapla).
 
 Noch offen fuer 4.0
 -------------------

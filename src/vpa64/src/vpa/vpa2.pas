@@ -6730,6 +6730,7 @@ begin
 {~d}    $2000   : if Addon.NU then Exit;   {4.1.21: diplomacy}
 {_f10}  $5D00   : ShowMineSim(0);
 {F11}   $8500   : GoTurn;
+{~f2}   $6900   : GoTurn;                    {4.1.72: F11 can be the window switch}
 {_f11}  $8700   : MyMax;
 
       end;

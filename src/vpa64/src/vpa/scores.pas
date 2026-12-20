@@ -1327,6 +1327,7 @@ procedure NuDiplomacy;
           k      : word;
           inp    : AnsiString;
           rs     : string[20];
+          lbot   : int;                    {4.1.72: lowest line of the list (the editor sits below)}
 
     function Field (var l:AnsiString) : AnsiString;
       var p : int;
@@ -1599,9 +1600,9 @@ procedure NuDiplomacy;
         ChatOut(6*8,14,note);
         SetColor(DarkGray);
         Line(0,26,639,26);
-        Line(0,440,639,440);
+        if lbot>=436 then Line(0,440,639,440);
         { the newest messages that fit, counted back from "top" }
-        y:=436; first:=top+1;
+        y:=lbot; first:=top+1;
         for i:=top downto 1 do
         begin
           h:=Lines(m[i].txt)*10+14;
@@ -1644,6 +1645,7 @@ procedure NuDiplomacy;
           inc(y,cnt*10+14);
         end;
         if n=0 then begin SetColor(LightGray); OutTextXY(8,40,'No messages.') end;
+        if lbot<436 then Exit;                 {4.1.72: the editor is below}
         SetColor(LightGray);
         OutTextXY(0,468,'Enter - write   N - note   PgUp/PgDn - older/newer   F1 - help   Esc - back');
         SetColor(White);
@@ -1655,7 +1657,7 @@ procedure NuDiplomacy;
       sent (VGAP message lines): Enter starts a new line (paragraph), Ctrl-Enter
       puts it into the outbox, Esc cancels.  #13 in inp = paragraph end }
     procedure Write1;
-      const EY = 262;                      { first line of the editor }
+      const EY = 312;                      { first line of the editor; 4.1.72: 15 lines (was 262, 20) }
       var kk   : word;
           mm   : Messages.Msg;
           ls   : array [1..21] of longint; { start of each line in inp }
@@ -1663,14 +1665,14 @@ procedure NuDiplomacy;
           nl,cp,i,q,col,ln : longint;
           ok   : boolean;
           t    : AnsiString;
-      function Wrap (const s:AnsiString) : boolean;   { fills ls/ll/nl; No when over 20 lines }
+      function Wrap (const s:AnsiString) : boolean;   { fills ls/ll/nl; No when over 15 lines }
         var p,e,k,lim : longint;
         begin
           Wrap:=Yes; nl:=0; p:=1;
           repeat
             e:=p; while (e<=Length(s)) and (s[e]<>#13) do inc(e);      { paragraph p..e-1 }
             repeat
-              if nl>=20 then begin Wrap:=No; Exit end;
+              if nl>=15 then begin Wrap:=No; Exit end;   {4.1.72}
               inc(nl); ls[nl]:=p;
               if e-p<=40 then begin ll[nl]:=e-p; p:=e end
               else begin
@@ -1684,7 +1686,7 @@ procedure NuDiplomacy;
             p:=e+1;
             if p>Length(s) then
             begin                                   { ends with a new line: an empty last line }
-              if nl>=20 then begin Wrap:=No; Exit end;
+              if nl>=15 then begin Wrap:=No; Exit end;   {4.1.72}
               inc(nl); ls[nl]:=p; ll[nl]:=0;
               Break;
             end;
@@ -1700,10 +1702,11 @@ procedure NuDiplomacy;
         end;
       begin
         inp:=''; cp:=0;
+        lbot:=EY-16; Draw;                 {4.1.72: the older messages move up above the editor}
         repeat
           Wrap(inp); Where;
           Clear(0,EY-10,639,479);
-          SetColor(DarkGray); Rectangle(0,EY-6,41*8+4,EY+20*10+1);
+          SetColor(DarkGray); Rectangle(0,EY-6,41*8+4,EY+15*10+1);
           for i:=1 to nl do
           begin
             SetColor(Yellow);
@@ -1723,7 +1726,7 @@ procedure NuDiplomacy;
           OutTextXY(44*8,EY+80,   'message (F3): edit or');
           OutTextXY(44*8,EY+92,   'delete it there.');
           SetColor(IIF(nl>=20,LightRed,DarkGray));
-          OutTextXY(44*8,EY+116,  NStr0(nl)+' of 20 lines');
+          OutTextXY(44*8,EY+116,  NStr0(nl)+' of 15 lines');
           kk:=ReadKey;
           case kk of
             $4B00 : if cp>0 then dec(cp);
@@ -1776,6 +1779,7 @@ procedure NuDiplomacy;
 
     begin
       rs:=RName[r]; Trim(rs);
+      lbot:=436;                          {4.1.72}
       Load; LoadNote;
       top:=n;
       Draw;
@@ -1784,7 +1788,7 @@ procedure NuDiplomacy;
         case k of
           $4900 : if top>1 then begin dec(top); Draw end;
           $5100 : if top<n then begin inc(top); Draw end;
-          13    : if canEdit then begin Write1; Load; top:=n; Draw end;
+          13    : if canEdit then begin Write1; lbot:=436; Load; top:=n; Draw end;   {4.1.72: list back to full height}
           $3B00 : begin helpscr:=18; ClearDevice; Help; helpscr:=17; Draw end;   {4.1.24}
           $4400 : begin ScoreJump:=ord('N'); k:=27 end;                         {4.1.66: F10 - back to the NU table}
           ord('n'),ord('N')

@@ -1,12 +1,12 @@
 German version: LIESMICH-Entwicklung.txt
 
-VPA64 4.1.71 - source code and development environment
+VPA64 4.1.72 - source code and development environment
 ======================================================
 As of: 12.12.2026
 
 Contents
 --------
-src/               The current source code of VPA64 4.1.71 (Free Pascal, Turbo
+src/               The current source code of VPA64 4.1.72 (Free Pascal, Turbo
                    Pascal mode). This is the working state from now on: continue
                    development here. Every change against 3.83a is marked with
                    {PORT} (Windows port) or {4.0} (new limits, twelve races).
@@ -468,3 +468,10 @@ VPA-Linux, UTIL 56 PHost only; VPA-Linux DBs are DOS format 6 and go through
 ConvertDatabase6), 50_rus (CP866 8x8 font for the help window, HelpOutText),
 99_version. Russian help: help/vpa_rus.hhh (CP866, CRLF) is now edited
 directly; rus_tools/gen.py was the one-time translation.
+
+Addendum 4.1.72
+---------------
+60_ui: start screen "(c) 2026"; Alt-F2 ($6900) = GoTurn; ShowRules (Alt-F1)
+only shows the pointer to the suite; scores Chat lbot (list above the
+editor), Write1 EY=312, 15 lines; extfeat EscapeShip: ClickKeys/WheelZoom,
+Tab/Shift-Tab/wheel/click. 98_copyright adds the file header.

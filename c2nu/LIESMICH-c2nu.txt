@@ -1,6 +1,17 @@
-c2nu.pl 0.4.37 und c2connect.pl 0.3.7-vpa64.1 fuer VPA64
+c2nu.pl 0.4.37 und c2connect.pl 0.3.7-vpa64.2 fuer VPA64
 =========================================================
-Stand: 17.12.2026
+Stand: 20.12.2026
+
+Neu in c2connect.pl 0.3.7-vpa64.2
+---------------------------------
+- Die Anmeldung bei PlanetsCentral ging mit dem Perl von VPA64 nicht
+  ("ERROR: unable to connect SSL"): das Skript baute die verschluesselte
+  Verbindung ohne den Namen des Servers auf; neuere IO::Socket::SSL lehnen
+  das ab. Jetzt wird der Name mitgeschickt (SNI) und das Zertifikat gegen
+  ihn geprueft.
+- "login" endet bei falschem Benutzernamen oder Passwort mit Code 1 und
+  laesst c2connect.ini unveraendert (bisher Code 0 und eine c2connect.ini
+  ohne Zugangsschluessel).
 
 Neu in c2nu.pl 0.4.37
 ---------------------

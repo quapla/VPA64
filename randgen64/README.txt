@@ -11,7 +11,8 @@ It runs before Randmax. The old randmax.ini becomes randmax.bak.
 Origin: Randgen by Thomas Voigt, version 1.4.11 by Hantig Dacian
 (28.10.2004, C++), GPL version 2 (COPYING, licence.txt). randgen.doc is the
 original description. Randgen64 is a rewrite in Pascal (Free Pascal 3.2.2,
-Windows 64 bit) by Steffen Frey and Claude.ai, also under the GPL.
+Windows 64 bit), Rewrite (C) 2026 by Steffen Frey (Quapla), also under the
+GPL.
 Source code: src\randgen64 in the package, the original is there under
 original\.
 

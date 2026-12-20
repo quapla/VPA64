@@ -1,6 +1,6 @@
 German version: LIESMICH.txt
 
-VPA64 4.1.71 - VPA for Windows (64-bit), interim release towards version 4.0
+VPA64 4.1.72 - VPA for Windows (64-bit), interim release towards version 4.0
 ============================================================================
 As of: 20.12.2026. Based on the source code SRC_VPA.zip (version 3.83a),
 compiled with Free Pascal 3.2.2 for Windows 64-bit.
@@ -10,7 +10,7 @@ Start
        vpa64.exe 1 HS541612
 from the command prompt. VPA64.MSG, VPA64.HLP, DISTTABL.DAT, VPA64.INI
 and RESOURCE.PLN must be reachable.
-The first line in the window always shows the version: "-= VPA64 4.1.71 - ...".
+The first line in the window always shows the version: "-= VPA64 4.1.72 - ...".
 If it shows something else (e.g. "VGA Planets Assistant 3.83a"), an older
 vpa.exe/winvpa.exe is still running.
 
@@ -18,6 +18,17 @@ PLEASE CONTINUE TESTING WITH A COPY OF THE GAME DIRECTORY.
 - The generated TRN file has not yet been checked against a host,
   in particular not the WinPlan format (with REG.KEY).
 - Tested under Wine, not on a real Windows.
+
+New in 4.1.72
+-------------
+- Saved turns (so far F11) also with Alt-F2 - in some setups F11 switches
+  the window like Alt-Enter.
+- Alt-F1: the help files (formerly VPAHELP.INI) are in the VPA64 Suite now
+  ("Help files").
+- Alt-D: a new message has at most 15 lines (as in F3); the older messages
+  move up while writing and stay visible.
+- Alt-E (escape points): zoom with Tab/mouse wheel, a click chooses.
+- Start screen: "64-bit rewrite (c) 2026 by Steffen Frey".
 
 New in 4.1.71
 -------------
@@ -1606,7 +1617,7 @@ New in 4.0.0 (first 64-bit port)
 - Same game files and database format as before.
 - Its own window instead of a DOS screen.
 - More ships (see 4.0.1).
-- 64-bit rewrite 2026 by Steffen Frey and Claude.ai.
+- Rewrite (C) 2026 by Steffen Frey (Quapla).
 
 Still open for 4.0
 ------------------

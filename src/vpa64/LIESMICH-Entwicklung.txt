@@ -1,10 +1,10 @@
-VPA64 4.1.71 - Quellcode und Entwicklungsumgebung
+VPA64 4.1.72 - Quellcode und Entwicklungsumgebung
 ================================================
 Stand: 12.12.2026
 
 Inhalt
 ------
-src/               Der aktuelle Quellcode von VPA64 4.1.71 (Free Pascal, Turbo-Pascal-
+src/               Der aktuelle Quellcode von VPA64 4.1.72 (Free Pascal, Turbo-Pascal-
                    Modus). Das ist ab jetzt der Arbeitsstand: hier weiterentwickeln.
                    Jede Aenderung gegenueber 3.83a ist mit {PORT} (Windows-Port) oder
                    {4.0} (neue Grenzen, zwoelf Rassen) markiert.
@@ -456,3 +456,10 @@ das Hilfefenster, HelpOutText), 99_version.
 Russische Hilfe: help/vpa_rus.hhh (CP866, CRLF) wird jetzt direkt gepflegt;
 rus_tools/gen.py war die einmalige Uebersetzung (Zeilennummern von vpa.hhh
 4.1.70).
+
+Nachtrag 4.1.72
+---------------
+60_ui: Startbildschirm "(c) 2026"; Alt-F2 ($6900) = GoTurn; ShowRules (Alt-F1)
+zeigt nur noch den Hinweis auf die Suite; scores Chat lbot (Liste ueber dem
+Editor), Write1 EY=312, 15 Zeilen; extfeat EscapeShip: ClickKeys/WheelZoom,
+Tab/Shift-Tab/Rad/Klick. 98_copyright setzt den Dateikopf.

@@ -29,7 +29,7 @@ const   NUM_SHIPS    = 2047;  {4.0: was 999; 2047 is the most the lock word (Loc
           Version = '3.83*';
        {$ELSE}
           NUM_PLANETS = 2047;      {4.0: was 500}
-          Version = '4.1.71';
+          Version = '4.1.72';
        {$ENDIF}
 
 

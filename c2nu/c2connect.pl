@@ -48,7 +48,7 @@ use IO::Socket::INET;
 use IO::Socket::SSL;
 use bytes;              # without this, perl 5.6.1 doesn't correctly read Unicode stuff
 
-my $VERSION = "0.3.7-vpa64.1";
+my $VERSION = "0.3.7-vpa64.2";
 
 # Initialisation
 stateSet('api', 'https://planetscentral.com');
@@ -136,6 +136,10 @@ sub doLogin {
         foreach (sort keys %$parsedReply) {
             printf "%-20s %s\n", $_, $parsedReply->{$_};
         }
+        # VPA64: a failed login ends with exit code 1 and leaves the state
+        # file alone (an older access key stays usable), so that a caller
+        # like the VPA64 Suite can tell success from failure.
+        exit 1;
     }
 }
 
@@ -450,8 +454,15 @@ sub httpCall {
     $sock->autoflush(1);
     if ($ssl) {
         $raw_socket = $sock;
-        $sock = IO::Socket::SSL->new_from_fd($raw_socket, '+<')
-            or die "ERROR: unable to connect SSL: $!\n";
+        # VPA64: start TLS with the host name.  new_from_fd() sent no host
+        # name (SNI) and newer IO::Socket::SSL versions (2.0xx, as in the
+        # Perl of VPA64) then refuse the connection, because they cannot
+        # check the server certificate against a name ("unable to connect SSL").
+        $sock = IO::Socket::SSL->start_SSL($raw_socket,
+                                           SSL_hostname => $host,
+                                           SSL_verifycn_name => $host,
+                                           SSL_verifycn_scheme => 'http')
+            or die "ERROR: unable to connect SSL: " . ($IO::Socket::SSL::SSL_ERROR || $!) . "\n";
     }
 
     #print "\033[36m$head$body\033[0m\n";

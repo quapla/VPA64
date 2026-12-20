@@ -179,6 +179,39 @@ short.en:  Number of games (kept by the suite)
 de:        Es gelten die Abschnitte [Game1] bis [Game<Count>]. [N] zählt hoch, [D] in der Spieleliste nimmt ein Spiel heraus und zählt herunter.
 en:        The sections [Game1] to [Game<Count>] are used. [N] counts up; [D] in the game list removes a game and counts down.
 
+# ----------------------------------------------------------------- 0.53 / 0.40: help files
+
+@group Hilfen | Help files
+
+== Global/HelpViewer
+type:      path
+default:
+short.de:  Programm für die Hilfen (leer = Windows-Standardprogramm)
+short.en:  Program for the help files (empty = Windows default program)
+de:        Mit diesem Programm öffnet die Suite die Hilfen ([F] in der Spieleliste, „Hilfen …“ in der Fenster-Suite); die Datei wird ihm als Argument übergeben. Leer = jede Datei öffnet sich mit dem Programm, das Windows für ihre Art vorsieht (Browser für .htm, Editor für .txt …).
+de:        Ein Name ohne Laufwerk gilt relativ zum Ordner der Suite oder wird im Suchpfad gesucht.
+en:        The suite opens the help files with this program ([F] in the game list, “Help files …” in the window suite); the file is passed to it as an argument. Empty = every file opens with the program Windows has for its kind (browser for .htm, editor for .txt …).
+en:        A name without a drive is relative to the suite's folder or looked for on the search path.
+example:   notepad++.exe
+
+== Helps/Count
+type:      int 0 99
+default:   0
+short.de:  Anzahl der Hilfen (Help1 bis Help<Count>)
+short.en:  Number of help files (Help1 to Help<Count>)
+de:        Es gelten die Zeilen Help1 bis Help<Count>. „Hilfe hinzufügen“ zählt selbst hoch.
+de:        Die Sammlung war früher Alt-F1 in VPA (VPAHELP.INI). Fehlt der Abschnitt [Helps], übernimmt die Suite beim ersten Aufruf die belegten Einträge aus VPA64HELP.INI oder VPAHELP.INI im Ordner von VPA64.
+en:        The lines Help1 to Help<Count> are used. “Add a help file” counts up by itself.
+en:        The collection used to be Alt-F1 in VPA (VPAHELP.INI). If the section [Helps] is missing, the suite takes over the used entries of VPA64HELP.INI or VPAHELP.INI in the VPA64 folder on first use.
+
+== Helps/Help*
+type:      text
+short.de:  Eine Hilfe: Titel|Pfad
+short.en:  One help file: title|path
+de:        Titel, wie er in der Liste steht, dann „|“ und die Datei. Der Pfad gilt relativ zum Ordner der Suite oder ist voll (D:\VGAP\Hilfe\regeln.htm); auch eine Internetadresse (https://…) geht. Ohne Titel zeigt die Liste den Dateinamen. Leerer Wert = Eintrag unbenutzt.
+en:        The title as it appears in the list, then “|” and the file. The path is relative to the suite's folder or full (D:\VGAP\Help\rules.htm); a web address (https://…) works too. Without a title the list shows the file name. Empty value = entry unused.
+example:   Teleport|vpa64\Help\Teleport.txt
+
 # ----------------------------------------------------------------- games
 
 == Game*/Title

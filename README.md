@@ -1,4 +1,4 @@
-# VPA64 Suite 0.37 · window suite 0.48
+# VPA64 Suite 0.40 · window suite 0.53
 
 **Play your planets.nu games on your own Windows PC – with VPA64, the
 classic VGA Planets Assistant in a new 64-bit version.**
@@ -48,8 +48,13 @@ can be used side by side.
   that work is going on; below it you see what the programs report.
 - **New game** asks for the access right away: either user name and
   password (the password is not shown and not stored) or “access of …” –
-  all planets.nu games of the same account share the same access. **Set up
-  access** only appears while a game has no access.
+  all planets.nu games of the same account share the same access.
+- **Log in / switch account** (always there for planets.nu and PlanetsCentral
+  games) logs a game in again or switches the account at any time: user name
+  and password, for planets.nu also “access of …”. If the login fails, the
+  old access stays.
+- **Help files …** (bottom left) opens your collection of help files – see
+  “Help files” under Settings.
 - **Remove from list** asks: **Archive** (a ZIP to `old games` in the games
   folder or to `OldGamesDir`, then the game folder is deleted), **Delete**
   (without a backup, asked twice), **Only off the list** or **Cancel**.
@@ -119,15 +124,15 @@ shows which keys apply right now.
 |---|---|
 | Click a planet | click it, or `F7`, number, Enter |
 | Click a ship | click it, or `F8`, number, Enter |
-| Click the destination on the map | `Space`, move the mouse to the destination, `Ctrl+Enter` |
+| Click the destination on the map | `Space`, move the mouse to the destination, `Ctrl+Enter` or a double click |
 | Warp slider | `w` |
 | Choose mission | `m` (at the ship) |
 | Primary enemy | `e` |
 | Cargo between two ships | `t` (at the ship) |
-| Unload cargo onto the planet | `u` (at the ship) |
+| Unload cargo onto the planet | `u` everything, `c` choose (at the ship) |
 | Set taxes | `t` (at the planet), `Ctrl+T` calculates ahead |
 | Build factories, mines, defense | `a`, `m`, `d` (at the planet) |
-| Friendly code of the planet | `f` (planet without base) |
+| Friendly code | `f` (ship or planet) |
 | Open starbase, build ship | `b`, then `b` again |
 | Starbase order | `o` (`?` explains each order) |
 | Messages | `F3`; diplomacy and chat: `Alt+D` |
@@ -203,10 +208,15 @@ With its number (e.g. `1`, Enter) you open the **game menu**.
 
 If another planets.nu game is already in the list, the suite offers to take
 over its access – enter its number, done. Otherwise it asks for your
-planets.nu user name and password right away. Later this is `L` in the game
-menu. **Attention:** The password is visible while typing. Afterwards the
-suite only keeps an access key in the game folder (`c2nu.ini`) – never give
-this file to anyone.
+planets.nu (or PlanetsCentral) user name and password right away. The
+password is not shown while typing and is not stored. Afterwards the suite
+only keeps an access key in the game folder (`c2nu.ini` or `c2connect.ini`) –
+never give this file to anyone.
+
+To log in again or switch the account, use `[L]` **Log in / switch account** in
+the game menu at any time (window suite: the **Log in / switch account**
+button). For planets.nu you can also take over the access of another game
+there. If the login fails, the old access is kept.
 
 ### 5. Fetch the turn
 
@@ -283,6 +293,26 @@ The editor always changes only that one value in the file; your own
 comments stay in place. Before saving for the first time it makes a copy of the
 old file (`….suite-bak`).
 
+### Help files (formerly Alt-F1 in VPA)
+
+Your collection of help files (rules, tables, web pages) now lives in the
+suite: `[F]` in the game list or **Help files …** in the window suite shows the
+list; a number or a click opens the file. **Add a help file** (`[+]`) adds a
+file, **Edit help files** (`[E]`) opens the settings editor. In
+`VPA64SUITE.INI` it looks like this:
+
+```
+[Helps]
+Count=2
+Help1=Teleport|vpa64\Help\Teleport.txt
+Help2=Rules|https://planets.nu/...
+```
+
+Paths are relative to the suite's folder. Files open with the program Windows
+has for their kind, or with `HelpViewer=` in the `[Global]` section. If there is
+no `[Helps]` section yet, the suite takes over the entries of `VPA64HELP.INI` or
+`VPAHELP.INI` in the VPA64 folder on first use.
+
 ---
 
 ## Help with problems
@@ -292,7 +322,7 @@ old file (`….suite-bak`).
 - **"perl.exe not found" or errors when fetching:** Did you unpack the Perl ZIP
   into the same folder? `[C]` checks it.
 - **Login doesn't work:** `[L]` once more; user name as on
-  planets.nu, mind upper and lower case.
+  planets.nu or PlanetsCentral, mind upper and lower case.
 - **Changed something in the web client:** fetch the turn again (`[H]`) before you
   continue playing in VPA64.
 - **A turn went wrong:** In the game folder under `ARCH` there is a ZIP backup
@@ -312,7 +342,7 @@ vpa64suite-gui.exe        the manager as a window program (Godot, preview)
 LIESMICH.md, README.md    this guide, German and English
 help\                     explanations of all settings for the editor
 VPA64SUITE.INI.example    template of the settings (German: .beispiel)
-vpa64\                    VPA64 4.1.71 with help and message files
+vpa64\                    VPA64 4.1.72 with help and message files
 perl\                     slimmed-down Strawberry Perl 5.40.2.2 for the two scripts
                           (separate ZIP VPA64-Suite-Perl-5.40.2.2.zip, unpack into the same folder)
 randmax64\                Randmax64 3.7 (with planets.nu detection)
@@ -373,6 +403,14 @@ The ZIP backups in `<game>\ARCH` are complete, i.e. including `c2nu.ini` or
 
 What changed in VPA64 itself, newest first. All details are in
 `vpa64\README.txt`.
+
+### 4.1.72
+
+- Saved turns also with `Alt+F2` (F11 can switch the window).
+- `Alt+F1`: the help files are in the suite now (“Help files”).
+- `Alt+D`: a new message has at most 15 lines, the older ones stay visible above.
+- `Alt+E` (escape points): zoom with Tab/mouse wheel, a click chooses.
+- Start screen with “(c) 2026”.
 
 ### 4.1.71
 
@@ -876,19 +914,18 @@ What changed in VPA64 itself, newest first. All details are in
 - Same game files and database format as before.
 - Its own window instead of a DOS screen.
 - More ships (see 4.0.1).
-- 64-bit rewrite 2026 by Steffen Frey and Claude.ai.
+- Rewrite (C) 2026 by Steffen Frey (Quapla).
 
 ## Authors
 
+- **Rewrite (C) 2026 by Steffen Frey (Quapla)** – VPA64, Randmax64, VPA64
+  Suite, extension for planets.nu. Steffen Frey (Quapla) has maintained and
+  developed VPA since [VPA 3.61e](https://sourceforge.net/projects/vpa/files/VPA/VPA%203.61e/) of 2003-06-19.
 - VPA: (c) 1993-98 Alex V. Ivlev, 2002-23 VPA Team.
 - Randmax: Steffen Pietsch and Thomas Voigt; V3.4 for planets.nu: Quapla.
 - Randgen: Thomas Voigt, V1.4.11 Hantig Dacian.
 - c2nu.pl, c2connect.pl: Stefan Reuther.
-- Copyright of the 64-bit rewrite (VPA64 from 4.0.0 on), the suite and the
-  tools: (C) 2026 by Steffen Frey.
 - PHost combat (PCC2ng): Stefan Reuther & contributors; VPA-Linux: Pablo Romano Gómez.
-- 64-bit rewrite 2026 (VPA64, Randmax64, VPA64 Suite, extension for
-  planets.nu): Steffen Frey and Claude.ai.
 
 ## Licenses
 

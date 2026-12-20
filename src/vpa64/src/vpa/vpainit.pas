@@ -1392,7 +1392,7 @@ procedure OpenGraph;
     StartC(26*8+30,'(c) 2002-2023');
     StartC(26*8+42,'VPA Group');
     StartC(26*8+60,'64-bit rewrite');
-    StartC(26*8+72,'2026');
+    StartC(26*8+72,'(c) 2026');            {4.1.72}
     StartC(26*8+84,'by Steffen Frey');
     if (PHOST) then s:='P' else s:='T';
     if (Addon.NU) then s:='NU';

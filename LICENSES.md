@@ -3,11 +3,10 @@
 The package is published under the **Mozilla Public License 2.0** (file
 [LICENSE](LICENSE)), with two parts that keep the license of their authors.
 
-**Copyright:** the VPA64 64-bit rewrite (all changes and additions since VPA
-3.83a, from VPA64 4.0.0 on), the VPA64 Suite and the tools are **(C) 2026 by
-Steffen Frey**. Every file we wrote or changed carries this notice; under the
-MPL 2.0 (section 3.4) it must not be removed or altered. Credits: "64-bit
-rewrite 2026 by Steffen Frey and Claude.ai".
+**Rewrite (C) 2026 by Steffen Frey (Quapla).** Every file of the rewrite that
+was written or changed carries this notice; under the MPL 2.0 (section 3.4) it
+must not be removed or altered. Since [VPA 3.61e](https://sourceforge.net/projects/vpa/files/VPA/VPA%203.61e/) (2003-06-19) Steffen
+Frey (Quapla) has maintained and developed VPA; VPA64 continues that work.
 
 | Part | License | Notes |
 |---|---|---|

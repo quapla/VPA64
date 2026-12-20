@@ -28,6 +28,7 @@ var backup_key_files := true
 var old_games_dir := ""                ## 0.52: OldGamesDir= - where "archive" puts the final ZIP
 var auto_check_min := 10
 var gui_font := 17
+var help_viewer := ""               ## 0.53: HelpViewer= - program for the help files ("" = Windows default)
 var first_start := false
 
 var games: Array = []              ## Array of Dictionary, index 0 = [Game1]
@@ -105,6 +106,7 @@ func _read_global() -> void:
 	if auto_check_min > 0 and auto_check_min < 2:
 		auto_check_min = 2
 	gui_font = clampi(ini.get_int("Global", "GuiFontSize", 17), 11, 40)
+	help_viewer = ini.get_value("Global", "HelpViewer", "")
 	var lang := ini.get_value("Global", "Language", "DE").to_upper()
 	L.set_lang("EN" if lang == "EN" else "DE")
 
@@ -401,3 +403,139 @@ func add_game(g: Dictionary) -> void:
 		ini.put(s, "Outbox", g.get("outbox", ""))
 	_read_games()
 	DirAccess.make_dir_recursive_absolute(game_path(games[games.size() - 1]))
+
+
+# ------------------------------------------------------------------ 0.53: access
+
+## the access file of a server game holds an access key (apikey=...) - a
+## c2connect.ini without one was left by a failed login of older versions
+func has_access(g: Dictionary) -> bool:
+	if g["host"] == "FILE":
+		return true
+	var fn := game_path(g).path_join("c2nu.ini" if g["host"] == "NU" else "c2connect.ini")
+	if not FileAccess.file_exists(fn):
+		return false
+	for line in FileAccess.get_file_as_string(fn).split("\n"):
+		var t := line.strip_edges()
+		if t.to_lower().begins_with("apikey=") and t.length() > 7:
+			return true
+	return false
+
+
+## the user name of the access file ("" = none); only the name, never the key
+func access_user(g: Dictionary) -> String:
+	if g["host"] == "FILE":
+		return ""
+	var fn := game_path(g).path_join("c2nu.ini" if g["host"] == "NU" else "c2connect.ini")
+	if not FileAccess.file_exists(fn):
+		return ""
+	for line in FileAccess.get_file_as_string(fn).split("\n"):
+		var t := line.strip_edges()
+		if t.to_lower().begins_with("user="):
+			return t.substr(5).strip_edges()
+	return ""
+
+
+# ------------------------------------------------------------------ 0.53: help files
+# The collection of help files was Alt-F1 in VPA (VPAHELP.INI).  Now the
+# suite keeps it in VPA64SUITE.INI:
+#   [Helps]  Count=n  Help1=Title|path  ...   (path relative to the suite)
+#   [Global] HelpViewer=   ("" = the program Windows opens the file with)
+
+func _has_section(name: String) -> bool:
+	for s in ini.sections():
+		if s.to_lower() == name.to_lower():
+			return true
+	return false
+
+
+## the help files: Array of {"n", "title", "path"} - read fresh from the file
+## (it may have been changed in a text editor); imports VPAHELP.INI once
+func helps() -> Array:
+	ini.load_file(ini_path())
+	help_viewer = ini.get_value("Global", "HelpViewer", "")
+	import_vpa_helps()
+	var out := []
+	var n := ini.get_int("Helps", "Count", 0)
+	for i in range(1, n + 1):
+		var v := ini.get_value("Helps", "Help%d" % i, "")
+		var title := ""
+		var p := v
+		var bar := v.find("|")
+		if bar >= 0:
+			title = v.substr(0, bar).strip_edges()
+			p = v.substr(bar + 1).strip_edges()
+		if p == "":
+			continue
+		if title == "":
+			title = p.replace("\\", "/").get_file()
+		out.append({"n": i, "title": title, "path": p})
+	return out
+
+
+## a new entry at the end: Help<n+1>=Title|path
+func add_help(title: String, p: String) -> void:
+	var n := ini.get_int("Helps", "Count", 0) + 1
+	ini.put("Helps", "Count", str(n))
+	ini.put("Helps", "Help%d" % n, title + "|" + p)
+
+
+## the file to open for an entry: a web address as it is, else abs_path
+func help_target(p: String) -> String:
+	if p.find("://") > 0:
+		return p
+	return abs_path(p)
+
+
+## first use: no [Helps] yet, but VPA64HELP.INI / VPAHELP.INI next to VPA64.
+## Returns the name of the imported file ("" = nothing imported).
+func import_vpa_helps() -> String:
+	if _has_section("Helps"):
+		return ""
+	var vrel := vpa64.replace("/", "\\")
+	vrel = vrel.substr(0, vrel.rfind("\\")) if vrel.rfind("\\") >= 0 else ""
+	var vdir := abs_path(vrel) if vrel != "" else base_dir
+	var src := ""
+	for nm in ["VPA64HELP.INI", "VPAHELP.INI", "vpa64help.ini", "vpahelp.ini"]:
+		if FileAccess.file_exists(vdir.path_join(nm)):
+			src = vdir.path_join(nm)
+			break
+	if src == "":
+		return ""
+	var doc := IniDoc.new()
+	doc.load_file(src)
+	var entries := PackedStringArray()
+	var viewer := ""
+	var sec := ""
+	var taken := false
+	for raw in doc.lines:
+		var t := raw.strip_edges()
+		if t.begins_with("[") and t.find("]") > 0:
+			sec = t.substr(1, t.find("]") - 1).to_upper()
+			taken = false
+			continue
+		var k := doc._key_of(t)
+		if k == "" or taken:
+			continue
+		taken = true            # one entry per section: the first key
+		if k.to_lower() == "empty":
+			continue
+		var absk := (k.length() > 1 and k[1] == ":") or k.begins_with("\\") or k.begins_with("/")
+		if sec == "LIST-PROGRAM":
+			# vh.exe is the DOS list viewer of VPA - it does not run on 64-bit Windows
+			if k.replace("\\", "/").get_file().to_lower() == "vh.exe":
+				continue
+			if absk and FileAccess.file_exists(k.replace("\\", "/")):
+				viewer = k
+			elif not absk and FileAccess.file_exists(vdir.path_join(k.replace("\\", "/"))):
+				viewer = (vrel + "\\" + k) if vrel != "" else k
+		elif sec.begins_with("HELP"):
+			var p := k if absk or vrel == "" else vrel + "\\" + k
+			entries.append(k.replace("\\", "/").get_file() + "|" + p)
+	ini.put("Helps", "Count", str(entries.size()))
+	for i in entries.size():
+		ini.put("Helps", "Help%d" % (i + 1), entries[i])
+	if viewer != "" and ini.get_value("Global", "HelpViewer", "") == "":
+		ini.put("Global", "HelpViewer", viewer)
+		help_viewer = viewer
+	return src.get_file()

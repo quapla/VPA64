@@ -1,15 +1,44 @@
---- c2connect.pl	2026-12-12 18:19:12.694291721 +0000
-+++ /home/claude/w32/c2nu/out411/c2connect.pl	2026-12-13 15:32:40.646146278 +0000
+--- c2connect.pl.orig
++++ c2connect.pl
 @@ -48,7 +48,7 @@
  use IO::Socket::SSL;
  use bytes;              # without this, perl 5.6.1 doesn't correctly read Unicode stuff
  
 -my $VERSION = "0.3.7";
-+my $VERSION = "0.3.7-vpa64.1";
++my $VERSION = "0.3.7-vpa64.2";
  
  # Initialisation
  stateSet('api', 'https://planetscentral.com');
-@@ -496,19 +496,33 @@
+@@ -136,6 +136,10 @@
+         foreach (sort keys %$parsedReply) {
+             printf "%-20s %s\n", $_, $parsedReply->{$_};
+         }
++        # VPA64: a failed login ends with exit code 1 and leaves the state
++        # file alone (an older access key stays usable), so that a caller
++        # like the VPA64 Suite can tell success from failure.
++        exit 1;
+     }
+ }
+ 
+@@ -450,8 +454,15 @@
+     $sock->autoflush(1);
+     if ($ssl) {
+         $raw_socket = $sock;
+-        $sock = IO::Socket::SSL->new_from_fd($raw_socket, '+<')
+-            or die "ERROR: unable to connect SSL: $!\n";
++        # VPA64: start TLS with the host name.  new_from_fd() sent no host
++        # name (SNI) and newer IO::Socket::SSL versions (2.0xx, as in the
++        # Perl of VPA64) then refuse the connection, because they cannot
++        # check the server certificate against a name ("unable to connect SSL").
++        $sock = IO::Socket::SSL->start_SSL($raw_socket,
++                                           SSL_hostname => $host,
++                                           SSL_verifycn_name => $host,
++                                           SSL_verifycn_scheme => 'http')
++            or die "ERROR: unable to connect SSL: " . ($IO::Socket::SSL::SSL_ERROR || $!) . "\n";
+     }
+ 
+     #print "\033[36m$head$body\033[0m\n";
+@@ -496,19 +507,33 @@
      # Body might be compressed; decompress it [as of 2023, not relevant for PCc, but eventually planned for large replies]
      if (exists $reply{'content-encoding'} && lc($reply{'content-encoding'}) eq 'gzip') {
          print "Decompressing result...\n";

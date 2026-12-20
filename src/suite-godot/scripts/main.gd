@@ -41,6 +41,7 @@ var status_label: Label
 var log_view: RichTextLabel
 var hint_label: Label
 var extra_btn: Dictionary = {}       ## 0.52: the extra buttons by key
+var last_output: String = ""         ## 0.53: what the last program of run() printed
 
 
 func _ready() -> void:
@@ -180,7 +181,15 @@ func _build() -> void:
 	var hb := _button(L.t("Anleitung", "Guide"), _open_guide)
 	hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row2.add_child(hb)
-	sv.add_child(_button(L.t("Language: English", "Sprache: Deutsch"), _toggle_lang))
+	# 0.53: the collection of help files (was Alt-F1 in VPA) next to the language
+	var row3 := HBoxContainer.new()
+	sv.add_child(row3)
+	var hf := _button(L.t("Hilfen …", "Help files …"), _helps_menu)
+	hf.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row3.add_child(hf)
+	var lb := _button(L.t("Language: English", "Sprache: Deutsch"), _toggle_lang)
+	lb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row3.add_child(lb)
 
 	# ---- right: the selected game
 	var main := MarginContainer.new()
@@ -272,7 +281,7 @@ func _build() -> void:
 	extra_box.add_theme_constant_override("v_separation", 8)
 	mv.add_child(extra_box)
 	for e in [["messages", L.t("Nachrichten lesen", "Read messages")], ["catchup", L.t("# Fehlende Züge nachholen", "# Catch up on missing turns")],
-			["login", L.t("Zugang einrichten", "Set up access")], ["backup", L.t("Sicherung jetzt", "Backup now")],
+			["login", L.t("An-/Ummelden", "Log in / switch account")], ["backup", L.t("Sicherung jetzt", "Backup now")],
 			["list", L.t("Spieleliste vom Server", "Server game list")], ["players", L.t("Spielerprofile holen", "Fetch player profiles")],
 			["game_settings", L.t("Spiel-Einstellungen", "Game settings")], ["randmax", "randmax.ini"],
 			["vpa_settings", L.t("VPA64-Einstellungen", "VPA64 settings")], ["folder", L.t("Ordner öffnen", "Open folder")],
@@ -374,13 +383,13 @@ func _show_game() -> void:
 		hint = L.t("Auf planets.nu liegt Zug %d bereit – „Alles der Reihe nach“ holt und startet ihn.", "Turn %d is ready on planets.nu – “All in a row” fetches and starts it.") % Suite.srv_turn[g["n"]]
 	elif g["status"] in ["geaendert", "geaendert-fertig"]:
 		hint = L.t("In VPA64 wurde seit dem letzten Hochladen etwas geändert – „4 · Hochladen“.", "Something changed in VPA64 since the last upload – “4 · Upload”.")
-	var no_access: bool = g["host"] != "FILE" and not FileAccess.file_exists(Suite.game_path(g).path_join("c2nu.ini" if g["host"] == "NU" else "c2connect.ini"))
+	var no_access: bool = not Suite.has_access(g)		# 0.53: an access key must be in the file
 	if hint == "" and no_access:
-		hint = L.t("Noch kein Zugang – „Zugang einrichten“.", "No access yet – “Set up access”.")
+		hint = L.t("Noch kein Zugang – „An-/Ummelden“.", "No access yet – “Log in / switch account”.")
 	hint_label.text = hint
-	# 0.52: the login is part of creating a game - the button only while the access is missing
+	# 0.53: log in again or switch the account at any time - the button stays for NU and PCC
 	if extra_btn.has("login"):
-		extra_btn["login"].visible = no_access
+		extra_btn["login"].visible = g["host"] != "FILE"
 
 
 func _update_check_label() -> void:
@@ -428,6 +437,7 @@ func run(workdir: String, exe: String, args: Array, label: String, hide_from: in
 	log_add(runner.shown_line, C_DIM)
 	var res: Array = await runner.finished
 	var code: int = res[0]
+	last_output = str(res[1])		# 0.53
 	if str(res[1]).strip_edges() != "":
 		log_add(str(res[1]))
 	return code
@@ -825,39 +835,87 @@ func _toggle_lang() -> void:
 	L.set_lang(l)
 
 
+## 0.53: log in with user name and password; true = the script said so.
+## c2nu.pl ends with code 0 even when the login failed, so the answer counts.
+## The password goes to the script as an argument (as in the batch files);
+## the log shows *** in its place, the suite stores it nowhere.
+func _do_login(g: Dictionary, u: String, p: String) -> bool:
+	DirAccess.make_dir_recursive_absolute(Suite.game_path(g))
+	var rc := await run(Suite.game_path(g), Suite.exe_path(Suite.perl), [perl_script(g), "login", u, p], L.t("Melde an …", "Logging in …"), 3)
+	return rc == 0 and last_output.find("Login succeeded") >= 0
+
+
+## 0.53: "Log in / switch account" - at any time, for NU and PCC: user name and
+## password, for planets.nu also the access of another planets.nu game
 func _login_dialog(g: Dictionary) -> void:
 	if g["host"] == "FILE":
 		log_add(L.t("Dieses Spiel hat keinen Server.", "This game has no server."), C_GOLD)
 		return
-	var d := _dialog(L.t("Anmelden bei ", "Log in to ") + ("planets.nu" if g["host"] == "NU" else "PlanetsCentral"))
+	var nu: bool = g["host"] == "NU"
+	var d := _dialog(L.t("An-/Ummelden bei ", "Log in / switch account at ") + ("planets.nu" if nu else "PlanetsCentral"))
 	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
 	d.add_child(v)
-	var info := _label(L.t("Benutzername und Passwort gehen nur an c2nu.pl; die Suite speichert sie nicht.\nIm Spielordner bleibt nur ein Zugangsschlüssel.",
-		"User name and password go to c2nu.pl only; the suite does not store them.\nOnly an access key stays in the game folder."), 0, C_DIM)
+	var cur := Suite.access_user(g)
+	var state := L.t("Noch kein Zugang in diesem Spiel.", "No access in this game yet.")
+	if Suite.has_access(g):
+		state = L.t("Angemeldet als „%s“.", "Logged in as “%s”.") % cur if cur != "" else L.t("Ein Zugang ist eingerichtet.", "An access is set up.")
+	v.add_child(_label(state, 0, C_GOLD))
+	var script := "c2nu.pl" if nu else "c2connect.pl"
+	var info := _label(L.t("Benutzername und Passwort gehen nur an %s; die Suite speichert sie nicht.\nIm Spielordner bleibt nur ein Zugangsschlüssel. Ein anderes Konto ersetzt den alten Zugang.",
+		"User name and password go to %s only; the suite does not store them.\nOnly an access key stays in the game folder. Another account replaces the old access.") % script, 0, C_DIM)
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(info)
+	# planets.nu: the access key belongs to the account - take it from another game
+	var src := OptionButton.new()
+	src.add_item(L.t("– mit Benutzername und Passwort anmelden –", "– log in with user name and password –"))
+	var src_games := []
+	if nu:
+		for og in Suite.games:
+			if og["n"] != g["n"] and og["host"] == "NU" and Suite.has_access(og):
+				var ou := Suite.access_user(og)
+				src.add_item(L.t("Zugang aus „%s“ übernehmen", "access of “%s”") % og["title"] + ("  (" + ou + ")" if ou != "" else ""))
+				src_games.append(og)
+	if not src_games.is_empty():
+		v.add_child(src)
 	var user := LineEdit.new()
 	user.placeholder_text = L.t("Benutzername", "User name")
+	user.text = cur
 	v.add_child(user)
 	var pw := LineEdit.new()
 	pw.secret = true
-	pw.placeholder_text = L.t("Passwort", "Password")
+	pw.placeholder_text = L.t("Passwort (wird nicht gespeichert)", "Password (is not stored)")
 	v.add_child(pw)
+	src.item_selected.connect(func(i):
+		user.editable = i == 0
+		pw.editable = i == 0)
 	d.ok_button_text = L.t("Anmelden", "Log in")
 	d.add_cancel_button(L.t("Abbrechen", "Cancel"))
 	d.register_text_enter(pw)
 	d.confirmed.connect(func():
 		var u := user.text.strip_edges()
 		var p := pw.text
+		var from := src.selected
 		d.queue_free()
+		if from > 0:
+			if _copy_access(src_games[from - 1], g):
+				log_add(L.t("Zugang aus „%s“ übernommen.", "Access of “%s” taken over.") % src_games[from - 1]["title"], C_OK)
+			else:
+				log_add(L.t("Im anderen Spiel ist kein Zugang.", "The other game has no access."), C_RED)
+			_show_game()
+			return
 		if u == "" or p == "":
+			log_add(L.t("Benutzername und Passwort fehlen – nicht angemeldet.", "User name and password missing – not logged in."), C_GOLD)
 			return
 		_set_busy(true, "…")
-		DirAccess.make_dir_recursive_absolute(Suite.game_path(g))
-		var rc := await run(Suite.game_path(g), Suite.exe_path(Suite.perl), [perl_script(g), "login", u, p], L.t("Melde an …", "Logging in …"), 3)
-		log_add(L.t("Angemeldet.", "Logged in.") if rc == 0 else L.t("Anmeldung fehlgeschlagen (Code %d).", "Login failed (code %d).") % rc, C_OK if rc == 0 else C_RED)
+		var ok: bool = await _do_login(g, u, p)
+		log_add(L.t("Angemeldet als „%s“.", "Logged in as “%s”.") % u if ok else L.t("Anmeldung fehlgeschlagen – Benutzername und Passwort prüfen (der alte Zugang bleibt).", "Login failed – check user name and password (the old access stays)."), C_OK if ok else C_RED)
 		_set_busy(false))
 	d.popup_centered()
-	user.grab_focus()
+	if user.text == "":
+		user.grab_focus()
+	else:
+		pw.grab_focus()
 
 
 func _new_game_dialog() -> void:
@@ -925,6 +983,8 @@ func _new_game_dialog() -> void:
 		var by_pw: bool = srv and (not nu or src.selected == 0)
 		user.editable = by_pw
 		pw.editable = by_pw
+		# 0.53: PlanetsCentral wants the path of the game on the server (c2connect.pl rst PATH PLAYER)
+		hid.placeholder_text = L.t("z. B. 541612 (aus der Adresszeile)", "e.g. 541612 (from the address bar)") if nu else (L.t("Pfad auf dem Server, z. B. u/name/games/1-spiel", "path on the server, e.g. u/name/games/1-game") if srv else "")
 	src.item_selected.connect(upd)
 	host.item_selected.connect(upd)
 	upd.call()
@@ -951,12 +1011,11 @@ func _new_game_dialog() -> void:
 			log_add(L.t("Zugang aus „%s“ übernommen. Als Nächstes: „1 · Zug holen“.", "Access of “%s” taken over. Next: “1 · Fetch turn”.") % src_games[from - 1]["title"], C_OK)
 		elif h != "FILE" and u != "" and p != "":
 			_set_busy(true, "…")
-			DirAccess.make_dir_recursive_absolute(Suite.game_path(ng))
-			var rc := await run(Suite.game_path(ng), Suite.exe_path(Suite.perl), [perl_script(ng), "login", u, p], L.t("Melde an …", "Logging in …"), 3)
-			log_add(L.t("Angemeldet. Als Nächstes: „1 · Zug holen“.", "Logged in. Next: “1 · Fetch turn”.") if rc == 0 else L.t("Anmeldung fehlgeschlagen (Code %d) – „Zugang einrichten“.", "Login failed (code %d) – “Set up access”.") % rc, C_OK if rc == 0 else C_RED)
+			var ok: bool = await _do_login(ng, u, p)		# 0.53
+			log_add(L.t("Angemeldet. Als Nächstes: „1 · Zug holen“.", "Logged in. Next: “1 · Fetch turn”.") if ok else L.t("Anmeldung fehlgeschlagen – „An-/Ummelden“.", "Login failed – “Log in / switch account”."), C_OK if ok else C_RED)
 			_set_busy(false)
 		elif h != "FILE":
-			log_add(L.t("Noch kein Zugang – „Zugang einrichten“.", "No access yet – “Set up access”."), C_GOLD)
+			log_add(L.t("Noch kein Zugang – „An-/Ummelden“.", "No access yet – “Log in / switch account”."), C_GOLD)
 		_show_game())
 	d.popup_centered()
 
@@ -1095,7 +1154,17 @@ func _copy_access(from_g: Dictionary, to_g: Dictionary) -> bool:
 		return false
 	var dst_dir := Suite.game_path(to_g)
 	DirAccess.make_dir_recursive_absolute(dst_dir)
-	var f := FileAccess.open(dst_dir.path_join("c2nu.ini"), FileAccess.WRITE)
+	# 0.53: switching the account of a game: its other lines stay, only the access is replaced
+	var dst := dst_dir.path_join("c2nu.ini")
+	if FileAccess.file_exists(dst):
+		var other := PackedStringArray()
+		for line in FileAccess.get_file_as_string(dst).split("\n"):
+			var l := line.strip_edges()
+			if l != "" and not (l.begins_with("user=") or l.begins_with("apikey=") or l.begins_with("cookie_")):
+				other.append(l)
+		other.append_array(keep)
+		keep = other
+	var f := FileAccess.open(dst, FileAccess.WRITE)
 	if f == null:
 		return false
 	f.store_string("\n".join(keep) + "\n")
@@ -1121,6 +1190,77 @@ func _vpa_settings_menu(g: Dictionary) -> void:
 			_open_settings(f[0], f[1], "")
 		m.queue_free())
 	m.popup_centered()
+
+
+# 0.53: the collection of help files - Alt-F1 of VPA moved into the suite.
+# VPA64SUITE.INI [Helps] Count / Help1=Title|path ...; [Global] HelpViewer
+func _helps_menu() -> void:
+	var before := Suite._has_section("Helps")
+	var list: Array = Suite.helps()
+	if not before and Suite._has_section("Helps"):
+		log_add(L.t("Hilfen aus VPAHELP.INI übernommen: %d.", "Help files taken over from VPAHELP.INI: %d.") % list.size(), C_OK)
+	var m := PopupMenu.new()
+	m.theme = theme
+	for i in list.size():
+		m.add_item(list[i]["title"], i)
+	if list.is_empty():
+		m.add_item(L.t("(noch keine Hilfen eingetragen)", "(no help files yet)"), 999)
+		m.set_item_disabled(m.get_item_index(999), true)
+	m.add_separator()
+	m.add_item(L.t("Hilfe hinzufügen …", "Add a help file …"), 1000)
+	m.add_item(L.t("Hilfen bearbeiten …", "Edit help files …"), 1001)
+	m.add_item(L.t("Hilfen im Texteditor …", "Help files in the text editor …"), 1002)
+	add_child(m)
+	m.id_pressed.connect(func(id):
+		m.queue_free()
+		if id == 1000:
+			_add_help_dialog()
+		elif id == 1001:
+			_open_settings(Suite.ini_path(), "VPA64SUITE.INI.cat", "Helps")
+		elif id == 1002:
+			OS.create_process(Suite.exe_path(Suite.editor), PackedStringArray([win(Suite.ini_path())]))
+		elif id >= 0 and id < list.size():
+			_open_help(list[id]))
+	m.close_requested.connect(m.queue_free)
+	m.popup_centered()
+
+
+func _open_help(h: Dictionary) -> void:
+	var target: String = Suite.help_target(h["path"])
+	var web: bool = target.find("://") > 0
+	if not web and not FileAccess.file_exists(target) and not DirAccess.dir_exists_absolute(target):
+		log_add(L.t("Hilfe „%s“: %s nicht gefunden.", "Help “%s”: %s not found.") % [h["title"], win(target)], C_RED)
+		return
+	var viewer := Suite.help_viewer.strip_edges()
+	if viewer == "":
+		if OS.shell_open(target if web else win(target)) != OK:
+			log_add(L.t("Hilfe „%s“ lässt sich nicht öffnen.", "Help “%s” cannot be opened.") % h["title"], C_RED)
+			return
+	elif OS.create_process(Suite.exe_path(viewer), PackedStringArray([target if web else win(target)])) < 0:
+		log_add(L.t("HelpViewer „%s“ lässt sich nicht starten.", "HelpViewer “%s” cannot be started.") % viewer, C_RED)
+		return
+	log_add(L.t("Hilfe geöffnet: ", "Help opened: ") + h["title"], C_DIM)
+
+
+func _add_help_dialog() -> void:
+	var fd := FileDialog.new()
+	fd.theme = theme
+	fd.access = FileDialog.ACCESS_FILESYSTEM
+	fd.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	fd.title = L.t("Hilfedatei wählen", "Choose a help file")
+	fd.current_dir = Suite.base_dir
+	fd.min_size = Vector2i(820, 560)
+	add_child(fd)
+	fd.canceled.connect(fd.queue_free)
+	fd.file_selected.connect(func(path: String):
+		fd.queue_free()
+		var p := path.replace("\\", "/")
+		# inside the suite folder: stored relative, so the folder can move
+		if p.to_lower().begins_with(Suite.base_dir.to_lower()):
+			p = p.substr(Suite.base_dir.length())
+		Suite.add_help(p.get_file(), p.replace("/", "\\"))
+		log_add(L.t("Hilfe eingetragen: %s – Titel und Pfad unter „Hilfen bearbeiten …“.", "Help file added: %s – title and path under “Edit help files …”.") % p.get_file(), C_OK))
+	fd.popup_centered()
 
 
 # ================================================================ overlays

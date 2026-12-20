@@ -1,8 +1,18 @@
 German version: LIESMICH-c2nu.txt
 
-c2nu.pl 0.4.37 and c2connect.pl 0.3.7-vpa64.1 for VPA64
+c2nu.pl 0.4.37 and c2connect.pl 0.3.7-vpa64.2 for VPA64
 =======================================================
-As of: 17.12.2026
+As of: 20.12.2026
+
+New in c2connect.pl 0.3.7-vpa64.2
+---------------------------------
+- Logging in to PlanetsCentral failed with the Perl of VPA64 ("ERROR:
+  unable to connect SSL"): the script opened the encrypted connection
+  without the server name; newer IO::Socket::SSL refuse that. Now the name
+  is sent (SNI) and the certificate is checked against it.
+- "login" ends with code 1 on a wrong user name or password and leaves
+  c2connect.ini unchanged (before: code 0 and a c2connect.ini without an
+  access key).
 
 New in c2nu.pl 0.4.37
 ---------------------

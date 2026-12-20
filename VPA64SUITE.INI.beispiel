@@ -38,6 +38,9 @@ BackupBeforeFetch=1
 BackupKeyFiles=1
 ; Ordner fuer archivierte Spiele ("Aus der Liste nehmen" - Archivieren). Standard: <GamesDir>\old games
 OldGamesDir=
+; Programm fuer die Hilfen ([F] / "Hilfen ..."), die Datei wird ihm uebergeben.
+;   (leer) = das Programm, mit dem Windows die Datei oeffnet   Beispiel: notepad++.exe
+HelpViewer=
 ; Die Uebersicht fragt planets.nu alle so viele Minuten, ob bei einem Spiel ein
 ; neuer Zug bereitliegt (Zeile wird gruen, Status "NEU: Zug n", Signalton).
 ;   10 = Vorgabe   0 = nie fragen   kleinster Wert 2
@@ -91,4 +94,21 @@ Count=0
 ; Randmax=1
 ; HostDays=SMTWTFS
 ; HostTime=03:45
+; ---------------------------------------------------------------------------
+
+; ---------------------------------------------------------------------------
+; Hilfen: [F] in der Spieleliste, "Hilfen ..." in der Fenster-Suite.
+; (Frueher: Alt-F1 in VPA mit VPAHELP.INI.) Fehlt der Abschnitt [Helps],
+; uebernimmt die Suite beim ersten Aufruf die belegten Eintraege aus
+; VPA64HELP.INI oder VPAHELP.INI im Ordner von VPA64. Die Zeilen:
+;
+; Count=          Anzahl der Hilfen, es gelten Help1 bis Help<Count>
+; Help1=          Titel|Pfad   Pfad relativ zum Ordner der Suite oder voll,
+;                 auch eine Internetadresse (https://...). Leer = unbenutzt.
+;
+; Beispiel (ohne die Semikolons):
+; [Helps]
+; Count=2
+; Help1=Teleport|vpa64\Help\Teleport.txt
+; Help2=Regeln|D:\VGAP\Hilfe\regeln.htm
 ; ---------------------------------------------------------------------------

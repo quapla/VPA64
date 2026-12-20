@@ -353,7 +353,7 @@ T       10      *       +14     VPA64: 64-bit rewrite 2026 by Steffen Frey and C
 
 T       15      *       +16     <https://github.com/quapla/VPA64>
 
-T       7       *       +12     Version 4.1.71  (c) 2026
+T       7       *       +12     Version 4.1.72  (c) 2026
 
 C       11      240     +40     1
 
@@ -2048,7 +2048,7 @@ L       11      0       +9      62      +
 
 T       15      0       40      Enter
 
-T       7       104     +       - write a message: 20 lines of 40,
+T       7       104     +       - write a message: 15 lines of 40,
 
 T       7       120     +9        Enter new line, Ctrl-Enter into outbox
 
@@ -2680,7 +2680,7 @@ T       7       88      +       - show minerals on current position next turn
 
 T       15      0       +9      Alt-F1
 
-T       7       88      +       - show online help with external program
+T       7       88      +       - help files: now in the VPA64 Suite
 
 T       15      0       +9      F2
 
@@ -2746,7 +2746,7 @@ T       15      0       +9      Ctrl-F10
 
 T       7       88      +       - resource statistics
 
-T       15      0       +9      F11
+T       15      0       +9      F11, Alt-F2
 
 T       7       88     +       - goto saved turn data
 
