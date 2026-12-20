@@ -6,7 +6,7 @@
   History:
     RANDGEN             originally made by Thomas Voigt
     RANDGEN v1.4.11     Hantig Dacian, Oct/28/2004 (C++)
-    RANDGEN64 2.0       2026, Steffen Frey and Claude.ai: rewritten in Pascal
+    RANDGEN64 2.0       2026, Steffen Frey (Quapla): rewritten in Pascal
                         for 64-bit Windows (Free Pascal), planet ids up to
                         2047, options with - or /
 
@@ -25,7 +25,7 @@ uses SysUtils;
 
 const
   VersionText = 'RANDGEN64 2.4 (Win64) - Randgen (c) Thomas Voigt, v1.4.11 by Hantig Dacian;'#13#10+
-                '64-bit rewrite 2026 by Steffen Frey and Claude.ai';
+                'Rewrite (C) 2026 by Steffen Frey (Quapla)';
 
   PlanetNr    = 2047;      { RANDGEN64: was 500 }
   PlSize      = 85;        { size of a planet record in PDATAx.DAT }

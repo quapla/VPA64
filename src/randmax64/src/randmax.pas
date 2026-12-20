@@ -1164,7 +1164,7 @@ function rm_Main(pCommandline: String): Boolean;
 begin
 {$ifdef RANDMAX_DOS}
   writeln('RANDMAX64 3.7 (Win64, bis 2047 Planeten/Schiffe) - Randmax V3.0 (c) Steffen Pietsch, Thomas Voigt;');
-  writeln('V3.4 bugfixed & optimized for Planets.NU by Quapla; 64-bit rewrite 2026 by Steffen Frey and Claude.ai');
+  writeln('V3.4 bugfixed & optimized for Planets.NU by Quapla; Rewrite (C) 2026 by Steffen Frey (Quapla)');
   writeln('RANDMAX64 was invoked with parameters ' + pCommandLine);
 {$endif}
   { init core randmax data }

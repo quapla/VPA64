@@ -2482,7 +2482,7 @@ procedure MainMenu;
       ClearScreen;
       WriteLn('VPA64 Suite ',SuiteVersion,IfThen(DryRun,T('   (Probelauf: Befehle werden nur angezeigt)','   (dry run: commands are only shown)'),''));
       WriteLn('VPA (c) Alex V. Ivlev, VPA Team   Randmax (c) S. Pietsch, T. Voigt');
-      WriteLn(T('64-Bit-Neufassung 2026: Steffen Frey und Claude.ai','64-bit rewrite 2026: Steffen Frey and Claude.ai'));
+      WriteLn('Rewrite (C) 2026 by Steffen Frey (Quapla)');
       WriteLn;
       ShowGames;
       WriteLn;

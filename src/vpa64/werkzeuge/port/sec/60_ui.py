@@ -107,3 +107,9 @@ s = load(f)
 s = lit(f, "  var n,ox,oy,w,k,i,sx,sy,x2,y2 : int;\n      hs : sptr;\n      m  : string[79];\n      kk : word;\n      a0,a,best : double;\n",
            "  var n,ox,oy,w,k,i,sx,sy,x2,y2 : int;\n      hs : sptr;\n      m  : string[79];\n      kk : word;\n      a0,a,best : double;\n      ax,ay,j : int;           {4.1.72}\n      bd,dd : double;\n", s)
 save(f, s)
+
+# 4.1.72: the start line in the console window
+f = 'vpa/vpainit.pas'; s = load(f)
+s = lit(f, "'======    64-bit rewrite 2026 by Steffen Frey and Claude.ai    ======'",
+           "'======        Rewrite (C) 2026 by Steffen Frey (Quapla)        ======'", s)
+save(f, s)

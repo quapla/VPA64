@@ -860,7 +860,7 @@ alles in `vpa64\LIESMICH.txt`.
 
 ### 4.0.17 – 4.0.18
 
-- Startzeile: „64-bit rewrite 2026 by Steffen Frey and Claude.ai“ (4.0.17).
+- Startzeile: „Rewrite (C) 2026 by Steffen Frey (Quapla)“ (4.0.17).
 - Schalter `/FF`: Vollbild über den ganzen Bildschirm (4.0.18).
 
 ### 4.0.16

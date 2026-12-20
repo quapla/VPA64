@@ -1368,8 +1368,8 @@ Neu in 4.0.18
 
 Neu in 4.0.17
 -------------
-- Die Startzeile nennt die Neufassung: "64-bit rewrite 2026 by Steffen Frey
-  and Claude.ai". Die Zeile mit den urspruenglichen Autoren bleibt.
+- Die Startzeile nennt die Neufassung: "Rewrite (C) 2026 by Steffen Frey
+  (Quapla)". Die Zeile mit den urspruenglichen Autoren bleibt.
 - Schiffsbilder im Bauschirm stimmen mit der echten RESOURCE.PLN, die Farben
   sind nach dem Verlassen wieder richtig.
 

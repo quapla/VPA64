@@ -66,7 +66,7 @@ Zug holen, optional Randmax64, spielen, Zug abgeben, Stand merken.
 - **RESOURCE.PLN:** liegt bei.
 - **Lizenzen:** Nach Einschätzung von Steffen Frey kein Hindernis bei VPA, Randmax
   und RESOURCE.PLN; die ursprünglichen Autoren sind genannt, die Neufassung
-  ist als „64-bit rewrite 2026 by Steffen Frey and Claude.ai“ vermerkt.
+  ist als „Rewrite (C) 2026 by Steffen Frey (Quapla)“ vermerkt.
 - **Sprache:** Deutsch; später umschaltbar auf Englisch.
 - **Sicherungen:** vollständig, mit den Zugangsdateien (nur intern).
 - **Suchpfad:** VPA64 4.0.16 findet gemeinsame Dateien auch im Hauptordner.

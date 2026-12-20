@@ -69,7 +69,7 @@ state.
 - **RESOURCE.PLN:** is included.
 - **Licenses:** in Steffen Frey's assessment no obstacle for VPA, Randmax
   and RESOURCE.PLN; the original authors are named, the new version is
-  marked as "64-bit rewrite 2026 by Steffen Frey and Claude.ai".
+  marked as "Rewrite (C) 2026 by Steffen Frey (Quapla)".
 - **Language:** German; later switchable to English.
 - **Backups:** complete, including the access files (internal only).
 - **Search path:** VPA64 4.0.16 also finds shared files in the main folder.

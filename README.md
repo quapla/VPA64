@@ -856,7 +856,7 @@ What changed in VPA64 itself, newest first. All details are in
 
 ### 4.0.17 – 4.0.18
 
-- Start line: "64-bit rewrite 2026 by Steffen Frey and Claude.ai" (4.0.17).
+- Start line: "Rewrite (C) 2026 by Steffen Frey (Quapla)" (4.0.17).
 - Switch `/FF`: full screen across the whole screen (4.0.18).
 
 ### 4.0.16

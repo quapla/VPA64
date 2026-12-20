@@ -1382,8 +1382,8 @@ New in 4.0.18
 
 New in 4.0.17
 -------------
-- The start line names the rewrite: "64-bit rewrite 2026 by Steffen Frey
-  and Claude.ai". The line with the original authors remains.
+- The start line names the rewrite: "Rewrite (C) 2026 by Steffen Frey
+  (Quapla)". The line with the original authors remains.
 - Ship pictures in the build screen are correct with the real
   RESOURCE.PLN, the colors are right again after leaving.
 

@@ -308,7 +308,7 @@ diff -u -r v34/randmax.pas cmpsrc/randmax.pas
 -  writeln('RANDMAX V3.4 bugfixed & optimized for Planets.NU by Quapla');
 -  writeln('RANDMAX was invoked with parameters: RANDMAX.EXE' + pCommandLine);
 +  writeln('RANDMAX64 3.6 (Win64, bis 2047 Planeten/Schiffe) - Randmax V3.0 (c) Steffen Pietsch, Thomas Voigt;');
-+  writeln('V3.4 bugfixed & optimized for Planets.NU by Quapla; 64-bit rewrite 2026 by Steffen Frey and Claude.ai');
++  writeln('V3.4 bugfixed & optimized for Planets.NU by Quapla; Rewrite (C) 2026 by Steffen Frey (Quapla)');
 +  writeln('RANDMAX64 was invoked with parameters ' + pCommandLine);
  {$endif}
    { init core randmax data }
