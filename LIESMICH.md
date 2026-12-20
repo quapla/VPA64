@@ -886,6 +886,8 @@ alles in `vpa64\LIESMICH.txt`.
 - Randmax: Steffen Pietsch und Thomas Voigt; V3.4 für planets.nu: Quapla.
 - Randgen: Thomas Voigt, V1.4.11 Hantig Dacian.
 - c2nu.pl, c2connect.pl: Stefan Reuther.
+- Urheberrecht am 64-Bit-Rewrite (VPA64 ab 4.0.0), an der Suite und den
+  Werkzeugen: (C) 2026 by Steffen Frey.
 - PHost-Kampf (PCC2ng): Stefan Reuther & Mitwirkende; VPA-Linux: Pablo Romano Gómez.
 - 64-Bit-Neufassung 2026 (VPA64, Randmax64, VPA64 Suite, Erweiterung für
   planets.nu): Steffen Frey und Claude.ai.

@@ -1,3 +1,7 @@
+{ VPA64 Suite (C) 2026 by Steffen Frey.
+  This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+  If a copy of the MPL was not distributed with this file, You can obtain one at
+  https://mozilla.org/MPL/2.0/. }
 {$MODE OBJFPC}{$H+}
 program VPA64Suite;
 { VPA64 Suite - central management of VGA Planets games around VPA64.

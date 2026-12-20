@@ -1,3 +1,7 @@
+{ VPA64 - 64-bit rewrite 2026: changes and additions (C) 2026 by Steffen Frey.
+  This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+  If a copy of the MPL was not distributed with this file, You can obtain one at
+  https://mozilla.org/MPL/2.0/. }
 {$MODE OBJFPC}
 Unit Mouse;      (* Mouse functions - Windows port *)
 { Replaces the int 33h mouse driver code of the DOS version.

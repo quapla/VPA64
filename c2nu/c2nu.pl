@@ -1,5 +1,7 @@
 #!/usr/bin/perl -w
 #
+#  Changes for VPA64 (C) 2026 by Steffen Frey (MIT licence, like this file).
+#
 #  planets.nu interface
 #
 #  This script accesses the Nu server by HTTP and converts between Nu

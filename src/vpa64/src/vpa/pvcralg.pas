@@ -1,3 +1,6 @@
+{ VPA64 - 64-bit rewrite 2026: changes (C) 2026 by Steffen Frey.
+  Like the rest of this file they are subject to the PCC II License Terms
+  (see LICENSE-PCC2.txt). }
 {$V-}{$I-}{$PACKRECORDS 1}{$CODEALIGN VARMIN=1}{$CODEALIGN VARMAX=1}{$CODEALIGN CONSTMIN=1}{$CODEALIGN CONSTMAX=1}{$I switches.inc}
 Unit PVCRALG;   (* native PHost combat (port of PCC2ng) *)
 {$V-}

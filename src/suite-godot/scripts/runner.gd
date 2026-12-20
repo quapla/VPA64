@@ -1,3 +1,7 @@
+# VPA64 Suite (C) 2026 by Steffen Frey.
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+# If a copy of the MPL was not distributed with this file, You can obtain one at
+# https://mozilla.org/MPL/2.0/.
 class_name Runner
 extends RefCounted
 ## Runs a program in a folder and waits for it in a thread of its own, so the

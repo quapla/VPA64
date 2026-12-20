@@ -1,3 +1,4 @@
+{ Randmax64: 64-bit port and changes (C) 2026 by Steffen Frey (MPL 2.0, see ../LICENSE.txt). }
 unit rnd_util;
 
 interface

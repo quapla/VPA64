@@ -6,6 +6,9 @@ VPA64 - license notice for the files in this directory and below
 
 The full text is the file LICENSE at the top of the repository / package.
 
+VPA64 (64-bit rewrite from 4.0.0 on, all changes and additions to VPA 3.83a):
+(C) 2026 by Steffen Frey. Each changed or new file carries this notice.
+
 Origin: VPA (VGA Planets Assistant) 3.83a, (c) Alex V. Ivlev and the VPA
 team, published under the Mozilla Public License 1.1
 (https://sourceforge.net/projects/vpa/). Section 6.2 of that license allows

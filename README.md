@@ -884,6 +884,8 @@ What changed in VPA64 itself, newest first. All details are in
 - Randmax: Steffen Pietsch and Thomas Voigt; V3.4 for planets.nu: Quapla.
 - Randgen: Thomas Voigt, V1.4.11 Hantig Dacian.
 - c2nu.pl, c2connect.pl: Stefan Reuther.
+- Copyright of the 64-bit rewrite (VPA64 from 4.0.0 on), the suite and the
+  tools: (C) 2026 by Steffen Frey.
 - PHost combat (PCC2ng): Stefan Reuther & contributors; VPA-Linux: Pablo Romano Gómez.
 - 64-bit rewrite 2026 (VPA64, Randmax64, VPA64 Suite, extension for
   planets.nu): Steffen Frey and Claude.ai.

@@ -1,3 +1,7 @@
+{ VPA64 - 64-bit rewrite 2026: (C) 2026 by Steffen Frey.
+  This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+  If a copy of the MPL was not distributed with this file, You can obtain one at
+  https://mozilla.org/MPL/2.0/. }
 {$V-}{$I-}{$PACKRECORDS 1}
 unit HullHelp;
 { VPA64 4.1.52: a short help for each special function of a hull (the blue

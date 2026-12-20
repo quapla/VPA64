@@ -1,3 +1,4 @@
+{ Randgen64: 64-bit port and changes (C) 2026 by Steffen Frey (GPL version 2, like this file). }
 { RANDGEN64 - generates and updates the planet orders in RANDMAX.INI
 
   This file is protected by the GPL (version 2), see COPYING / licence.txt.

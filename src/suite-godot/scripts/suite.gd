@@ -1,3 +1,7 @@
+# VPA64 Suite (C) 2026 by Steffen Frey.
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+# If a copy of the MPL was not distributed with this file, You can obtain one at
+# https://mozilla.org/MPL/2.0/.
 extends Node
 ## The suite's data: VPA64SUITE.INI, the games and the paths - the same file
 ## and the same meaning as in the console suite, so both can be used side by
