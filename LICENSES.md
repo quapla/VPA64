@@ -5,7 +5,7 @@ The package is published under the **Mozilla Public License 2.0** (file
 
 **Rewrite (C) 2026 by Steffen Frey (Quapla).** Every file of the rewrite that
 was written or changed carries this notice; under the MPL 2.0 (section 3.4) it
-must not be removed or altered. Since [VPA 3.61e](https://sourceforge.net/projects/vpa/files/VPA/VPA%203.61e/) (2003-06-19) Steffen
+must not be removed or altered. Since [VPA 3.64 beta1](https://sourceforge.net/projects/vpa/files/VPA/VPA%203.64%20beta1/) (2011-03-20) Steffen
 Frey (Quapla) has maintained and developed VPA; VPA64 continues that work.
 
 | Part | License | Notes |

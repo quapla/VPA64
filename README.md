@@ -926,7 +926,7 @@ What changed in VPA64 itself, newest first. All details are in
 
 - **Rewrite (C) 2026 by Steffen Frey (Quapla)** – VPA64, Randmax64, VPA64
   Suite, extension for planets.nu. Steffen Frey (Quapla) has maintained and
-  developed VPA since [VPA 3.61e](https://sourceforge.net/projects/vpa/files/VPA/VPA%203.61e/) of 2003-06-19.
+  developed VPA since [VPA 3.64 beta1](https://sourceforge.net/projects/vpa/files/VPA/VPA%203.64%20beta1/) of 2011-03-20.
 - VPA: (c) 1993-98 Alex V. Ivlev, 2002-23 VPA Team.
 - Randmax: Steffen Pietsch and Thomas Voigt; V3.4 for planets.nu: Quapla.
 - Randgen: Thomas Voigt, V1.4.11 Hantig Dacian.

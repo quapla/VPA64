@@ -8,7 +8,7 @@ The full text is the file LICENSE at the top of the repository / package.
 
 Rewrite (C) 2026 by Steffen Frey (Quapla). Each changed or new file carries
 this notice. Steffen Frey (Quapla) has maintained and developed VPA since
-VPA 3.61e (2003-06-19).
+VPA 3.64 beta1 (2011-03-20).
 
 Origin: VPA (VGA Planets Assistant) 3.83a, (c) Alex V. Ivlev and the VPA
 team, published under the Mozilla Public License 1.1

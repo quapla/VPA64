@@ -929,7 +929,7 @@ alles in `vpa64\LIESMICH.txt`.
 
 - **Rewrite (C) 2026 by Steffen Frey (Quapla)** – VPA64, Randmax64, VPA64
   Suite, Erweiterung für planets.nu. Steffen Frey (Quapla) betreut und
-  entwickelt VPA seit [VPA 3.61e](https://sourceforge.net/projects/vpa/files/VPA/VPA%203.61e/) vom 19.06.2003.
+  entwickelt VPA seit [VPA 3.64 beta1](https://sourceforge.net/projects/vpa/files/VPA/VPA%203.64%20beta1/) vom 20.03.2011.
 - VPA: (c) 1993-98 Alex V. Ivlev, 2002-23 VPA Team.
 - Randmax: Steffen Pietsch und Thomas Voigt; V3.4 für planets.nu: Quapla.
 - Randgen: Thomas Voigt, V1.4.11 Hantig Dacian.
