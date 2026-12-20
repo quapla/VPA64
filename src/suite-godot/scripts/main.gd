@@ -40,6 +40,7 @@ var progress: ProgressBar
 var status_label: Label
 var log_view: RichTextLabel
 var hint_label: Label
+var helps_btn: Button = null           ## 0.55
 var extra_btn: Dictionary = {}       ## 0.52: the extra buttons by key
 var last_output: String = ""         ## 0.53: what the last program of run() printed
 
@@ -126,7 +127,7 @@ func _button(text: String, cb: Callable, color: Color = Color(0, 0, 0, 0)) -> Bu
 
 func _build() -> void:
 	for c in get_children():
-		if c != overlay:
+		if c != overlay and not (c is Window):		# 0.55: open menus and dialogs stay (the server check rebuilds the page)
 			c.queue_free()
 	var bg := ColorRect.new()
 	bg.color = C_BG
@@ -185,6 +186,7 @@ func _build() -> void:
 	var row3 := HBoxContainer.new()
 	sv.add_child(row3)
 	var hf := _button(L.t("Hilfen …", "Help files …"), _helps_menu)
+	helps_btn = hf
 	hf.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row3.add_child(hf)
 	var lb := _button(L.t("Language: English", "Sprache: Deutsch"), _toggle_lang)
@@ -1219,6 +1221,22 @@ func _copy_access(from_g: Dictionary, to_g: Dictionary) -> bool:
 	return true
 
 
+## 0.55: a menu right below its button (above it when the window has no room below)
+func _popup_below(m: PopupMenu, b) -> void:
+	if b == null or not is_instance_valid(b):
+		m.popup_centered()
+		return
+	m.reset_size()
+	var r: Rect2 = b.get_global_rect()
+	var sz := m.get_contents_minimum_size()
+	var win := get_viewport().get_visible_rect().size
+	var y := r.position.y + r.size.y + 2
+	if y + sz.y > win.y:
+		y = r.position.y - sz.y - 2
+	var x := clampf(r.position.x, 0, max(0.0, win.x - sz.x))
+	m.popup(Rect2i(Vector2i(int(x), int(y)), Vector2i(int(max(sz.x, r.size.x)), int(sz.y))))
+
+
 func _vpa_settings_menu(g: Dictionary) -> void:
 	var m := PopupMenu.new()
 	m.theme = theme
@@ -1226,6 +1244,7 @@ func _vpa_settings_menu(g: Dictionary) -> void:
 	var files := [[vdir.path_join("VPA64.INI"), "VPA64.INI.cat", L.t("VPA64.INI – für alle Spiele", "VPA64.INI – for all games")],
 		[Suite.game_path(g).path_join("VPA64ADDON.INI"), "VPA64ADDON.INI.cat", L.t("VPA64ADDON.INI – Zusätze dieses Spiels", "VPA64ADDON.INI – add-ons of this game")],
 		[Suite.game_path(g).path_join("VPA64CM%d.INI" % g["player"]), "VPA64CM.INI.cat", L.t("Liste der häufigen Fehler (Umschalt-F11)", "list of common mistakes (Shift-F11)")]]
+	m.add_separator(L.t("Welche Einstellungen?", "Which settings?"))	# 0.55
 	for i in files.size():
 		m.add_item(files[i][2], i)
 	add_child(m)
@@ -1236,7 +1255,7 @@ func _vpa_settings_menu(g: Dictionary) -> void:
 		else:
 			_open_settings(f[0], f[1], "")
 		m.queue_free())
-	m.popup_centered()
+	_popup_below(m, extra_btn.get("vpa_settings", null))
 
 
 # 0.53: the collection of help files - Alt-F1 of VPA moved into the suite.
@@ -1269,7 +1288,7 @@ func _helps_menu() -> void:
 		elif id >= 0 and id < list.size():
 			_open_help(list[id]))
 	m.close_requested.connect(m.queue_free)
-	m.popup_centered()
+	_popup_below(m, helps_btn)		# 0.55
 
 
 func _open_help(h: Dictionary) -> void:

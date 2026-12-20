@@ -1,4 +1,4 @@
-# VPA64 Suite 0.41 · window suite 0.54
+# VPA64 Suite 0.41 · window suite 0.55
 
 **Play your planets.nu games on your own Windows PC – with VPA64, the
 classic VGA Planets Assistant in a new 64-bit version.**
