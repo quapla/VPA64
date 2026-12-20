@@ -1,4 +1,4 @@
-# VPA64 Suite 0.40 · window suite 0.53
+# VPA64 Suite 0.41 · window suite 0.54
 
 **Play your planets.nu games on your own Windows PC – with VPA64, the
 classic VGA Planets Assistant in a new 64-bit version.**
@@ -370,6 +370,12 @@ VPA64 does not start without it. Your own RESOURCE.PLN can replace it.
 | planets.nu (`NU`) | `c2nu.pl unpack <game number>` | `c2nu.pl maketurn` | Perl |
 | PlanetsCentral (`PCC`) | `c2connect.pl rst <path> <player>` | `c2connect.pl trn <player>` | Perl |
 | Result file (`FILE`) | RST from an inbox folder | TRN into an outbox folder | – |
+
+With PlanetsCentral the "game number" is the game's path on the server, e.g.
+`u/quapla/northstar20` (as "Game list from server" shows it). If only the number
+or the name is there, the suite looks the path up at the first fetch and stores
+it. For result files, `Up-Down` in the main folder is the default in and out
+folder; it is created when needed.
 
 
 ### Where VPA64 looks for files

@@ -525,11 +525,17 @@ func do_fetch(g: Dictionary) -> bool:
 		rc = await run(gd, Suite.exe_path(Suite.perl), [Suite.abs_path(Suite.c2nu), "--dropmines=0", "unpack", g["hostid"]], label)
 	elif g["host"] == "PCC":
 		var args := [Suite.abs_path(Suite.c2connect), "rst"]
-		if g["hostid"] != "":
-			args += [g["hostid"], str(g["player"])]
+		var path := await _pcc_path(g)		# 0.54: the server path, not the game's name
+		if path == "":
+			return false
+		args += [path, str(g["player"])]
 		rc = await run(gd, Suite.exe_path(Suite.perl), args, label)
+		if rc == 0 and last_output.find("Result downloaded successfully") < 0:
+			rc = 1
 	else:
-		var src := Suite.abs_path(g["inbox"]).path_join(g["rst_file"])
+		var inb: String = g["inbox"] if str(g["inbox"]) != "" else "Up-Down"		# 0.54: like VGAPSUIT.BAT
+		DirAccess.make_dir_recursive_absolute(Suite.abs_path(inb))
+		var src := Suite.abs_path(inb).path_join(g["rst_file"])
 		if not FileAccess.file_exists(src):
 			log_add(L.t("FEHLER: %s nicht gefunden", "ERROR: %s not found") % src, C_RED)
 			rc = -1
@@ -553,6 +559,46 @@ func do_fetch(g: Dictionary) -> bool:
 	else:
 		log_add(L.t("Geholt.", "Fetched."), C_OK)
 	return true
+
+
+## 0.54: PlanetsCentral wants the game's path on the server (e.g. u/quapla/northstar20), as
+## "c2connect.pl list" shows it. HostId may hold the game number or the name: then the path is
+## looked up in the list once and stored as HostId.
+func _pcc_path(g: Dictionary) -> String:
+	var id := str(g["hostid"]).strip_edges()
+	if id.find("/") >= 0:
+		return id
+	var gd := Suite.game_path(g)
+	var rc := await run(gd, Suite.exe_path(Suite.perl), [Suite.abs_path(Suite.c2connect), "list"], L.t("Suche den Spielpfad bei PlanetsCentral …", "Looking up the game path at PlanetsCentral …"))
+	var found := ""
+	if rc == 0:
+		for line in last_output.split("\n"):
+			var l := line.strip_edges()
+			if l == "" or l.begins_with("Game ") or l.begins_with("---"):
+				continue
+			var parts := l.split(" ", false)
+			var nr := ""
+			var p := ""
+			if parts.size() >= 2 and parts[0].is_valid_int():
+				nr = parts[0]
+				p = parts[1]
+			elif parts.size() >= 1:
+				p = parts[0]
+			if p.find("/") < 0:
+				continue
+			var rest := l.substr(l.find(p) + p.length()).strip_edges()
+			if (id != "" and (nr == id or p.get_file().to_lower() == id.to_lower() or rest.to_lower().begins_with(id.to_lower()))) \
+					or (id == "" and found == ""):
+				found = p
+				break
+	if found == "":
+		log_add(L.t("Spielpfad bei PlanetsCentral nicht gefunden für „%s“. Unter „Spiel-Einstellungen“ bei der Spielnummer den Pfad aus der Liste oben eintragen (z. B. u/name/spiel).", "Game path at PlanetsCentral not found for “%s”. In “Game settings” enter the path from the list above as game number (e.g. u/name/game).") % id, C_RED)
+		return ""
+	g["hostid"] = found
+	Suite.ini.put("Game%d" % g["n"], "HostId", found)
+	Suite.ini.save()
+	log_add(L.t("Spielpfad bei PlanetsCentral: %s (gespeichert)", "Game path at PlanetsCentral: %s (stored)") % found, C_OK)
+	return found
 
 
 func do_players(g: Dictionary, force: bool) -> void:
@@ -679,7 +725,8 @@ func do_upload(g: Dictionary) -> bool:
 		rc = await run(gd, Suite.exe_path(Suite.perl), [Suite.abs_path(Suite.c2connect), "trn", str(g["player"])], label)
 	else:
 		var trn := gd.path_join("PLAYER%d.TRN" % g["player"])
-		var dst := Suite.abs_path(g["outbox"]).path_join("player%d.trn" % g["player"])
+		var outb: String = g["outbox"] if str(g["outbox"]) != "" else "Up-Down"		# 0.54
+		var dst := Suite.abs_path(outb).path_join("player%d.trn" % g["player"])
 		if not FileAccess.file_exists(trn):
 			log_add(L.t("FEHLER: keine TRN-Datei – erst mit VPA64 spielen und speichern.", "ERROR: no TRN file – play and save with VPA64 first."), C_RED)
 			rc = -1

@@ -48,7 +48,7 @@ use IO::Socket::INET;
 use IO::Socket::SSL;
 use bytes;              # without this, perl 5.6.1 doesn't correctly read Unicode stuff
 
-my $VERSION = "0.3.7-vpa64.2";
+my $VERSION = "0.3.7-vpa64.3";
 
 # Initialisation
 stateSet('api', 'https://planetscentral.com');
@@ -224,6 +224,13 @@ sub doDownloadResult {
         print "Result downloaded successfully.\n";
     } else {
         print "++ Result download failed. ++\n";
+        # VPA64: tell why and end with exit code 1, so that the suite does not report "fetched"
+        if ($reply->{STATUS} == 302 || $reply->{STATUS} == 403 || $reply->{STATUS} == 404) {
+            print "The server does not have $rstName under '$gamePath' for this login.\n";
+            print "Check the game path ('list' shows it, e.g. u/USER/GAME) and the login.\n";
+        }
+        stateSave();
+        exit 1;
     }
 }
 

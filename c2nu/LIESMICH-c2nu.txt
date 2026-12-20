@@ -1,6 +1,14 @@
-c2nu.pl 0.4.37 und c2connect.pl 0.3.7-vpa64.2 fuer VPA64
-=========================================================
+c2nu.pl 0.4.39 und c2connect.pl 0.3.7-vpa64.3 fuer VPA64
+==========================================================
 Stand: 20.12.2026
+
+Neu in c2connect.pl 0.3.7-vpa64.3
+---------------------------------
+- "rst": klappt das Herunterladen nicht, endet das Skript mit Code 1 und
+  sagt, dass der Spielpfad (wie "list" ihn zeigt, z. B. u/NAME/SPIEL) oder
+  die Anmeldung nicht stimmt. Die Suite meldet dann nicht mehr "Geholt".
+  Die Suite (0.41/0.54) sucht den Pfad selbst aus "list", wenn bei der
+  Spielnummer nur Nummer oder Name steht, und speichert ihn.
 
 Neu in c2connect.pl 0.3.7-vpa64.2
 ---------------------------------

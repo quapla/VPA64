@@ -1,8 +1,16 @@
 German version: LIESMICH-c2nu.txt
 
-c2nu.pl 0.4.37 and c2connect.pl 0.3.7-vpa64.2 for VPA64
+c2nu.pl 0.4.39 and c2connect.pl 0.3.7-vpa64.3 for VPA64
 =======================================================
 As of: 20.12.2026
+
+New in c2connect.pl 0.3.7-vpa64.3
+---------------------------------
+- "rst": if the download fails, the script ends with code 1 and says that
+  the game path (as "list" shows it, e.g. u/NAME/GAME) or the login is
+  wrong. The suite no longer reports "Fetched" then. The suite (0.41/0.54)
+  looks the path up in "list" itself when the game number holds only the
+  number or the name, and stores it.
 
 New in c2connect.pl 0.3.7-vpa64.2
 ---------------------------------

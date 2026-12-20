@@ -1,15 +1,23 @@
 --- c2connect.pl.orig
 +++ c2connect.pl
-@@ -48,7 +48,7 @@
+@@ -31,7 +31,6 @@
+ #  - list games using 'c2connect list'
+ #  - download RST using 'c2connect rst PATH PLAYER', where PATH is the
+ #    directory on the server ('u/youruser/...').
+-#    download RST using 'c2connect rst GAMENUMBER' (takes path and player from ini)																				   
+ #  - upload TRN using 'c2connect trn'
+ #
+ #  Limitations:
+@@ -49,7 +48,7 @@
  use IO::Socket::SSL;
  use bytes;              # without this, perl 5.6.1 doesn't correctly read Unicode stuff
  
 -my $VERSION = "0.3.7";
-+my $VERSION = "0.3.7-vpa64.2";
++my $VERSION = "0.3.7-vpa64.3";
  
  # Initialisation
  stateSet('api', 'https://planetscentral.com');
-@@ -136,6 +136,10 @@
+@@ -137,6 +136,10 @@
          foreach (sort keys %$parsedReply) {
              printf "%-20s %s\n", $_, $parsedReply->{$_};
          }
@@ -20,7 +28,101 @@
      }
  }
  
-@@ -450,8 +454,15 @@
+@@ -165,10 +168,6 @@
+             print "--------  ----------------------------------------  --------------------  ---------------  --------------------\n" if $needHeader;
+             printf "%8s  %-40s  %-20s  %-15s  %s\n", $gameNr, $path, $gameName, join(' ', @races), $type;
+             $needHeader = 0;
+-			stateSet("Name-$gameNr", $gameName);
+-			stateSet("Race-$gameNr", @races);
+-			stateSet("Path-$gameNr", $path);
+-			stateSet("Type-$gameNr", $type);
+         }
+     } else {
+         print "++ Unable to obtain game list ++\n";
+@@ -192,40 +191,28 @@
+             } elsif (!defined($player)) {
+                 $player = $_;
+             } else {
+-				die "Need two parameters, game path + player number\nOr one parameter Gamenumber\n";
++                die "rst: need zero or two parameters, game path + player number\n";
+             }
+         }
+     }
+-	
+-	if (!defined($gamePath) && !defined($player)) {
++    if (!defined($gamePath)) {
+         $gamePath = stateGet('gamepath');
+-	 
+-							
+-		$player = stateGet('player');
+-	 
+-								 
+-																	 
+-    }
+-	if (defined($gamePath) && !defined($player)) {
+-		# One Parameter set: Gamenumber in VAR $gamePath
+-		$player = stateGet("Race-$gamePath");
+-		$gamePath = stateGet("Path-$gamePath");
+-	}
+-    if (defined($gamePath) && defined($player)) {
+-		stateSet('gamepath', $gamePath);
+-		stateSet('player', $player); 
+-	} else {
+-		die "Need two parameters, game path + player number\nOr one parameter Gamenumber\n";
+-	}
+-	 
++    }
++    if (!defined($player)) {
++        $player = stateGet('player');
++    }
++    if (!$gamePath || !$player) {
++        die "rst1: need two parameters, game path + player number\n";
++    }
++    stateSet('gamepath', $gamePath);
++    stateSet('player', $player);
+ 
+     # For now, there is no "get file" API, but the regular file download entrypoint can be "abused".
+     # However, it does not expect the leading 'u/'.
+     $gamePath =~ s|^u/||;
+ 
+     print "Getting result...\n";
+-    my $rstName = "player$player.rst";
+-	my $utilName = "util$player.dat";
++    my $rstName = 'player'.$player.'.rst';
+     my $params = httpBuildQuery(api_token => stateGet('apikey'));
+     my $reply = httpCall("GET /file.cgi/$gamePath/$rstName?$params HTTP/1.0\n", '');
+ 
+@@ -234,20 +221,17 @@
+         binmode RST;
+         print RST $reply->{BODY};
+         close RST;
+-        print "$rstName downloaded successfully.\n";
++        print "Result downloaded successfully.\n";
+     } else {
+-        print "++ $rstName download failed. ++\n";
++        print "++ Result download failed. ++\n";
++        # VPA64: tell why and end with exit code 1, so that the suite does not report "fetched"
++        if ($reply->{STATUS} == 302 || $reply->{STATUS} == 403 || $reply->{STATUS} == 404) {
++            print "The server does not have $rstName under '$gamePath' for this login.\n";
++            print "Check the game path ('list' shows it, e.g. u/USER/GAME) and the login.\n";
++        }
++        stateSave();
++        exit 1;
+     }
+-	$reply = httpCall("GET /file.cgi/$gamePath/$utilName?$params HTTP/1.0\n", '');
+-	if ($reply->{STATUS} == 200) {
+-		open RST, '>', $utilName or die "$utilName: $!\n";
+-		binmode RST;
+-		print RST $reply->{BODY};
+-		close RST;
+-		print "$utilName downloaded successfully.\n";
+-	} else {
+-		print "++ $utilName download failed. ++\n";
+-	}
+ }
+ 
+ ######################################################################
+@@ -477,8 +461,15 @@
      $sock->autoflush(1);
      if ($ssl) {
          $raw_socket = $sock;
@@ -38,7 +140,7 @@
      }
  
      #print "\033[36m$head$body\033[0m\n";
-@@ -496,19 +507,33 @@
+@@ -523,19 +514,33 @@
      # Body might be compressed; decompress it [as of 2023, not relevant for PCc, but eventually planned for large replies]
      if (exists $reply{'content-encoding'} && lc($reply{'content-encoding'}) eq 'gzip') {
          print "Decompressing result...\n";

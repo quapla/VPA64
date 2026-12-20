@@ -19,7 +19,7 @@ program VPA64Suite;
 uses {$ifdef windows}Windows, ShellApi,{$endif} SysUtils, StrUtils, Classes, IniFiles, DateUtils, zipper, Process, SuiteLang, SuiteView, SuiteEdit, SuiteCon;
 
 const
-  SuiteVersion = '0.40';
+  SuiteVersion = '0.41';
   IniName      = 'VPA64SUITE.INI';
 
 type
@@ -675,8 +675,60 @@ procedure FetchPlayers (const g:TGame; force:boolean);
       WriteLn(T('HINWEIS: Die Spielerprofile liessen sich nicht holen - mit [I] nochmal versuchen.','NOTE: The player profiles could not be fetched - try again with [I].'));
   end;
 
+function RunCapture (const workdir, exe:string; const args:array of string; out text:string) : boolean; forward;
+
+{ 0.41: PlanetsCentral wants the game's path on the server (e.g. u/quapla/northstar20),
+  as "c2connect.pl list" shows it.  HostId may hold the game number or the name: then
+  the path is looked up once and stored as HostId.  '' = not found }
+function PccPath (n:integer; var g:TGame) : string;
+  var text, l, nr, p, rest, id : string;
+      sl : TStringList;
+      i, k : integer;
+  begin
+    PccPath:='';
+    id:=Trim(g.HostId);
+    if Pos('/',id)>0 then begin PccPath:=id; Exit end;
+    WriteLn(T('Suche den Spielpfad bei PlanetsCentral ...','Looking up the game path at PlanetsCentral ...'));
+    if not RunCapture(GamePath(g),ExePath(Perl),[AbsPath(C2connect),'list'],text) then text:='';
+    WriteLn(text);
+    sl:=TStringList.Create;
+    try
+      sl.Text:=text;
+      for i:=0 to sl.Count-1 do
+      begin
+        l:=Trim(sl[i]);
+        if (l='') or (Copy(l,1,5)='Game ') or (Copy(l,1,3)='---') then Continue;
+        nr:=''; p:='';
+        k:=Pos(' ',l);
+        if (k>0) and (StrToIntDef(Copy(l,1,k-1),-1)>=0) then
+        begin
+          nr:=Copy(l,1,k-1); rest:=Trim(Copy(l,k+1,MaxInt));
+        end
+        else rest:=l;
+        k:=Pos(' ',rest);
+        if k>0 then begin p:=Copy(rest,1,k-1); rest:=Trim(Copy(rest,k+1,MaxInt)) end
+               else begin p:=rest; rest:='' end;
+        if Pos('/',p)=0 then Continue;
+        if (id='') or (nr=id) or SameText(ExtractFileName(StringReplace(p,'/','\',[rfReplaceAll])),id)
+           or AnsiStartsText(id,rest) then
+        begin
+          g.HostId:=p;
+          SaveGame(n,g);
+          WriteLn(T('Spielpfad bei PlanetsCentral: ','Game path at PlanetsCentral: '),p,T(' (gespeichert)',' (stored)'));
+          PccPath:=p;
+          Exit;
+        end;
+      end;
+    finally
+      sl.Free;
+    end;
+    WriteLn(T('FEHLER: Spielpfad bei PlanetsCentral nicht gefunden fuer "','ERROR: game path at PlanetsCentral not found for "'),id,
+            T('". Bitte im Spielmenue [E] den Pfad aus der Liste oben als Spielnummer eintragen (z. B. u/name/spiel).',
+              '". Please enter the path from the list above as game number in the game menu [E] (e.g. u/name/game).'));
+  end;
+
 function Fetch (n:integer; var g:TGame) : boolean;
-  var gd, src, before : string;
+  var gd, src, before, path, text, inb : string;
       rc : integer;
   begin
     Fetch:=False;
@@ -688,12 +740,18 @@ function Fetch (n:integer; var g:TGame) : boolean;
       rc:=Run(gd,ExePath(Perl),[AbsPath(C2nu),'--dropmines=0','unpack',g.HostId])
     else if g.Host='PCC' then
     begin
-      if g.HostId<>'' then rc:=Run(gd,ExePath(Perl),[AbsPath(C2connect),'rst',g.HostId,IntToStr(g.Player)])
-                      else rc:=Run(gd,ExePath(Perl),[AbsPath(C2connect),'rst']);
+      path:=PccPath(n,g);                { 0.41: the server path, not the game's name }
+      if path='' then Exit;
+      rc:=1;
+      if RunCapture(gd,ExePath(Perl),[AbsPath(C2connect),'rst',path,IntToStr(g.Player)],text) then rc:=0;
+      WriteLn(text);
+      if Pos('Result downloaded successfully',text)=0 then rc:=1;
       WriteLn(T('Die RST-Datei packt VPA64 beim Start selbst aus.','VPA64 unpacks the RST file itself when it starts.'));
     end
     else begin                          { FILE: RST from the inbox folder }
-      src:=IncludeTrailingPathDelimiter(AbsPath(g.Inbox))+g.RstFile;
+      inb:=g.Inbox; if inb='' then inb:='Up-Down';     { 0.41: like VGAPSUIT.BAT, created when missing }
+      if not DryRun then ForceDirectories(AbsPath(inb));
+      src:=IncludeTrailingPathDelimiter(AbsPath(inb))+g.RstFile;
       WriteLn(T('Kopiere ','Copying '),src,T(' nach ',' to '),gd);
       rc:=0;
       if not DryRun then
@@ -931,14 +989,15 @@ function Upload (n:integer; var g:TGame) : boolean;
     else if g.Host='PCC' then rc:=Run(gd,ExePath(Perl),[AbsPath(C2connect),'trn',IntToStr(g.Player)])
     else begin
       trn:=IncludeTrailingPathDelimiter(gd)+'PLAYER'+IntToStr(g.Player)+'.TRN';
-      dst:=IncludeTrailingPathDelimiter(AbsPath(g.Outbox))+'player'+IntToStr(g.Player)+'.trn';
+      if g.Outbox='' then dst:=IncludeTrailingPathDelimiter(AbsPath('Up-Down'))+'player'+IntToStr(g.Player)+'.trn'   { 0.41 }
+      else dst:=IncludeTrailingPathDelimiter(AbsPath(g.Outbox))+'player'+IntToStr(g.Player)+'.trn';
       WriteLn(T('Kopiere ','Copying '),trn,T(' nach ',' to '),dst);
       rc:=0;
       if not DryRun then
       begin
         if not FileExists(trn) then begin WriteLn(T('FEHLER: keine TRN-Datei - erst mit VPA64 spielen und speichern','ERROR: no TRN file - play and save with VPA64 first')); rc:=-1 end
         else begin
-          ForceDirectories(AbsPath(g.Outbox));
+          ForceDirectories(ExtractFileDir(dst));   { 0.41 }
           CopyFileSimple(trn,dst);
         end;
       end;
