@@ -1095,6 +1095,54 @@ procedure ReadConfig1;
     ReadMIT;
   end;
 
+{ 4.1.85: [SLOTS] of VPA64NU.INI (c2nu.pl 0.4.45): number of a player = his race, when they differ.
+  The values that belong to a race go along. }
+procedure NuSlots;
+  var t        : text;
+      l        : string;
+      n,r,p,c  : int;
+      fm       : byte;
+      on       : boolean;
+  procedure CopyR (var a:IArr11);
+    begin a[n]:=a[r] end;
+  begin
+    if IOResult<>0 then ;
+    fm:=FileMode; FileMode:=0;
+    Assign(t,addir+'VPA64NU.INI'); Reset(t);
+    FileMode:=fm;
+    if IOResult<>0 then Exit;
+    on:=No;
+    while not Eof(t) do
+    begin
+      ReadLn(t,l);
+      if IOResult<>0 then Break;
+      if (l<>'') and (l[1]='[') then
+      begin
+        if on then Break;
+        on:=Copy(l,1,7)='[SLOTS]';
+        Continue;
+      end;
+      if not on or (l='') or (l[1]=';') then Continue;
+      p:=Pos(';',l); if p>0 then l:=Copy(l,1,p-1);
+      p:=Pos('=',l); if p<2 then Continue;
+      while (l<>'') and (l[Length(l)]=' ') do Delete(l,Length(l),1);
+      Val(Copy(l,p+2,3),r,c); if c<>0 then Continue;
+      l:=Copy(l,1,p-1);
+      while (l<>'') and (l[Length(l)]=' ') do Delete(l,Length(l),1);
+      Val(l,n,c); if c<>0 then Continue;
+      if (n<1) or (n>11) or (r<1) or (r>12) then Continue;
+      Race[n]:=r;
+      if r<=11 then
+      begin
+        CopyR(TaxRate); CopyR(TaxCRate); CopyR(TaxNRate); CopyR(TaxNBound); CopyR(MinRate); CopyR(FreeFighters);
+        CopyR(GroundKillFactor); CopyR(GroundDefenseFactor); CopyR(FighterSweepRange); CopyR(FighterSweepRate);
+        CopyR(UnitsPerTorpRate); CopyR(CloneCost); CopyR(ExtraFighterBays);
+      end;
+    end;
+    Close(t);
+    if IOResult<>0 then ;
+  end;
+
 procedure ReadConfig2 (RWMode:boolean);
   begin
     InitCombatCfgDefaults;              {4.1.71: PHost combat defaults, pconfig.src overrides them}
@@ -1104,6 +1152,7 @@ procedure ReadConfig2 (RWMode:boolean);
       if (not ReadConfigFile(addir+HCONFIG_INI,sConfig)) and RWMode then WriteHConfig;
       if (not ReadConfigFile(addir+RACES_INI,sRace)) and RWMode then WriteRConfig;
     end;
+    if Addon.NU then NuSlots;                         {4.1.85}
     if PHOST and not Addon.NU then PHostFinal73;      {4.1.73: dependant defaults, own player's values}
     if not IsESBonus then ESBonus:=0;
     if GravityRange<=0 then Gravity:=No;

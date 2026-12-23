@@ -1,6 +1,6 @@
 German version: LIESMICH.txt
 
-VPA64 4.1.84 - VPA for Windows (64-bit), interim release towards version 4.0
+VPA64 4.1.85 - VPA for Windows (64-bit), interim release towards version 4.0
 ============================================================================
 As of: 23.12.2026. Based on the source code SRC_VPA.zip (version 3.83a),
 compiled with Free Pascal 3.2.2 for Windows 64-bit.
@@ -10,7 +10,7 @@ Start
        vpa64.exe 1 HS541612
 from the command prompt. VPA64.MSG, VPA64.HLP, DISTTABL.DAT, VPA64.INI
 and RESOURCE.PLN must be reachable.
-The first line in the window always shows the version: "-= VPA64 4.1.84 - ...".
+The first line in the window always shows the version: "-= VPA64 4.1.85 - ...".
 If it shows something else (e.g. "VGA Planets Assistant 3.83a"), an older
 vpa.exe/winvpa.exe is still running.
 
@@ -19,11 +19,20 @@ PLEASE CONTINUE TESTING WITH A COPY OF THE GAME DIRECTORY.
   in particular not the WinPlan format (with REG.KEY).
 - Tested under Wine, not on a real Windows.
 
+New in 4.1.85
+-------------
+New features go into a modern port (Godot) for Windows and Linux; other systems may follow
+later if there is demand. Important corrections are still possible here.
+
+- planets.nu, a race that plays more than once (custom games): the second player of a race was taken for
+  the first, so his ships looked like your own and his scores replaced yours. Now every player has a number and a
+  name of his own, e.g. "The Feds 2", with the rules of his race. Ships, planets, mines, fights, scores,
+  messages, primary enemy and diplomacy keep them apart, also when uploading.
+- It needs c2nu.pl 0.4.45 (included) and works from the next turn fetched. Turns that are already in the
+  database stay as they were. Up to 11 players; more cannot be told apart, c2nu says so.
+
 New in 4.1.84
 -------------
-4.1.84 is the last version of VPA64 for Windows. Development goes on in a modern port
-(Godot) for Windows and Linux; other systems may follow later if there is demand.
-
 - Alt-Shift-E: escape over two turns (planets.nu). Shows only those escape points from which warp 9
   brings you into the warp well of a planet next turn, while an interceptor beside you cannot reach that well. A
   line leads to the planet. Enter sets waypoint and warp 9, Alt-E again brings both back.

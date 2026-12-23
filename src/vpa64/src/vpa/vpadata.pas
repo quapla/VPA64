@@ -29,7 +29,7 @@ const   NUM_SHIPS    = 2047;  {4.0: was 999; 2047 is the most the lock word (Loc
           Version = '3.83*';
        {$ELSE}
           NUM_PLANETS = 2047;      {4.0: was 500}
-          Version = '4.1.84';
+          Version = '4.1.85';
        {$ENDIF}
 
 
@@ -1199,6 +1199,7 @@ const   pDetectMineRange  : IArr11 = (200,200,200,200,200,200,200,200,200,200,20
         TowStrengthEngineScale    : IArr11 = (1,1,1,1,1,1,1,1,1,1,1);
         TowStrengthDistanceScale  : IArr11 = (19,19,19,19,19,19,19,19,19,19,19);
 function  PlCfg (const a:IArr11; sc:longint; pl:int) : longint;   {4.1.73}
+function  NuR (o:int) : int;                                     {4.1.85: planets.nu: race of player o; other hosts: o as before}
 function  PlOwn (const a:IArr11) : longint;                       {4.1.73: value of the own player}
 
 { 4.1.73 (a2): battle order (PCC2ng game/battleorderrule.cpp, derived from PCC2ng
@@ -5537,6 +5538,13 @@ procedure StartLog (const what:string);
 function PlCfg (const a:IArr11; sc:longint; pl:int) : longint;
   begin
     if PHOST and not Addon.NU and (pl>=1) and (pl<=11) then PlCfg:=a[pl] else PlCfg:=sc;
+  end;
+
+{ 4.1.85: planets.nu can have a race more than once: the number of a player is no longer his race.
+  THost and PHost: unchanged, the number itself. }
+function NuR (o:int) : int;
+  begin
+    if Addon.NU and (o>=1) and (o<=NUM_RACES) then NuR:=Race[o] else NuR:=o;
   end;
 
 function PlOwn (const a:IArr11) : longint;

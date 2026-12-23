@@ -280,7 +280,7 @@ function BaseMaxCOLonPlanet ( var  in_ :MyPlanet):double;
   var BaseMaxCOLonPlanet_ :double; tmp:double;
 begin
   tmp:=100-in_.TEMP;
-  if ((cfg_CrystalsLikeDesert=1 )AND  (in_.OWNER  = 7)) then begin
+  if ((cfg_CrystalsLikeDesert=1 )AND  (NuR(trunc(in_.OWNER))=7)) then begin
     if (phost and (cfg_CrystalSinTempBehavior=1)) then begin
       if (tmp>84) then
         BaseMaxCOLonPlanet_ := 300+cfg_MaxColTempSlope *in_.TEMP
@@ -289,7 +289,7 @@ begin
     end else
       BaseMaxCOLonPlanet_ := MAX (100000*in_.TEMP ,100);
   end  else     begin
-    if ((in_.OWNER = 10) AND (tmp<20)) then BaseMaxCOLonPlanet_ := 9000000;
+    if ((NuR(trunc(in_.OWNER))=10) AND (tmp<20)) then BaseMaxCOLonPlanet_ := 9000000;
     if (tmp>84) then begin
       if phost then BaseMaxCOLonPlanet_ := 300+cfg_MaxColTempSlope *in_.TEMP
                else  BaseMaxCOLonPlanet_ := trunc((20099.9-200.0*(100-in_.temp))/cfg_ClimateDeathRate)*100.0;
@@ -303,7 +303,7 @@ begin
                else BaseMaxCOLonPlanet_ := (sin((100-in_.temp)*3.14/100.0)*100000.0)*100.0;
       end;
     if (tmp>80) then
-    if ((in_.OWNER  = 4) OR  (in_.OWNER  =  9) OR (in_.OWNER  = 10)OR (in_.OWNER  =  11)) then
+    if ((NuR(trunc(in_.OWNER))=4) OR  (NuR(trunc(in_.OWNER))=9) OR (NuR(trunc(in_.OWNER))=10)OR (NuR(trunc(in_.OWNER))=11)) then
       BaseMaxCOLonPlanet_ := MAX (BaseMaxCOLonPlanet_ ,6000);
   end;
   {!   if (maxc<100/ClimateDeathRate-1) then maxc:=Trunc(99/ClimateDeathRate-1); Do not undertand this}
@@ -340,7 +340,7 @@ if ((in_.CHAPPY <70)OR  (in_.CLANS *100>= MaxCOL )) then
 COL_GROWTH_RATE := 0
 else
    begin
-  if ((cfg_CrystalsLikeDesert=1 )AND (in_.OWNER  = 7)) then
+  if ((cfg_CrystalsLikeDesert=1 )AND (NuR(trunc(in_.OWNER))=7)) then
      begin
     if (cfg_CrystalSinTempBehavior=1 ) then
        begin
@@ -404,7 +404,7 @@ function CHappyChange (var   in_: MyPlanet):double;
  TargetTemp ,TempDivisor ,CHAPPY :double;
 begin
 
-if ((in_ .OWNER  = 7) AND (cfg_CrystalsLikeDesert=1 )) then
+if ((NuR(trunc(in_.OWNER))=7) AND (cfg_CrystalsLikeDesert=1 )) then
    begin
   TargetTemp := 100;
   TempDivisor := 66;
@@ -428,7 +428,7 @@ var
 
 begin
 if trunc(in_.NATTYPE)<=0 then begin NHappyChange:=0; exit; end;
-if ((in_.OWNER  =  7)AND (cfg_CrystalsLikeDesert=1 )) then
+if ((NuR(trunc(in_.OWNER))=7)AND (cfg_CrystalsLikeDesert=1 )) then
    begin
   TargetTemp := 100;
   TempDivisor := 66;
@@ -628,7 +628,7 @@ write(trunc(next.CHAPPY),' R:');
   next.NATCLANS := max(0.0,next.NATCLANS-TRUNC (temp2 / 100.0));
 
 {Assimilation by BORG}
-  if (next.OWNER  = 6) then
+  if (NuR(trunc(next.OWNER))=6) then
     NativesAssimilation (Next ,Next );
   
 next.TURN := next.TURN +1;

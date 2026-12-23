@@ -1,8 +1,16 @@
 German version: LIESMICH-c2nu.txt
 
-c2nu.pl 0.4.44 and c2connect.pl 0.3.7-vpa64.3 for VPA64
+c2nu.pl 0.4.45 and c2connect.pl 0.3.7-vpa64.3 for VPA64
 =======================================================
 As of: 23.12.2026
+
+New in c2nu.pl 0.4.45
+---------------------
+- A race that plays more than once: every player gets a number of his own for
+  VPA64 (1..11). We and the first player of a race keep the race number, the
+  others get a free one. The table is in [SLOTS] of VPA64NU.INI, the names in
+  race.nm ("The Feds 2"). All files, VPA64PLAYERS.INI and the upload (primary
+  enemy, messages, diplomacy) use it. Games without such a race: unchanged.
 
 New in c2nu.pl 0.4.44
 ---------------------

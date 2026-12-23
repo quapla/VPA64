@@ -16,10 +16,10 @@ bottom line always shows the right keys.
 
 ---
 
-## Final version and outlook
+## Outlook
 
-**VPA64 4.1.84 is the last version of this Windows edition.** It stays available here and keeps working; new
-features and corrections go into its successor.
+VPA64 is complete as a Windows program. It stays available here, and important corrections are still possible;
+new features go into its successor.
 
 The successor is a modern port of VPA64 and the suite, built with the free game engine Godot. It is meant for
 Windows and **Linux** first and brings everything together in one program. Because Godot runs on many systems, it
@@ -402,11 +402,11 @@ LIESMICH.md, README.md    this guide, German and English
 TIPPS.md, TIPS.md         tips and tricks (German, English)
 help\                     explanations of all settings for the editor
 VPA64SUITE.INI.example    template of the settings (German: .beispiel)
-vpa64\                    VPA64 4.1.84 with help and message files
+vpa64\                    VPA64 4.1.85 with help and message files
 vpa64\FCODES.TXT          list of the special friendly codes (from PCC2, replaceable)
 perl\                     slimmed-down Strawberry Perl 5.40.2.2 for the two scripts
                           (separate ZIP VPA64-Suite-Perl-5.40.2.2.zip, unpack into the same folder)
-c2nu\                     c2nu.pl 0.4.44 (extended for VPA64), c2connect.pl 0.3.7 (unpacks without gzip)
+c2nu\                     c2nu.pl 0.4.45 (extended for VPA64), c2connect.pl 0.3.7 (unpacks without gzip)
 games\                    the game directories live here (not in the repository)
 src\suite\                source code of the manager
 src\suite-godot\          source code of the window suite (Godot 4.3)
@@ -467,6 +467,15 @@ The ZIP backups in `<game>\ARCH` are complete, i.e. including `c2nu.ini` or
 
 What changed in VPA64 itself, newest first. All details are in
 `vpa64\README.txt`.
+
+### 4.1.85 · c2nu 0.4.45
+
+- **planets.nu, a race that plays more than once** (custom games): the second player of a race was taken for
+  the first, so his ships looked like your own and his scores replaced yours. Now every player has a number and a
+  name of his own, e.g. "The Feds 2", with the rules of his race. Ships, planets, mines, fights, scores,
+  messages, primary enemy and diplomacy keep them apart, also when uploading.
+- It needs **c2nu.pl 0.4.45** (included) and works from the next turn fetched. Turns that are already in the
+  database stay as they were. Up to 11 players; more cannot be told apart, c2nu says so.
 
 ### 4.1.84
 

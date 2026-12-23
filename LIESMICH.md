@@ -16,10 +16,10 @@ die unterste Zeile zeigt immer die passenden Tasten.
 
 ---
 
-## Letzte Fassung und Ausblick
+## Ausblick
 
-**VPA64 4.1.84 ist die letzte Fassung dieser Windows-Ausgabe.** Sie bleibt hier verfügbar und funktioniert
-weiter; neue Funktionen und Korrekturen fließen in den Nachfolger.
+VPA64 ist als Windows-Programm fertig. Es bleibt hier verfügbar, wichtige Korrekturen sind weiter möglich;
+neue Funktionen fließen in den Nachfolger.
 
 Der Nachfolger ist eine moderne Portierung von VPA64 und Suite mit der freien Spiele-Engine Godot. Er ist zuerst
 für Windows und **Linux** gedacht und vereint alles in einem Programm. Weil Godot auf vielen Systemen läuft,
@@ -411,11 +411,11 @@ LIESMICH.md, README.md    diese Anleitung, deutsch und englisch
 TIPPS.md, TIPS.md         Tipps und Tricks (deutsch, englisch)
 help\                     Erklärungen aller Einstellungen für den Editor
 VPA64SUITE.INI.beispiel   Vorlage der Einstellungen (englisch: .example)
-vpa64\                    VPA64 4.1.84 mit Hilfe- und Nachrichtendateien
+vpa64\                    VPA64 4.1.85 mit Hilfe- und Nachrichtendateien
 vpa64\FCODES.TXT          Liste der besonderen Friendly Codes (aus PCC2, ersetzbar)
 perl\                     verkleinertes Strawberry Perl 5.40.2.2 für die beiden Skripte
                           (eigenes ZIP VPA64-Suite-Perl-5.40.2.2.zip, in denselben Ordner auspacken)
-c2nu\                     c2nu.pl 0.4.44 (für VPA64 erweitert), c2connect.pl 0.3.7 (entpackt ohne gzip)
+c2nu\                     c2nu.pl 0.4.45 (für VPA64 erweitert), c2connect.pl 0.3.7 (entpackt ohne gzip)
 games\                    hier liegen die Spielverzeichnisse (nicht im Repository)
 src\suite\                Quellcode der Verwaltung
 src\suite-godot\          Quellcode der Fenster-Suite (Godot 4.3)
@@ -476,6 +476,15 @@ Die ZIP-Sicherungen in `<Spiel>\ARCH` sind vollständig, also mit `c2nu.ini` bzw
 
 Was sich in VPA64 selbst geändert hat, das Neueste zuerst. Ausführlich steht
 alles in `vpa64\LIESMICH.txt`.
+
+### 4.1.85 · c2nu 0.4.45
+
+- **planets.nu, eine Rasse spielt mehrfach mit** (Custom Games): Der zweite Spieler einer Rasse wurde für den
+  ersten gehalten, seine Schiffe sahen aus wie eigene und seine Punkte ersetzten deine. Jetzt hat jeder Spieler
+  eine eigene Nummer und einen eigenen Namen, z. B. „The Feds 2“, und die Regeln seiner Rasse. Schiffe, Planeten,
+  Minen, Kämpfe, Punkte, Nachrichten, Hauptfeind und Diplomatie trennen sie, auch beim Hochladen.
+- Dafür ist **c2nu.pl 0.4.45** nötig (liegt bei); es wirkt ab dem nächsten geholten Zug. Züge, die schon in
+  der Datenbank stehen, bleiben, wie sie sind. Bis 11 Spieler; weitere lassen sich nicht trennen, c2nu meldet das.
 
 ### 4.1.84
 

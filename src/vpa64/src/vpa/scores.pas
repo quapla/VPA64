@@ -534,7 +534,7 @@ procedure NuAdvList (r0:int);
         if (sec<>'RACEADV') or (l='') or (l[1]=';') then Continue;
         p:=Pos('=',l);
         Val(Copy(l,1,p-2),id,code);
-        if (code<>0) or (id<>r) then Continue;
+        if (code<>0) or (id<>NuR(r)) then Continue;       {4.1.85}
         Delete(l,1,p);
         l:=l+',';
         while l<>'' do

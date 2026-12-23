@@ -1342,7 +1342,7 @@ begin
       end;
 
       {cyborg assimilates natives first}
-      if (owner=6) and (natives>0) and (Nrace<>5) then begin
+      if (NuR(owner)=6) and (natives>0) and (Nrace<>5) then begin
         tmp := (colonists * AssimilationRate) div 100;
         if (natives<=tmp) then current:=0
         else current:=current-tmp;
@@ -1380,7 +1380,7 @@ begin
     with p^ do begin
       temp:=100-climate;
 
-      if (p^.owner=7) and CrystalsLikeDesert then begin
+      if (NuR(p^.owner)=7) and CrystalsLikeDesert then begin
         l:=temp; {cast}
         l:=l * 1000;
       end else
@@ -1393,12 +1393,12 @@ begin
             l:=Trunc( (20099.9 - 200 * temp) / ClimateDeathRate );
           end;
           {fascist,robot,rebel,colonies -> is this correct??}
-          if (temp>80) and (owner in [4,9,10,11]) then
+          if (temp>80) and (NuR(owner) in [4,9,10,11]) then
             if (l<60) then
               l:=60;
         end;
       {rebel; 4.1.81: also from 15 to 19 degrees, was only below 15}
-      if (temp<20) and (owner=10) then
+      if (temp<20) and (NuR(owner)=10) then
         l:=MaxL(l,90000);
 
     end;
@@ -1447,7 +1447,7 @@ begin
       *)
       
       {cyborg assimilates natives first}
-      if (owner=6) and (natives>0) and (Nrace<>5) then begin
+      if (NuR(owner)=6) and (natives>0) and (Nrace<>5) then begin
         tmp := (current * AssimilationRate) div 100;
         if (natives<=tmp) then current:=current+natives
         else current:=current+tmp;
@@ -1471,7 +1471,7 @@ begin
 
         if (Cstat+CstatCh>=70) and (current<limit) then
         begin
-          if (owner=7) and CrystalsLikeDesert then begin
+          if (NuR(owner)=7) and CrystalsLikeDesert then begin
             g:=current/20;
             g:=(temp/100) * (current/20) * (5/(Ctax+5));
             if NuAdvOn(47) then g:=(temp*(temp/4000)) * (current/20) * (5/(Ctax+5)); {4.1.11}
@@ -1499,7 +1499,7 @@ begin
           if (current>currMaxPop) then current:=currMaxPop;
         end else
           {should happen for Crystals *only*}
-          if (owner=7) and CrystalsLikeDesert and (Cstat+CstatCh>=70) then begin
+          if (NuR(owner)=7) and CrystalsLikeDesert and (Cstat+CstatCh>=70) then begin
             g:=(temp/100) * (current/20) * (5/(Ctax+5));
             if NuAdvOn(47) then g:=(temp*(temp/4000)) * (current/20) * (5/(Ctax+5)); {4.1.11}
             if (current>66000) then g:=g/2;
@@ -3022,7 +3022,7 @@ begin
       {Tax natives for as much money as we can collect but don't let then
        slip below happy=40 or happy=31 if they will be assimilated completely.}
       if (natives>0) and (Nrace<>5) then begin
-        minHap:=IIF( ((natives<colonists) and (owner=6)), 31, 40 );
+        minHap:=IIF( ((natives<colonists) and (NuR(owner)=6)), 31, 40 );
         Ntax:=20;
         BCStratToolTax(l^.p, minHap, true);
       end else Ntax:=0;
@@ -3088,7 +3088,7 @@ begin
       {Tax natives for as much money as we can collect but don't let then
        slip below happy=40 or happy=31 if they will be assimilated completely.}
       if (natives>0) and (Nrace<>5) then begin
-        minHap:=IIF( ((natives<colonists) and (owner=6)), 31, 40 );
+        minHap:=IIF( ((natives<colonists) and (NuR(owner)=6)), 31, 40 );
         Ntax:=20;
         BCStratToolTax(l^.p, minHap, true);
       end else Ntax:=0;
@@ -5741,7 +5741,7 @@ begin
       end;
     end else begin {Show Pillage Gains Quapla}
         sh:=TTurn^.data^.ship[number];
-        if (sh<>nil) and ((sh^.owner=4) or (sh^.owner=1) or
+        if (sh<>nil) and ((NuR(sh^.owner)=4) or (NuR(sh^.owner)=1) or
            ((sh^.owner=player) and (sh^.when=turn) and
             (((sh^.mission>=11) and (sh^.mission<=15)) or ((sh^.mission>=911) and (sh^.mission<=915))))) {4.0.26: beam up missions of every race; 4.0.27: also with megacredits unloaded (+900)}
         then begin    

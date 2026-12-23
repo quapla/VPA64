@@ -3454,7 +3454,7 @@ end;
             if not (owner=TempShips[i]^.owner) then begin {Glory Device over foreign Planet -> Damage}
               mines := TRound(Mines*0.75);
               factories := TRound(Factories*0.75);
-              if not ((owner = 2) or (owner = 7)) then colonists := TRound(colonists*0.6);
+              if not ((NuR(owner) = 2) or (NuR(owner) = 7)) then colonists := TRound(colonists*0.6);
               { Not for LIZ and CRYS}
               if not ((Nrace = 2) or (NRace = 3) or (NRace = 9)) then natives := TRound(Natives*0.6);
               { Not Sili, Reptile, Bovis}

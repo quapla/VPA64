@@ -117,7 +117,7 @@ use IO::Select;         # 0.4.43
 use Errno;              # 0.4.43
 use bytes;              # without this, perl 5.6.1 doesn't correctly read Unicode stuff
 
-my $VERSION = "0.4.44";
+my $VERSION = "0.4.45";
 our $CONNECT_LIMIT = 15;            # 0.4.43: seconds for the connection (with the TLS handshake)
 our $READ_LIMIT = 30;               # 0.4.43: seconds without any data from the server
 our $g_uploadFailed = 0;            # 0.4.24: the orders were not accepted by the server
@@ -659,7 +659,7 @@ sub makeAllSpecFiles {
     # Make more spec files
     makeHullfuncFile($parsedReply->{rst}{hulls});
     makeTruehullFile($parsedReply->{rst}{racehulls}, $parsedReply->{rst}{player}{raceid});
-    makeRaceNameFile($parsedReply->{rst}{races});
+    makeRaceNameFile($parsedReply);
 }
 
 # Make specification file from data received within nu RST
@@ -993,19 +993,18 @@ sub makeTruehullFile {
 }
 
 sub makeRaceNameFile {
-    my $pRaces = shift;
+    my $parsedReply = shift;
 
     print "Making race.nm...\n";
 
-    # Build the file
+    # Build the file; 0.4.45: a race that plays more than once: "The Feds 2"
     my $full = '';
     my $short = '';
     my $adj = '';
     foreach (1 .. 11) {
-        my $e = asearch($pRaces, 'id', $_, {});
-        $full  .= pack("A30", utf8ToLatin1($e->{name}      || "Player $e"));
-        $short .= pack("A20", utf8ToLatin1($e->{shortname} || "Player $e"));
-        $adj   .= pack("A12", utf8ToLatin1($e->{adjective} || "Player $e"));
+        $full  .= pack("A30", rstSlotName($parsedReply, $_, 'name', 30));
+        $short .= pack("A20", rstSlotName($parsedReply, $_, 'shortname', 20));
+        $adj   .= pack("A12", rstSlotName($parsedReply, $_, 'adjective', 12));
     }
 
     # Write
@@ -1428,8 +1427,9 @@ sub unpPackGen {
     # Find scores
     my @scores = replicate(44, 0);
     foreach my $p (@{$parsedReply->{rst}{scores}}) {
-        if ($p->{ownerid} > 0 && $p->{ownerid} <= 11 && $p->{turn} == $turn) {
-            my $pos = ((rstMapOwnerToRace($parsedReply, $p->{ownerid}) - 1) * 4);
+        my $slot = rstMapOwnerToRace($parsedReply, $p->{ownerid});       # 0.4.45: was the player id <= 11
+        if ($slot > 0 && $slot <= 11 && $p->{turn} == $turn) {
+            my $pos = ($slot - 1) * 4;
             $scores[$pos] = $p->{planets};
             $scores[$pos+1] = $p->{capitalships};
             $scores[$pos+2] = $p->{freighters};
@@ -2281,7 +2281,7 @@ sub nuInboxPlayer {
     foreach my $pl (@{$rst->{players} || []}) {
         next unless ref($pl) eq 'HASH' && $pl->{accountid};
         my $r = rstMapOwnerToRace($parsedReply, $pl->{id}) || 0;
-        my $rn = rstMapOwnerToRaceName($parsedReply, $pl->{raceid} || 0); $rn =~ s/^\s+|\s+$//g;
+        my $rn = rstSlotName($parsedReply, $r, 'shortname'); $rn =~ s/^\s+|\s+$//g;
         $who{$pl->{accountid}} = [$r, $rn, $pl->{username} || ''];
     }
     my @items;
@@ -2388,10 +2388,9 @@ sub mktSendMessages {
             next unless ref($pl) eq 'HASH' && $pl->{id};
             if ($all) {
                 $to = (defined $to ? "$to," : '') . $pl->{id} if $pl->{id} != $myid;
-            } else {
-                $to = $pl->{id} if rstMapOwnerToRace($parsedReply, $pl->{id}) == $race;
             }
         }
+        $to = rstMapRaceToOwner($parsedReply, $race) if !$all;              # 0.4.45
         if (!defined $to) { print "Message to race $race: no such player, not sent.\n"; push @keep, $line; next; }
         my $r = httpTry("POST /game/sendmessage HTTP/1.0\n",       # 0.4.43
                              httpBuildQuery(gameid => stateGet('gameid'),
@@ -2673,6 +2672,24 @@ sub makeVPA64NuFile {
 
     # 0.4.22: diplomacy, as planets.nu sends it.  Levels: -1 block communications,
     # 0 none, 1 ambassador, 2 safe passage, 3 share intel, 4 full alliance.
+    # 0.4.45: a race that plays more than once
+    if (%{rstSlots($parsedReply)}) {
+        my $pNth = $parsedReply->{_slotRace};
+        my @dup = grep { $pNth->{$_}[0] != $_ } sort { $a <=> $b } keys %$pNth;
+        if (@dup) {
+            print $out "${nl}; number of the player in VPA64 = his race ; player id at planets.nu (only numbers that differ from the race)$nl";
+            print $out "[SLOTS]$nl";
+            foreach my $k (@dup) {
+                my $id = rstMapRaceToOwner($parsedReply, $k);
+                print $out "$k = $pNth->{$k}[0] ; player $id$nl";
+                (my $n1 = rstSlotName($parsedReply, $k, 'shortname')) =~ s/^\s+|\s+$//g;
+                print "Race $pNth->{$k}[0] plays more than once: player $id is number $k in VPA64 ($n1).\n";
+            }
+        }
+        my $lost = $parsedReply->{_slotLost};
+        print "WARNING: VPA64 has room for 11 players, ", scalar(@$lost), " more (id ", join(', ', @$lost), ") cannot be told apart.\n" if @$lost;
+    }
+
     print $out "${nl}; race = player id, level we offer, level they offer, conflict level, relation id ; user name$nl";
     print $out "; levels: -1 block communications, 0 none, 1 ambassador, 2 safe passage, 3 share intel, 4 full alliance$nl";
     print $out "[RELATIONS]$nl";
@@ -2822,7 +2839,7 @@ sub makeVPA64NuFile {
             my $n = defined($p->{username}) ? $p->{username} : '';
             $n =~ s/[\r\n;=]/ /g;
             $n =~ s/[^\x20-\x7e]/?/g;
-            print $out "$p->{id} = ", substr($n, 0, 20), $nl;
+            print $out plKey($parsedReply, $p->{id}), " = ", substr($n, 0, 20), $nl;     # 0.4.45: was the player id
         }
     }
 
@@ -3224,7 +3241,8 @@ sub utilMakeScore {
     my ($parsedReply, $key, $utilId, $utilName) = @_;
     my @scores = replicate(11, -1);
     foreach (@{$parsedReply->{rst}{scores}}) {
-        $scores[rstMapOwnerToRace($parsedReply, $_->{ownerid})-1] = $_->{$key};
+        my $slot = rstMapOwnerToRace($parsedReply, $_->{ownerid});
+        $scores[$slot-1] = $_->{$key} if $slot >= 1 && $slot <= 11;
     }
     utilWrite(51, pack("A50vvVV11", $utilName, $utilId, -1, -1, @scores));
 }
@@ -3638,7 +3656,7 @@ sub MsgMakeScore {
     $text .= "for $utilName\n\n";
 
     for (my $i = 1; $i < 12; ++$i) {
-      $Racename = rstMapOwnerToRaceName($parsedReply, $i);
+      $Racename = rstSlotName($parsedReply, $i, 'shortname');
       if (($scores[$i] || 0) > 0) {
         if ($change[$i] >= 0) { 
           $plus = "+"; 
@@ -3858,8 +3876,9 @@ sub rstPackGen {
     # Find scores
     my @scores = replicate(44, 0);
     foreach my $p (@{$parsedReply->{rst}{scores}}) {
-        if ($p->{ownerid} > 0 && $p->{ownerid} <= 11 && $p->{turn} == $turn) {
-            my $pos = ((rstMapOwnerToRace($parsedReply, $p->{ownerid}) - 1) * 4);
+        my $slot = rstMapOwnerToRace($parsedReply, $p->{ownerid});       # 0.4.45: was the player id <= 11
+        if ($slot > 0 && $slot <= 11 && $p->{turn} == $turn) {
+            my $pos = ($slot - 1) * 4;
             $scores[$pos] = $p->{planets};
             $scores[$pos+1] = $p->{capitalships};
             $scores[$pos+2] = $p->{freighters};
@@ -3909,7 +3928,7 @@ sub rstPackVcrs {
                        $o->{damage},
                        $o->{crew},
                        $o->{objectid},
-                       $o->{raceid},
+                       rstMapOwnerToRace($parsedReply, $vcr->{$_ . 'ownerid'}) || $o->{raceid},      # 0.4.45: the player
                        $pic,         # picture (no hull byte: VPA64 reads the whole word as picture)
                        $o->{beamid},
                        $o->{beamcount},
@@ -4039,15 +4058,72 @@ sub rstGetBaseOwner {
     return 0;
 }
 
-sub rstMapOwnerToRace {
+# 0.4.45: the number every player has in VPA64 (1..11, 12 = Horwasp).  Usually the
+# number of his race.  planets.nu games can have a race more than once; then the
+# second and later players of that race get a free number, and VPA64 learns the race
+# from section [SLOTS] of VPA64NU.INI (VPA64 4.1.85).  We always keep our own race
+# number, so the names of the files do not change.  Same result every turn: only the
+# list of players counts.  Returns { id => number }; names: { number => n-th of the race }.
+sub rstSlots {
     my $parsedReply = shift;
-    my $ownerId = shift;
-    foreach my $p (@{$parsedReply->{rst}{players}}) {
-        if ($p->{id} == $ownerId) {
-            return $p->{raceid};
-        }
+    return $parsedReply->{_slots} if $parsedReply->{_slots};
+    my $rst = $parsedReply->{rst};
+    my $me = (ref($rst->{player}) eq 'HASH' && $rst->{player}{id}) || 0;
+    my @pl = sort { (($b->{id} == $me) <=> ($a->{id} == $me)) || $a->{id} <=> $b->{id} }
+             grep { ref($_) eq 'HASH' && $_->{id} } @{$rst->{players} || []};
+    my (%slot, %used, %nth, %count, @later, @lost);
+    my %played = map { (($_->{raceid} || 0) => 1) } @pl;
+    foreach my $p (@pl) {
+        my $race = $p->{raceid} || 0;
+        if (!$race) { $slot{$p->{id}} = 0; next; }
+        my $n = ++$count{$race};
+        if ($used{$race}) { push @later, [$p->{id}, $race, $n]; next; }
+        $used{$race} = $p->{id};
+        $slot{$p->{id}} = $race;
+        $nth{$race} = [$race, $n];
     }
-    return 0;
+    my @free = grep { !$played{$_} } (1 .. 11);
+    foreach my $l (@later) {
+        my ($id, $race, $n) = @$l;
+        my $k = shift @free;
+        if (defined $k) { $slot{$id} = $k; $used{$k} = $id; $nth{$k} = [$race, $n]; }
+        else            { $slot{$id} = 12; push @lost, $id; }       # never as our own
+    }
+    $parsedReply->{_slotRace} = \%nth;
+    $parsedReply->{_slotLost} = \@lost;
+    $parsedReply->{_slots} = \%slot;
+    return \%slot;
+}
+
+# The number of a player in VPA64 (0 = no such player)
+sub rstMapOwnerToRace {
+    my ($parsedReply, $ownerId) = @_;
+    return rstSlots($parsedReply)->{$ownerId || 0} || 0;
+}
+
+# 0.4.45: back from the number in VPA64 to the player id of planets.nu; undef = none or not clear
+sub rstMapRaceToOwner {
+    my ($parsedReply, $number) = @_;
+    my $pSlots = rstSlots($parsedReply);
+    my @ids = grep { $pSlots->{$_} == $number } keys %$pSlots;
+    return @ids == 1 ? $ids[0] : undef;
+}
+
+# 0.4.45: a name of the race for a number in VPA64, e.g. "The Feds 2" for the second player
+# of a race.  $key: name, shortname or adjective, $len: room for it
+sub rstSlotName {
+    my ($parsedReply, $number, $key, $len) = @_;
+    rstSlots($parsedReply);
+    my ($race, $n) = @{$parsedReply->{_slotRace}{$number} || [$number, 1]};
+    my $e = asearch($parsedReply->{rst}{races}, 'id', $race, {});
+    my $name = defined($e->{$key}) && $e->{$key} ne '' ? utf8ToLatin1($e->{$key}) : "Player $number";
+    $name = substr($name, 0, $len) if $len;
+    if ($n > 1) {
+        $name = substr($name, 0, $len - 1 - length($n)) if $len;
+        $name =~ s/\s+$//;
+        $name .= " $n";
+    }
+    return $name;
 }
 
 sub rstMapOwnerToPlayer {
@@ -4056,17 +4132,6 @@ sub rstMapOwnerToPlayer {
     foreach my $p (@{$parsedReply->{rst}{players}}) {
         if ($p->{id} == $ownerId) {
             return $p->{username};
-        }
-    }
-    return " ";
-}
-
-sub rstMapOwnerToRaceName {
-    my $parsedReply = shift;
-    my $ownerId = shift;
-    foreach my $p (@{$parsedReply->{rst}{races}}) {
-        if ($p->{id} == $ownerId) {
-            return $p->{shortname};
         }
     }
     return " ";
@@ -4633,11 +4698,11 @@ sub mktPackShip {
 
     my $enemy = 0;
     if ($s->{enemy}) {
-        my $enemyRace = asearch($parsedReply->{rst}{players}, 'raceid', $s->{enemy});
-        if (!defined($enemyRace)) {
+        my $enemyId = rstMapRaceToOwner($parsedReply, $s->{enemy});         # 0.4.45
+        if (!defined($enemyId)) {
             print "WARNING: ship $s->{id} has a Primary Enemy which is not in the game; ignored.\n";
         } else {
-            $enemy = $enemyRace->{id};
+            $enemy = $enemyId;
         }
     }
     
@@ -5175,6 +5240,16 @@ sub plTogether {
     map { $_->[1] } sort { $a->[0] cmp $b->[0] } @t;
 }
 
+# 0.4.45: the number of a player in the sections of VPA64: the one of the map; those
+# without a place of their own follow from 13 on
+sub plKey {
+    my ($parsedReply, $id) = @_;
+    my $slot = rstMapOwnerToRace($parsedReply, $id);
+    my @lost = @{$parsedReply->{_slotLost} || []};
+    foreach my $i (0 .. $#lost) { return 13 + $i if $lost[$i] == $id; }
+    return $slot || $id;
+}
+
 sub plProfile {
     # one player: returns the lines of his section (without the header)
     my ($name, $race, $today) = @_;
@@ -5316,7 +5391,7 @@ sub doPlayers {
             my $i = 0;
             push @$l, map { $i++; "T$i = $_" } @t;
         }
-        push @out, "[$id]", @$l, "";
+        push @out, "[" . plKey($parsedReply, $id) . "]", @$l, "";       # 0.4.45: was the player id
     }
     open my $f, '>', 'VPA64PLAYERS.INI' or die "Cannot write VPA64PLAYERS.INI: $!\n";
     binmode $f;

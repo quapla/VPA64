@@ -1719,12 +1719,24 @@ function SecRaceId (s:string) : int;
   const K : array [1..15] of string[6] = ('fed','liz','bird','fury','fasc','priv','cyb','borg','crys',
                                           'emp','rob','reb','col','horw','klin');
         R : array [1..15] of int = (1,2,3,4,4,5,6,6,7,8,9,10,11,0,4);
-  var i : int;
+  var i,q : int;
+      n   : string;
   begin
     SecRaceId:=0;
     for i:=1 to Length(s) do s[i]:=LowerCase(s[i]);
     for i:=1 to 15 do
-      if Pos(K[i],s)>0 then begin SecRaceId:=R[i]; Exit end;
+      if Pos(K[i],s)>0 then
+      begin
+        SecRaceId:=R[i];
+        if Addon.NU then                         {4.1.85: "feds 2" - the second player of the race}
+          for q:=1 to 11 do
+            if (q<>R[i]) and (Race[q]=R[i]) then
+            begin
+              n:=RaceName[q]; Trim(n);
+              if (n<>'') and (n[Length(n)] in ['2'..'9']) and (Pos(n[Length(n)],s)>0) then SecRaceId:=q;
+            end;
+        Exit;
+      end;
   end;
 
 {4.1.40: the pattern of the planets around a homeworld}
@@ -4946,7 +4958,7 @@ procedure ShipInfo;
           if launchers>0 then OutTextXY(MX0,240,' '+NStr(launchers)+Proper(launchers,' '+Torps[Tl].name+' tube'));
         end;
       end {equipment known};
-      if (equip_known or (Wl=-1)) and (Race[owner]<>player) and (hull<>-1) and (Hulls[hull].weapons > 0) then begin   {4.1.80: hull not known = crash}
+      if (equip_known or (Wl=-1)) and (IIF(Addon.NU,owner,Race[owner])<>player) and (hull<>-1) and (Hulls[hull].weapons > 0) then begin   {4.1.80: hull not known = crash}
         SetColor(WHITE);
         OutTextXY(MX0+4*8,CY0-8,'S');
         SetColor(cSInfo);
@@ -6560,7 +6572,7 @@ procedure SetWayPoint;
         warp:=dlship.warp;
         { autoadjust speed if OptimizeFuel option is set }
         if ((warp=0) or (OptimizeFuel)) then warp:=GetOptimalWarp(addr(dlship));
-        if (dlc=1) and (not cloaked) then mission:=IIF(player=3,9,10) else
+        if (dlc=1) and (not cloaked) then mission:=IIF(NuR(player)=3,9,10) else
         if (dlc=0) and cloaked then mission:=5;
         ChangeData(Sh,number);
       end;

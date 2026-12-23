@@ -1,6 +1,15 @@
-c2nu.pl 0.4.44 und c2connect.pl 0.3.7-vpa64.3 fuer VPA64
+c2nu.pl 0.4.45 und c2connect.pl 0.3.7-vpa64.3 fuer VPA64
 ==========================================================
 Stand: 23.12.2026
+
+Neu in c2nu.pl 0.4.45
+---------------------
+- Eine Rasse spielt mehrfach mit: Jeder Spieler bekommt fuer VPA64 eine eigene
+  Nummer (1..11). Wir und der erste Spieler einer Rasse behalten die Nummer der
+  Rasse, die weiteren bekommen eine freie. Die Tabelle steht in [SLOTS] der
+  VPA64NU.INI, die Namen in race.nm ("The Feds 2"). Alle Dateien, die
+  VPA64PLAYERS.INI und das Hochladen (Hauptfeind, Nachrichten, Diplomatie)
+  richten sich danach. Spiele ohne solche Rasse: unveraendert.
 
 Neu in c2nu.pl 0.4.44
 ---------------------

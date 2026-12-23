@@ -373,7 +373,7 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
     end;
     
   function GetRace : int;
-    var r       : int;
+    var r,q,o   : int;
     begin
       s:=Copy(mm.text[k],i,40);
       LTrim(s);
@@ -384,6 +384,16 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
       begin
         Warning('Actual race name ("'+s+'") is unknown',No);
         PHOSTget:=PHOSTget or PGraces;
+      end
+      else if Addon.NU then                      {4.1.85}
+      begin
+        o:=0;
+        if (id>=1) and (id<=NUM_PLANETS) and (MsgRType[mt]='P') then o:=TEnd^.data^.eplan[id].owner
+        else if (id>=1) and (id<=500) and (MsgRType[mt]='M') and (TEnd^.data^.mines[id]<>nil) then o:=TEnd^.data^.mines[id]^.owner;
+        if (o>=1) and (o<=11) and (o<>player) and (NuR(o)=NuR(r)) then r:=o
+        else if r=player then
+          for q:=11 downto 1 do
+            if (q<>player) and (NuR(q)=NuR(player)) then r:=q;
       end;
       GetRace:=r;
     end;

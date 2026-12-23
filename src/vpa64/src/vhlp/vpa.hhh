@@ -353,7 +353,7 @@ T       10      *       +14     VPA64: Rewrite (C) 2026 by Steffen Frey (Quapla)
 
 T       15      *       +16     <https://github.com/quapla/VPA64>
 
-T       7       *       +12     Version 4.1.84  (c) 2026
+T       7       *       +12     Version 4.1.85  (c) 2026
 
 C       11      240     +40     1
 
@@ -2076,6 +2076,10 @@ T       7       0       +9     Breaking a Full Alliance is announced to all play
 T       7       0       +9     
 
 T       7       0       +9     Changes go to planets.nu with the next turn upload.
+T	7	0	+18	A race that plays more than once (planets.nu): the
+T	7	0	+9	second player has a number of his own and a name like
+T	7	0	+9	"The Feds 2". He is a player like every other: ships,
+T	7	0	+9	scores, messages, enemy and diplomacy.
 
 T       7       0       463     See also:
 

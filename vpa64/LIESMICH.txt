@@ -1,4 +1,4 @@
-VPA64 4.1.84 - VPA fuer Windows (64 Bit), Zwischenstand zu Version 4.0   
+VPA64 4.1.85 - VPA fuer Windows (64 Bit), Zwischenstand zu Version 4.0   
 =======================================================================
 Stand: 23.12.2026. Grundlage: Quellcode SRC_VPA.zip (Version 3.83a),
 uebersetzt mit Free Pascal 3.2.2 fuer Windows 64 Bit.
@@ -8,7 +8,7 @@ Start
        vpa64.exe 1 HS541612
 aus der Eingabeaufforderung. VPA64.MSG, VPA64.HLP, DISTTABL.DAT, VPA64.INI
 und RESOURCE.PLN muessen erreichbar sein.
-Die erste Zeile im Fenster nennt immer die Version: "-= VPA64 4.1.84 - ...".
+Die erste Zeile im Fenster nennt immer die Version: "-= VPA64 4.1.85 - ...".
 Steht dort etwas anderes (z. B. "VGA Planets Assistant 3.83a"), laeuft noch
 eine aeltere vpa.exe/winvpa.exe.
 
@@ -17,11 +17,20 @@ BITTE WEITER MIT EINER KOPIE DES SPIELVERZEICHNISSES TESTEN.
   insbesondere nicht das WinPlan-Format (mit REG.KEY).
 - Getestet ist unter Wine, nicht auf einem echten Windows.
 
+Neu in 4.1.85
+-------------
+Neue Funktionen fliessen in eine moderne Portierung (Godot) fuer Windows und Linux; weitere
+Systeme koennen bei Bedarf folgen. Wichtige Korrekturen sind hier weiter moeglich.
+
+- planets.nu, eine Rasse spielt mehrfach mit (Custom Games): Der zweite Spieler einer Rasse wurde fuer den
+  ersten gehalten, seine Schiffe sahen aus wie eigene und seine Punkte ersetzten deine. Jetzt hat jeder Spieler
+  eine eigene Nummer und einen eigenen Namen, z. B. "The Feds 2", und die Regeln seiner Rasse. Schiffe, Planeten,
+  Minen, Kaempfe, Punkte, Nachrichten, Hauptfeind und Diplomatie trennen sie, auch beim Hochladen.
+- Dafuer ist c2nu.pl 0.4.45 noetig (liegt bei); es wirkt ab dem naechsten geholten Zug. Zuege, die schon in
+  der Datenbank stehen, bleiben, wie sie sind. Bis 11 Spieler; weitere lassen sich nicht trennen, c2nu meldet das.
+
 Neu in 4.1.84
 -------------
-4.1.84 ist die letzte Fassung von VPA64 fuer Windows. Weiter geht es mit einer modernen
-Portierung (Godot) fuer Windows und Linux; weitere Systeme koennen bei Bedarf folgen.
-
 - Alt+Umschalt+E: Flucht ueber zwei Zuege (planets.nu). Zeigt nur die Fluchtpunkte, von denen aus du im
   naechsten Zug mit Warp 9 in den Schwerkraftbereich eines Planeten kommst, ein Verfolger neben dir aber nicht. Eine
   Linie fuehrt zum Planeten. Enter setzt Wegpunkt und Warp 9, nochmals Alt+E stellt beides zurueck.

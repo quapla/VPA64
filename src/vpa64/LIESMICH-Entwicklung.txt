@@ -1,10 +1,10 @@
-VPA64 4.1.84 - Quellcode und Entwicklungsumgebung
+VPA64 4.1.85 - Quellcode und Entwicklungsumgebung
 ================================================
 Stand: 23.12.2026
 
 Inhalt
 ------
-src/               Der aktuelle Quellcode von VPA64 4.1.84 (Free Pascal, Turbo-Pascal-
+src/               Der aktuelle Quellcode von VPA64 4.1.85 (Free Pascal, Turbo-Pascal-
                    Modus). Das ist ab jetzt der Arbeitsstand: hier weiterentwickeln.
                    Jede Aenderung gegenueber 3.83a ist mit {PORT} (Windows-Port) oder
                    {4.0} (neue Grenzen, zwoelf Rassen) markiert.
@@ -613,3 +613,5 @@ Nachtrag 4.1.83: manager.pas - Automatik (MgrAuto, Aufruf in vpa.pas nach dem Pl
 Assimilation (KTab), RichRoom, BuildBase; Datei VPA64MGR<p>.DB in Fassung 2 (Fassung 1 wird gelesen und ergaenzt).
 Nachtrag 4.1.84: 98i_list84.py - EscSpecial (vpadata.pas), EscapeShip(special), ForeignLoad und MassSwap, EndShow
 (tcombat.pas) und ShowEnd (vcs.pas); ptccrt.pas meldet Alt-Umschalt-E als Scancode 240 ($F000).
+Nachtrag 4.1.85: 98j_list85.py - NuSlots (config.pas) liest [SLOTS] der VPA64NU.INI in Race[]; NuR(owner) liefert bei
+planets.nu die Rasse eines Spielers (THost, PHost: die Nummer selbst). c2nu.pl: rstSlots, rstMapRaceToOwner, rstSlotName, plKey.

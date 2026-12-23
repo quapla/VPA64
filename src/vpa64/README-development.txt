@@ -1,12 +1,12 @@
 German version: LIESMICH-Entwicklung.txt
 
-VPA64 4.1.84 - source code and development environment
+VPA64 4.1.85 - source code and development environment
 ======================================================
 As of: 23.12.2026
 
 Contents
 --------
-src/               The current source code of VPA64 4.1.84 (Free Pascal, Turbo
+src/               The current source code of VPA64 4.1.85 (Free Pascal, Turbo
                    Pascal mode). This is the working state from now on: continue
                    development here. Every change against 3.83a is marked with
                    {PORT} (Windows port) or {4.0} (new limits, twelve races).
@@ -612,3 +612,5 @@ Addendum 4.1.83: manager.pas - automatic mode (MgrAuto, called from vpa.pas afte
 phase, assimilation (KTab), RichRoom, BuildBase; the file VPA64MGR<p>.DB is version 2 (version 1 is read and extended).
 Addendum 4.1.84: 98i_list84.py - EscSpecial (vpadata.pas), EscapeShip(special), ForeignLoad and MassSwap, EndShow
 (tcombat.pas) and ShowEnd (vcs.pas); ptccrt.pas passes Alt-Shift-E on as scan code 240 ($F000).
+Addendum 4.1.85: 98j_list85.py - NuSlots (config.pas) reads [SLOTS] of VPA64NU.INI into Race[]; NuR(owner) gives the race
+of a player for planets.nu (THost, PHost: the number itself). c2nu.pl: rstSlots, rstMapRaceToOwner, rstSlotName, plKey.
