@@ -7,11 +7,11 @@ Program	VPA;		(* VGA Planets Assistant *)
 {$A-,B-,D+,E+,F-,G+,I-,L+,N+,O-,P+,Q-,R-,S-,T-,V-,X+}
 
 {$R vpa64.res}
-uses TPCompat,	AuxF,Screen,VPA2,VPAInit,VPAExit,Building,Messages,Report,VCS,Simul,VPAData,
+uses TPCompat,	AuxF,Screen,VPA2,VPAInit,VPAExit,Building,Messages,Report,VCS,Simul,Manager,VPAData,
 {$IFDEF TASKS}
     Tasks,
 {$ENDIF}  
-  Scores,ScrSaver{,Details};
+  Scores,ScrSaver,Details;   {4.1.73: A3 - Details again (Ctrl-F1)}
 
 const	Fault	: boolean = No;
 
@@ -59,6 +59,7 @@ procedure Terminate; far;
   end;
 
 Begin
+  EarlyLog('main program');                  {4.1.73}
   ExitPr0:=ExitProc;
   ExitProc:=@Terminate;
   if StartVPA then
@@ -70,7 +71,10 @@ Begin
     if SimStart then DrawMap(Yes)      {4.1.48: the check of the plan}
     else DrawMap(Yes);                 {4.1.63: the start line goes}
     if not GameOverScreen then         {4.1.68: the final standings}
-    DrawStartHint;                     {4.1.66: in the start screen, not the page}
+    begin
+      DrawStartHint;                   {4.1.66: in the start screen, not the page}
+      MgrAuto;                         {4.1.83: the planet manager sets a new turn}
+    end;
     StartLog('ready (simulation check done)');    
     repeat
       WriteFreeMem;
@@ -81,6 +85,7 @@ Begin
 {c}	ord('c'): BaseBuild;
 {f1}	$3B00	: Help;
 {_f1	$5400	: DetailedInfo;}
+{^f1}	$5E00	: if (ltype=LockW) or (ltype=LockS) then DetailedInfo;   {4.1.73: A3}
 {f2}	$3C00	: SaveChanges;
 {f3}    $3D00	: ViewMessages;
 {_f3}	$5600	: TransmitObject;
@@ -92,6 +97,7 @@ Begin
 {f10}	$4400	: ScoreScreens($4400);   {4.1.39}
 {~d}	$2000	: if not SimBlock then ScoreScreens($2000);   {4.1.21, 4.1.39; 4.1.48 not in the simulation}
 {~s}	$1F00	: SimComparePage(No);     {4.1.48}
+{~r}	$1300	: ManagerPages;          {4.1.82}
 {~x}	$2D00	: if not SimBlock then Break;    {4.1.48}
 {~f4}	$6B00	: if not SimBlock then Break;
       end;

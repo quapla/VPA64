@@ -60,6 +60,7 @@ procedure CombatPHost (var vcr:VCRData; Animate:boolean; speed:byte; Sounds,KeyI
                        caps:word; phost3,simul:boolean);
 procedure LoadPic (lr:LRtype; pic:byte; rot,fli,truncpal,process:boolean);
 procedure SetPal;
+procedure EndShow (lr:LRtype; destroyed,snd:boolean; xl,yl,xr,yr:int);   {4.1.84: how a fight ends, outside of the fight}
 
 Implementation
 
@@ -596,6 +597,65 @@ procedure Lemmings (lr:LRType);
     Line(xs[lr],ys[lr],xs[lr],ys[lr]-15);
     SetFillStyle(1,White);
     Bar(xs[lr],ys[lr]-25,xs[lr]+15,ys[lr]-16);
+  end;
+
+{ 4.1.84: the explosion of ship lr or the boarding party on ship lr, with the pictures as they
+  stand on the screen (xl,yl and xr,yr = boxes of 104 x 104); the screen is as before afterwards
+  - the caller loads the picture of a destroyed ship again.  A key ends it. }
+procedure Blast (x,y:int); forward;
+
+procedure EndShow (lr:LRtype; destroyed,snd:boolean; xl,yl,xr,yr:int);
+  var bg   : pointer;
+      size : longint;
+      i,xx,yy : int;
+      sb   : boolean;
+  procedure Rest (ms:int);
+    var n : int;
+    begin
+      for n:=1 to ms div 20 do if not KeyPressed then PreciseDelay(20);
+    end;
+  begin
+    while KeyPressed do if ReadKey=0 then ;
+    sb:=Beep; Beep:=snd;
+    size:=ImageSize(0,0,479,479);
+    GetMem(bg,size);
+    GetImage(0,0,479,479,bg^);
+    x[Left]:=xl+(104-img[Left]^[1]) div 2;    y[Left]:=yl+(104-img[Left]^[2]) div 2;
+    x[Right]:=xr+(104-img[Right]^[1]) div 2;  y[Right]:=yr+(104-img[Right]^[2]) div 2;
+    if destroyed then
+    begin
+      if lr=Left then begin xx:=xl; yy:=yl end else begin xx:=xr; yy:=yr end;
+      for i:=1 to 14 do                                  { hits all over the ship }
+      begin
+        if KeyPressed then Break;
+        if Beep then Sound(100+Random(500));
+        Blast(xx+20+Random(64),yy+25+Random(54));
+        PreciseDelay(25);
+      end;
+      SetFillStyle(SolidFill,Black);
+      Bar(xx,yy,xx+103,yy+103);
+      LoadPic(lr,ExplPic,No,No,Yes,Yes);
+      SetPal;
+      if useSVGA then
+      begin
+        convertImage(img[lr]^,img256);
+        PortPutPic(xx+(104-img[lr]^[1]) div 2,yy+(104-img[lr]^[2]) div 2,img256,NormalPut);
+      end
+      else PortPutPic(xx+(104-img[lr]^[1]) div 2,yy+(104-img[lr]^[2]) div 2,img[lr]^,NormalPut);
+      if Beep then
+        for i:=1 to 60 do begin if KeyPressed then Break; Sound(100+Random(500)); PreciseDelay(5) end;
+      if Beep then NoSound;
+      Rest(1200);
+    end
+    else begin
+      Lemmings(lr);
+      Rest(900);
+    end;
+    NoSound;
+    SetWriteMode(NormalPut);
+    PutImage(0,0,bg^,NormalPut);
+    FreeMem(bg,size);
+    Beep:=sb;
   end;
 
 procedure Gauge (bX,bY:int; c:byte; x1,x2:int);
@@ -1975,7 +2035,7 @@ procedure CombatPHost (var vcr:VCRData; Animate:boolean; speed:byte; Sounds,KeyI
       for lr:=Left to Right do
       begin
         xx:=TX[lr];
-        if ((caps and 2) <> 0) and not simul then   { the simulator has no experience levels }
+        if ((caps and 2) <> 0) and ((not simul) or (((word(vcr.dd[lr].weaps) shr 8) and $FF)>0)) then   {4.1.73: the simulator has levels}
         begin
           ex := (word(vcr.dd[lr].weaps) shr 8) and $FF;
           if ex > NumExperienceLevels then ex := 0;

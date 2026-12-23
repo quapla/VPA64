@@ -1,3 +1,7 @@
+# VPA64 Suite (C) 2026 by Steffen Frey.
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+# If a copy of the MPL was not distributed with this file, You can obtain one at
+# https://mozilla.org/MPL/2.0/.
 extends SceneTree
 ## Screenshot of the settings editor:
 ##   Xvfb :92 -screen 0 1400x900x24 &
@@ -9,6 +13,7 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
+	OS.low_processor_usage_mode = false		# 0.56: the project saves energy; a screenshot needs frames
 	var args := OS.get_cmdline_user_args()
 	var fn := args[0] if args.size() > 0 else "/tmp/vpa_settings_test/VPA64.INI"
 	var cat := args[1] if args.size() > 1 else PKG + "help/VPA64.INI.cat"

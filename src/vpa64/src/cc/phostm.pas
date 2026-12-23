@@ -123,7 +123,7 @@ TYPE PPHostCommand = ^TPHostCommand;
           Arg      : STRING;
      END;
 
-CONST phostcommand_Fixed1 = 9;   { Next + Cmd + Id + Arg[0] }
+CONST phostcommand_Fixed1 = SizeOf(Pointer)+5;   { Next + Cmd + Id + Arg[0] }  {4.1.80: was 9, right only for 4 byte pointers}
 
 CONST phc:PPHostCommand = NIL;
 
@@ -204,6 +204,8 @@ PROCEDURE SaveUnitScores(cb:TSaveUnitScoreCallback; arg:POINTER);
 PROCEDURE ClearUnitScores(ship:BOOLEAN; id:INTEGER; before_turn:INTEGER);
 
 VAR PAlliance:TPHostAllianceRecord;
+VAR PEnemies   : WORD;      {4.1.73: util.dat 54, bit i = player i is a permanent enemy}
+    PAllyValid : BOOLEAN;   {4.1.73: util.dat 22 seen for the own race}
 
 {***************************************************************************}
 
@@ -1514,7 +1516,7 @@ END;
 
 FUNCTION GetQueueEntry(base:INTEGER):PUtil39QueueEntry;
 BEGIN
-  IF (queue<>NIL) AND (queue^[base].bid=base)
+  IF (queue<>NIL) AND (base>=1) AND (base<=NUM_PLANETS) AND (queue^[base].bid=base)   {4.1.74: range}
    THEN GetQueueEntry := @queue^[base]
    ELSE GetQueueEntry := NIL;
 END;

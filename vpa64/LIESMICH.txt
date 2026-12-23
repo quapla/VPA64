@@ -1,6 +1,6 @@
-VPA64 4.1.72 - VPA fuer Windows (64 Bit), Zwischenstand zu Version 4.0   
+VPA64 4.1.84 - VPA fuer Windows (64 Bit), Zwischenstand zu Version 4.0   
 =======================================================================
-Stand: 20.12.2026. Grundlage: Quellcode SRC_VPA.zip (Version 3.83a),
+Stand: 23.12.2026. Grundlage: Quellcode SRC_VPA.zip (Version 3.83a),
 uebersetzt mit Free Pascal 3.2.2 fuer Windows 64 Bit.
 
 Start
@@ -8,7 +8,7 @@ Start
        vpa64.exe 1 HS541612
 aus der Eingabeaufforderung. VPA64.MSG, VPA64.HLP, DISTTABL.DAT, VPA64.INI
 und RESOURCE.PLN muessen erreichbar sein.
-Die erste Zeile im Fenster nennt immer die Version: "-= VPA64 4.1.72 - ...".
+Die erste Zeile im Fenster nennt immer die Version: "-= VPA64 4.1.84 - ...".
 Steht dort etwas anderes (z. B. "VGA Planets Assistant 3.83a"), laeuft noch
 eine aeltere vpa.exe/winvpa.exe.
 
@@ -17,10 +17,321 @@ BITTE WEITER MIT EINER KOPIE DES SPIELVERZEICHNISSES TESTEN.
   insbesondere nicht das WinPlan-Format (mit REG.KEY).
 - Getestet ist unter Wine, nicht auf einem echten Windows.
 
+Neu in 4.1.84
+-------------
+4.1.84 ist die letzte Fassung von VPA64 fuer Windows. Weiter geht es mit einer modernen
+Portierung (Godot) fuer Windows und Linux; weitere Systeme koennen bei Bedarf folgen.
+
+- Alt+Umschalt+E: Flucht ueber zwei Zuege (planets.nu). Zeigt nur die Fluchtpunkte, von denen aus du im
+  naechsten Zug mit Warp 9 in den Schwerkraftbereich eines Planeten kommst, ein Verfolger neben dir aber nicht. Eine
+  Linie fuehrt zum Planeten. Enter setzt Wegpunkt und Warp 9, nochmals Alt+E stellt beides zurueck.
+- Masse eines fremden Schiffs: C oder N auf seinem Schirm setzt Treibstoff und Ladung in kt (gelb
+  angezeigt). Der Verbrauch beim Schleppen rechnet damit. Leere Eingabe = wie gesehen. Gilt, bis VPA64 beendet
+  wird; die Datenbank behaelt die gesehene Masse.
+- Kampfsimulator ohne Animation: Wird ein Schiff in mehr als 74,9 Prozent der Kaempfe zerstoert oder gekapert
+  (S, Umschalt+S, W, Umschalt+W), kommt am Ende die Explosion oder das Enterkommando. Jede Taste bricht ab.
+  Der Prozentwert eroberter Planeten war falsch (0,0) und stimmt jetzt. W ohne zwei Gegner tut nichts.
+- Planetenschirm: Von der Zeile der Planetenverwaltung bleibt nur das K, in der Spalte des C darueber:
+  weiss = Automatik, gelb = von Hand, grau = ganzes Spiel manuell.
+- Kosten einer Basis stehen nur noch bei Planeten, wo sie von den ueblichen abweichen (Truemmerscheiben).
+- Behoben: moeglicher Absturz beim Transfer an ein Schiff ohne Daten; Farbe der Foerderrate.
+
+Neu in 4.1.83
+-------------
+- Planetenverwaltung: Automatik (Vorgabe). In jedem neuen Zug werden beim Start von VPA64 alle Planeten
+  einmal eingestellt: Steuern, Gebaeude, Codes. K (Planetenschirm oder Alt+R) stellt einen Planeten auf
+  "von Hand", er bleibt dann bei der letzten Einstellung. A in Alt+R schaltet das ganze Spiel auf
+  manuell: beim Start passiert nichts, Enter uebernimmt den Plan. Was du selbst aenderst, bleibt in diesem
+  Zug. Ein Zug, der schon mit einer aelteren Fassung gespielt wurde, bleibt unberuehrt; die Automatik beginnt
+  mit dem naechsten Zug (sofort: Alt+R, Enter).
+- Drei Arten zu besteuern: money now (Geld sofort), max money (am meisten insgesamt), growth (nie unter 70,
+  solange sie wachsen). Startphase: Die ersten 15 Zuege jedes neuen Planeten haben eine eigene Art
+  (Natives: money now). G legt die Art fuer einen einzelnen Planeten fest.
+- Regeln der Rassen: Steuersatz (Federation), hoechste Native-Steuer und Assimilation (Cyborg),
+  Wuestenvorteil (Crystals) sind eingerechnet und stehen auf Seite 2 und 3. Beim Cyborg rechnet der Plan mit, wie die
+  Natives verschwinden.
+- Gebaeude: wenige Fabriken und Minen, wo Natives gut zahlen (ab 170 MC fuer 1 Prozent), Vorraete ueber einer
+  Zahl verkaufen, Abwehrposten und Jaeger der Basen.
+- Kartenebene R (Umschalt+R) zeigt nur noch, was in diesem Zug geaendert wurde, mit den Werten (6>16%,
+  f m d gebaut): gruen = Verwaltung, gelb = du.
+- Suite 0.46 - Fenster-Suite 0.60: Der Schritt "Planeten optimieren" (Randgen64, Randmax64) und der Knopf
+  randmax.ini sind weg. Eine vorhandene randmax.ini liest VPA64 einmal ein. Alte Zeilen in der VPA64SUITE.INI
+  schaden nicht.
+
+Neu in 4.1.82
+-------------
+- Planetenverwaltung (Alt-R): Steuern, Gebaeude und Friendly Codes aller eigenen Planeten auf einmal,
+  anstelle von Randgen und Randmax. Fuer jeden Planeten werden alle Steuersaetze ueber die naechsten Zuege
+  durchgerechnet und der Plan mit den meisten MC genommen, nach den Regeln des Hosts; am Anfang zaehlt Geld
+  sofort mehr. Die Liste zeigt jetzt -> geplant, der Kasten darunter sagt, warum. Enter uebernimmt, Esc
+  aendert nichts, K nimmt einen Planeten aus (von Hand). Seiten 2 bis 5 sind die Regeln. Eine vorhandene
+  randmax.ini wird einmal eingelesen. Die Regeln liegen in VPA64MGR<Spieler>.DB im Spielordner,
+  Vorgaben fuer neue Spiele in vpa64\VPA64MGR.DEF.
+- Schritt 2 der Suite ("Planeten optimieren") weglassen, wenn du die Verwaltung nutzt, und Randmax in
+  den Spiel-Einstellungen ausschalten; beide wuerden dieselben Planeten einstellen.
+- Kartenebene R (Umschalt+R), unter dem L: gruener Kreis = Steuer diesen Zug geaendert, gelbes
+  Quadrat = von Hand, rotes Dreieck = Zufriedenheit unter 40.
+- Verlegte Tasten: neue Zufallscodes auf allen Planeten Alt+Q (war Alt+R), gleicher Zufallscode auf
+  Planeten oder Schiffen mit gleichem Code Strg+Q (war Strg+R), Reichweite der Schiffe fuer 6 Zuege q
+  (war Umschalt+R; Umschalt+Q ist belegt). R allein bleibt.
+- Simulation (+), Schleppen: Die roten Zeilen zum Schleppen auf der Karte sind weg. Jetzt steht es beim
+  Schiff: Ein fremdes Schiff mit unbekannten Daten ist "assumed to be towed by 14" (angenommen, auch im
+  echten Zug); ein sicherer Schlepp bleibt "Being towed by 14". Ist ein Schlepp gescheitert, sagt der
+  Schlepper unter seiner Mission in Rot, warum, z. B. "tow failed: one engine" oder "tow of 45 broke: its
+  warp 9".
+- Kleine Schrift: Die kleinen Texte nutzen jetzt die freie Schrift Little Character von S M Astrid Bin
+  (SIL Open Font License 1.1) statt der alten Borland-Schrift. Gleiche Breiten; Umlaute und Akzente stimmen
+  jetzt. Mit "Font = VPA64RUS.FNT" in VPA64.INI zeigt die kleine Schrift kyrillische Buchstaben.
+- Suite 0.45 - Fenster-Suite 0.59, planets.nu: Ein fertig gemeldeter Zug bleibt fertig. Vor dem
+  Hochladen fragt die Suite den Server, ob er schon fertig gemeldet war (auch im Browser), und meldet ihn
+  danach wieder fertig. Auch die Liste uebernimmt "fertig" vom Server.
+
+Neu in 4.1.81
+-------------
+- Simulation (+), Schleppen: Ein fremdes Schiff im Schlepp kommt jetzt mit (bisher fiel der Schlepp
+  weg und das Schiff flog weiter), seine Masse zaehlt beim Treibstoff. Ein Schlepp reisst nach den Regeln
+  des Hosts (planets.nu, PHost mit seinen Optionen, THost); Schiffe mit einem Triebwerk oder ohne
+  Treibstoff schleppen nicht; mehrere Schlepper, Ketten und Ringe werden aufgeloest. Wer nicht schleppen
+  kann, fliegt allein. Nach dem Zug hat das geschleppte Schiff Warp 0 und keinen Wegpunkt. planets.nu:
+  Ein Schlepp haelt vor einem Debris Disk oder Sternhaufen an. Zeilen auf der Karte des simulierten Zugs
+  sagen, welcher Schlepp scheitert und welcher nur angenommen ist (fremdes Schiff, Daten unbekannt).
+  Die Vorschau auf den naechsten Zug (F'cast, Shift-F1, Shift-F2) nutzt dieselben Regeln.
+- Simulation, planets.nu: Cloak+Intercept der Bird Men folgt dem Ziel wie Intercept.
+- Kosten der Basis: Unter den Mineralien steht in kleiner Schrift, was eine Starbase hier
+  kostet (planets.nu: auch Mining Station und Basis in Sternstrahlung). Gruen = liegt auf
+  dem Planeten, gelb = mit der Ladung deiner Schiffe im Orbit, rot = fehlt. Vorraete zaehlen als MC.
+  Beim Beamen erscheint die Zeile bei Mineralien und Geld und rechnet das Gebeamte mit.
+- Debris Disk (planets.nu): Beim Beamen von Clans zaehlen die mitgebeamten Vorraete mit.
+  Dazu steht, wie viele Vorraete die naechste Runde kostet, wie viele Clans auf Dauer
+  bleiben und mit wie vielen Fabriken.
+- Planetennamen auf der Karte stehen wieder mittig ueber ihrem Planeten, seit 4.1.1 waren
+  sie nach links verschoben. Bei eng stehenden Planeten weicht ein Name nach unten,
+  rechts oder links aus, statt einen anderen zu ueberdecken.
+- Bodenkampf-Zeile (GC) ist nicht mehr abgeschnitten; dahinter klein der Wert mit den
+  jetzigen Abwehrposten.
+- Merlin (planets.nu): Erfahrung wie im Client, 1 Punkt je 100 verbrauchte Vorraete.
+- Alt+E (planets.nu): Felder von Spielern, denen du Safe Passage gibst, werden nicht mehr
+  zum Raeumen angeboten, deine Schiffe raeumen sie nicht.
+- Rebels bei 15 bis 19 Grad: Obergrenze 90000 Clans auch in Simulation und Wachstumstabelle.
+- Statistik per Nachricht geht wieder zwischen VPA64 und den DOS-Fassungen. Zwischen
+  zwei VPA64 brauchen beide Seiten 4.1.81.
+- c2nu.pl 0.4.44: Ein im Web-Client gesetzter Schleppauftrag mit Megacredits an einen
+  Planeten (oder als Abwurf) ging mit 0 MC hinaus; jetzt bleiben die MC im Befehl. Bekommt das
+  Schiff in VPA64 ein anderes Transferziel, bleiben sie an Bord. Gesendet werden jetzt auch die
+  Felder des Web-Clients, die VPA64 nicht kennt (Pods, Pod-Ziel, Entwicklungsstufe,
+  Eingeborene, Ziel der Basis-Mission), unveraendert aus dem geholten Zug.
+
+Neu in 4.1.80
+-------------
+- planets.nu, Planetoiden in Debris Disks: kein Wachstum mehr angezeigt; Obergrenze 0
+  Clans, mit Mining Station 500, dazu der Verlust je Runde. Auch in Simulation und
+  Wachstumstabelle. Der Verlust durch Ueberbevoelkerung folgt ueberall dem planets.nu-Client.
+- Diplomatie (Alt+D), Zeile der Crystals: Die Farbe zeigt den Schutz vor ihren
+  Netzen: gruen = sicher, gelb = Treffer, rot = Treffer und Drain, weiss = unbekannt.
+  planets.nu: bei "they offer", PHost: Zeichen in der Spalte Mine. THost meldet dazu nichts.
+- Abstuerze behoben: Klick auf ein fremdes Schiff mit unbekanntem Rumpf; Tasten n,
+  o, O, p auf einem Planeten ohne Daten; PHost-Befehle (z. B. Buendnis) beim Speichern.
+- Alte DOS-Dateien mit Notizen und Statistik (VPANOTn.DAT, VPASTAn.DAT) werden
+  richtig gelesen, bisher hing VPA64. Eine beschaedigte Datei wird gemeldet und bleibt
+  als .BAD erhalten.
+- Rechner (Alt+C): grosse und negative Zahlen, Meldung bei Division durch 0, nur
+  Entf loescht.
+- Ionenstuerme: keine falschen Spurlinien mehr auf der Karte.
+- Punkte (F10): Baupunkte frueherer Zuege erscheinen auch nach zweimaligem Speichern.
+- Unbegrenzter Treibstoff (planets.nu): Das Ansehen eines beschaedigten Schiffs aendert
+  seinen Warp nicht mehr.
+- Mehrere kleine Korrekturen: Cursor und Bildschirmschoner nach Mitternacht, Taste 0
+  in Menues, Jaeger bei "Planet next turn".
+
+Neu in 4.1.79
+-------------
+- Bauauftrag abbrechen: Alle dafuer gebauten Teile werden wieder verkauft und die
+  Mineralien und das Geld zurueckgegeben. Das ging seit 4.1.65 nicht mehr.
+- Merlin, Refinery und Aries (planets.nu): Der Merlin wandelt in ganzen Losen zu
+  9 Vorraeten um; alt/ald/alm/NAL gelten gross und klein geschrieben; die
+  Refinery verbraucht Duranium, Molybdaen, Tritanium in dieser Reihenfolge; NAL
+  haelt auch die Aries an.
+- Zu wenig Treibstoff (planets.nu): Das Schiff wird so weit gezeigt, wie es
+  wirklich kommt.
+- Simulation, Abfangen: Der Abfaenger zieht nach seinem Ziel und fliegt dorthin,
+  wo es dann steht; ganze Ketten bei planets.nu (je nach Spieleinstellung) und PHost.
+- Minen (planets.nu): Normale Minenfelder eines Spielers, der dir Safe Passage
+  oder mehr gewaehrt, gelten bei der Wahl des Raeumpunkts (Alt+E) nicht mehr als Hindernis.
+- Friendly Codes (? + Enter, THost/PHost): Die Codes fuer Basen (PB1-PB9,
+  dmp) stehen jetzt auch dort in der Liste.
+
+Neu in 4.1.78
+-------------
+- planets.nu, Alt+B: Jede Rasse zeigt nur noch die Huellen, die sie in diesem
+  Spiel bauen kann (Schiffslisten-Einstellungen des Spiels, eigene Rasse: die
+  Liste von planets.nu). Bisher standen dort alle Varianten aller Spiele.
+- planets.nu, F5: Die Huellenauswahl zeigt nur Huellen, die eine Rasse in diesem
+  Spiel bauen kann; Schiffe der Karte weiter mit der Leertaste. Die Auswahl geht
+  in allen Spielen nach der Nummer: Bei gleichem Namensanfang kam die erste Huelle.
+- Treibstoff (planets.nu): Super Transport Freighter mit dem Wert des Spiels
+  (ueblich 70 %), ebenso alle eigenen Schiffe mit "Improved Fuel Economy".
+- Spieleinstellungen (planets.nu): Web-Warnungen kennen die Immunitaet durch
+  Buendnisse und den Sapphire, Netze ohne Friendly Code zeigen keinen; die Simulation
+  kennt Planet Immunity (Scouts, Gunboats) und Chained intercept.
+- Friendly Codes (? + Enter, planets.nu): rb1-rb9, bdX und nad/nat/nam
+  nur, wenn das Spiel sie erlaubt; PB1-PB9 und dmp jetzt auch in der Liste.
+- c2nu.pl 0.4.42: schreibt [RACEHULLS] nach den Regeln des Spiels. Das wirkt
+  ab dem naechsten geholten Zug; sofort, wenn man VPA64NU.INI im Spielordner
+  loescht und das Spiel ueber die Suite startet.
+
+Neu in 4.1.77
+-------------
+- Den vollen Huellennamen (kleine Schrift) gibt es nur im Bauschirm; der
+  Schiffsschirm zeigt wieder den kurzen Namen wie vor 4.1.75.
+- Verbrauch mit Tarnung mit Summe: "Burn: 44+24=68kt".
+
+Neu in 4.1.76
+-------------
+- planets.nu: Tarnungs-Treibstoff wie im planets.nu-Client: Der
+  Flug-Treibstoff jedes Zuges wird mit dem noch an Bord befindlichen
+  Tarnungs-Treibstoff gerechnet (D7c, 2 TWD, Warp 9, 213,5 Lj: 45+24 =
+  69 kt, bisher 44+24 = 68). VPA64.INI [Interface] NuCloakFuelModel = Host:
+  die alte Host-Reihenfolge (Tarnung zuerst). Welches Modell stimmt, zeigt
+  nach dem naechsten Hostlauf der Treibstoff im Schiff (im Beispiel 45 kt
+  beim Client-Modell, 46 kt beim Host-Modell).
+- Distanzmodus: C schaltet die Tarnung an/aus (jetzt in der Hilfe); kein
+  einzelnes "C" mehr rechts der Tabelle, wenn das Schiff nicht tarnt.
+  Behoben: C im Distanzmodus von einem Planeten ohne Daten stuerzte ab.
+- F'cast (Ladung nach dem naechsten Zug): "?" fuer unbekannte Werte fremder
+  Schiffe (bisher -1/ZERO). PHost/planets.nu: Ein Schiff mit zu wenig
+  Treibstoff endet in der Vorschau nicht mehr mit negativem Treibstoff.
+
+Neu in 4.1.75
+-------------
+- planets.nu: bis zu 255 Rumpftypen (bisher 232; Platz fuer neue
+  planets.nu-Huellen) und bis zu 255 baubare Huellen je Rasse (4.1.74: 48) -
+  die Liste einer Rasse wird nicht mehr abgeschnitten. Die Liste im
+  Bauschirm blaettert in Seiten zu 20 ("Hulls: 41-60 of 60"). Noetig ist
+  c2nu.pl 0.4.41 (HULLSPEC.DAT mit 255 Saetzen, [TRUEHULL] und
+  VPA64BASEn.INI bis 255 Plaetze).
+- Die VPA64-Datenbank bleibt fuer 4.1.74 (sieht die Plaetze 21..48) und
+  4.1.73 (Plaetze 1..20) lesbar. Simulationsdateien von 4.1.74 und aelter
+  werden gelesen, die neuen (Version 3) nur von 4.1.75 - eine aeltere
+  Version simuliert einfach neu. Einen Zug mit mehr als 48 Huellen nicht mit
+  VPA64 4.1.74 spielen.
+- planets.nu-Nachrichten: Ein Dark-Sense-Bericht ueber einen Planeten mit
+  langem Namen ("...living on Iloinen Frost" / "Planet" / "ID#94") brachte
+  beim Start "Bad string position (VPA64.MSG line 328)", Mineralien und
+  Besitzer gingen verloren. VPA64.MSG kann jetzt eine Zeile suchen (neue
+  Zeilenformen "9+", "[Text]+", "[Text]+1"); die planets.nu-Regeln fuer
+  Dark Sense, Sensor Sweep, Exploration und colonists massacred haengen
+  nicht mehr an festen Zeilennummern (lange Planeten-, Schiffs- oder
+  Rassennamen, die umbrechen). Sensor Sweep "Substantial industrial
+  activity" (umbrochen) wird wieder gelesen.
+- planets.nu: Huellen mit Nummern ueber 105 (z. B. D7c Painmaker) koennen
+  wieder die Mission Cloak waehlen: HULLFUNC.TXT (planets.nu-Huellennummern)
+  wird auf die Huellenplaetze von VPA64NU.INI abgebildet.
+- Der Tarnungs-Treibstoff gehoert zu Burn/ETA, den Treibstoffwarnungen und
+  den Simulationen (angezeigt als "Burn: 43+24=67kt" = Flug + Tarnung).
+  planets.nu: Treibstoff = floor(xv*floor(Masse/10)*dist/warp^2/10000) wie
+  der planets.nu-Client; kein Tarnungs-Treibstoff fuer Advanced Cloaker
+  (Dark Wing, Resolute, 3033, 1047).
+- F11 schaltet in jedem Schirm wie Alt-Enter zwischen Fenster und Vollbild
+  um; zu einem gespeicherten Zug geht es mit Alt-F2.
+- Der Bauschirm zeigt den vollen Huellennamen (kleine Schrift, wenn er
+  lang ist; 4.1.77: nur dort, der Schiffsschirm bleibt wie bisher).
+
+Neu in 4.1.74
+-------------
+- planets.nu: bis zu 48 (4.1.75: 255) baubare Huellen je Rasse (bisher 20; z. B.
+  Kampagnen). Die Huellenliste im Bauschirm blaettert ("Hulls: 21-40 of
+  48"; 4.1.75: bis 255); Schiffe auf den Plaetzen 21..48 lassen sich bauen und Huellen
+  lagern. Noetig ist c2nu.pl 0.4.40 (schreibt [TRUEHULL] in VPA64NU.INI und
+  das Lager der Plaetze 21..48 in VPA64BASEn.INI). TRUEHULL.DAT behaelt
+  seine 20 Plaetze fuer andere Programme.
+- Listet planets.nu mehr als 48 (4.1.75: 255) Huellen, warnt c2nu (WARNING), VPA64 warnt
+  beim Start und zeigt im Bauschirm rot "+n"; der Rest wird abgeschnitten -
+  diese Huellen nur im planets.nu-Client bauen.
+- Die VPA64-Datenbank bleibt fuer 4.1.73 lesbar (Plaetze 21..48 in einem
+  Zusatzblock). WICHTIG: Ein planets.nu-Spiel mit mehr als 20 Huellen nach
+  4.1.74 nicht mehr mit einer aelteren VPA64-Version (vor 4.1.74) spielen.
+- Bauschirm: "n" (Ressourcen des naechsten Zuges) zeigte den ganzen
+  Huellenkatalog der Rasse (Alt-B-Ansicht, "Bird Men <-") statt der
+  baubaren Huellen. Behoben: Alt-B hat eine eigene Kennung, "n" zeigt die
+  baubaren Huellen, nur zum Ansehen.
+- planets.nu: Planeten mit Nummern ueber 500 (z. B. 501-508 auf groesseren
+  Karten) werden jetzt gezeichnet, lassen sich anklicken und mit F7 finden
+  und zaehlen ueberall mit (Simulation, Listen, Schiffslimit). Vorher waren
+  nur ihre Verbindungslinien zu sehen.
+- Simulation: "+" im echten Zug fragt jetzt jedes Mal "Simulate the next
+  turn(s)?", nicht nur beim ersten Mal.
+- Nachrichten (Alt-D, planets.nu): Esc fragt wie in F3 "Save message? Y/N";
+  Y legt die Nachricht in den Postausgang, N verwirft sie. Strg-Enter
+  sendet nicht mehr (neue Zeile).
+
+Neu in 4.1.73
+-------------
+- Diplomatie bei PHost und THost: Alt-D jetzt auch in PHost- und THost-
+  Spielen. PHost: Buendnistabelle wie bei planets.nu (Buendnis, Angebote
+  fuer Schiffe, Planeten, Minenfelder, Kampf und Sicht, bedingte Angebote,
+  Feinde) aus UTIL.DAT (Saetze 22 und 54); Aenderungen gehen als PHost-
+  Befehle ("allies add/drop/config", "enemies add/drop") mit dem Zug.
+  THost: die Buendniscodes ffX/FFX/eeX gehen ueber das erste eigene Schiff,
+  dessen Code danach wiederhergestellt wird.
+- Nachrichten-Editor PHost/THost-tauglich: neue Liste der PHost-Befehle (C
+  in F3 und in Alt-D) mit Vorlagen (allies, enemies, remote, give, beamup,
+  unload, transfer, show, refit, language, filter, send config ...).
+  Ausgehende THost-/PHost-Nachrichten werden nicht mehr auf 20 Zeilen
+  aufgefuellt (nur die benutzten Zeilen, wie PCC2ng); bei WinPlan zeigt der
+  Editor die Laenge (hoechstens 600 Zeichen).
+- Friendly Codes: "?" und Enter listet die besonderen Codes (FCODES.TXT aus
+  PCC2, eingebaut; eine FCODES.TXT im Spiel- oder VPA64-Ordner ersetzt sie,
+  XTRFCODE.TXT des Spiels ergaenzt sie). R/Ctrl-Q erzeugen nie einen
+  besonderen Code; Warnung bei Codes nur fuer registrierte Spieler.
+- PHost-Kampfsimulator (F5): Planeten mit Schaden, Strahlen, Jaegern und
+  Hangars aus Abwehr und Basis, mit PlanetsHaveTubes auch Rohre und
+  Basistorpedos; Lizard bis 150 % Schaden; Fed-Bonus; ExtraFighterBays und
+  Triebwerks-Schildbonus je Spieler. X / Shift-X setzt die Erfahrungsstufe
+  (PHost 4); echte Schiffe und Planeten bringen ihre Stufe aus UTIL.DAT mit.
+- PHost-Optionen je Spieler: pconfig.src-Werte (Minen-Chancen, Zerfall,
+  Raeumen, Tarn-Treibstoff, Hoechsteinkommen, Recycling ...) werden fuer
+  jeden Spieler gelesen. Kampfreihenfolge nach den PHost-/THost-Regeln
+  (negative Codes nur bei PHost). Ein Abschnitt "% PCONFIG" gilt als
+  PHost-Abschnitt; CrystalsPreferDeserts wird gelesen (der alte falsche
+  Name geht weiter). Mehr als 256 Konfigurationsschluessel gehen jetzt.
+- UTIL.DAT (PHost): Saetze 1, 2, 53, 58 (Explosionen, Minentreffer) mit X auf
+  der Karte; 14 (Wurmloecher: Lage, Masse, Stabilitaet, Einbahn/beidseitig),
+  33 (Host-Objekte, auch Ufos 101+ aus SKOREn.DAT, auch aus dem RST
+  entpackt), 31/53 (Minenfelder nach Raeumen/Explosion), 47 (nicht
+  vorhandene Planeten ausgeblendet), 38/43/48/51 (PAL, Minenfeldquote,
+  Host-Punkte: Spalte PAL und U im Punktestand). Kurze Saetze aelterer
+  PHost-Versionen werden richtig gelesen; "Planet besucht" loescht keine
+  anderen Planetendaten mehr.
+- Erfahrung (PHost 4): Punkte, Stufenname und "naechste Stufe in etwa N
+  Zuegen" bei Schiff und Planet. Ctrl-F1 erklaert ein Wurmloch oder die
+  Erfahrungsstufen eines Schiffs.
+- Sicherheit: Dateien, die ueber UTIL.DAT geschickt werden (Saetze 34 und
+  59), werden geprueft; Pfade, Programme und Spiel- oder VPA64-Dateien
+  werden abgelehnt ("util.dat file transfer refused").
+- PHost-Bewegung: Schiffe nach Westen oder Sueden landen bei einer
+  Teilstrecke nicht mehr 1 ly zu kurz (PHost rundet von null weg).
+- Chunnel nach Host: PHost braucht 51 kt Treibstoff im Ausloeser, der
+  Partner Treibstoff; THost-Mindestabstand wie der Host (100 ly);
+  verbuendete Chunnel nur mit beidseitigem Schiffsbuendnis.
+- WinPlan-Zuege brauchen VPH35.DLL nicht mehr (VPA64 rechnet die
+  Schluessel selbst, wie PCC2ng).
+- Start: Die Schnellbearbeitung der Konsole ist aus, solange VPA64 laeuft
+  (ein Klick haelt VPA64 nicht mehr an); keine DirectDraw-Suche beim Start;
+  VPA64START.LOG zaehlt ab dem Programmstart.
+- Geaendertes Verhalten: PHost-Spiele ohne pconfig.src rechnen jetzt mit den
+  PHost-Vorgaben (EngineShieldBonusRate 0 % statt 50 %, MineSweepRange 10).
+- planets.nu-Slices (Shift-B): Strg-J (bisher Strg-L) waehlt die Heimatwelt
+  des Slices unter dem Zeiger, nur unter den Planeten in seinem Kreis; bei
+  einem Slice mit X liegt der Kreis um die erwartete Stelle. Kein Planet drin:
+  "Kreis mit Strg-H vergroessern". Strg-H stellt den Kreisradius in Lj ein
+  (81 = Warp 9, 1-3000), die Taste C von 4.1.70 entfaellt. Strg-L zeigt auf
+  der Ebene Shift-B wieder die Planetenverbindungen.
+
 Neu in 4.1.72
 -------------
 - Gespeicherte Zuege (bisher F11) auch mit Alt-F2 - F11 schaltet bei
-  manchen Einstellungen wie Alt-Enter das Fenster um.
+  manchen Einstellungen wie Alt-Enter das Fenster um (4.1.75: F11 schaltet
+  immer das Fenster um).
 - Alt-F1: die Hilfedateien (frueher VPAHELP.INI) stehen jetzt in der
   VPA64-Suite ("Hilfen").
 - Alt-D: eine neue Nachricht hat hoechstens 15 Zeilen (wie in F3); die

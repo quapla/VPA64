@@ -4,7 +4,7 @@
 #
 #  planets.nu interface
 #
-#  This script accesses the Nu server by HTTP and converts between Nu
+#  This script accesses the Nu server by HTTPS and converts between Nu
 #  data and VGA Planets data. It operates in the current directory. It
 #  will maintain a state file which stores some settings as well as
 #  required cookies.
@@ -17,7 +17,10 @@
 #
 #  Options:
 #    --api=H        set API host name (setting will be stored in state file)
-#    --backups=0/1  disable/enable backup of received Nu RST files. Note
+#                   0.4.43: a plain host name means https (port 443);
+#                   http://HOST[:PORT] or HOST:PORT is not encrypted (local
+#                   tests, "serve"), https://HOST[:PORT] is.
+#    --backups=0/1  (or --backup=0/1) disable/enable backup of received Nu RST files. Note
 #                   that those are rather big so it makes sense to compress
 #                   the backups.
 #    --dropmines=0/1  disable/enable removal of mines from PCC chart db
@@ -110,16 +113,22 @@ BEGIN { if ($] >= 5.022) { require warnings; warnings->unimport('redundant') } }
 use Socket;
 use IO::Handle;
 use IO::Socket;
+use IO::Select;         # 0.4.43
+use Errno;              # 0.4.43
 use bytes;              # without this, perl 5.6.1 doesn't correctly read Unicode stuff
 
-my $VERSION = "0.4.39";
+my $VERSION = "0.4.44";
+our $CONNECT_LIMIT = 15;            # 0.4.43: seconds for the connection (with the TLS handshake)
+our $READ_LIMIT = 30;               # 0.4.43: seconds without any data from the server
 our $g_uploadFailed = 0;            # 0.4.24: the orders were not accepted by the server
 our %g_hullPic;                     # 0.4.21: planets.nu hull id => picture number in RESOURCE.PLN
+our %g_hull48;                      # 0.4.40: planet id => [[hulls 21.. now], [hulls 21.. at the beginning of the turn]] (0.4.41: up to 255)
+our $MAX_HULLSLOTS = 255;           # 0.4.41: VPA64 4.1.75 builds up to 255 hulls of the own race (0.4.40/4.1.74: 48; planets.nu has no limit)
 our %g_base11;                      # 0.4.14: planet id => [launchers, torpedoes, old launchers, old torpedoes] of type 11
 my $opt_rootDir = "/usr/share/planets";
 my $opt_rst = "c2rst.txt";
 my $opt_trn = "c2trn.txt";
-my $USE_Hulls = 232;       # VPA64 4.0: 232 hull types (was 220)
+my $USE_Hulls = 255;       # VPA64 4.0: 232 hull types (was 220); 0.4.41: VPA64 4.1.75 has 255 (room for new planets.nu hulls)
 my $USE_Planets = 2047;    # VPA64 4.0: reads as many planets as the file has (was 510)
 
 # Initialisation
@@ -132,7 +141,7 @@ while (@ARGV) {
     if ($ARGV[0] =~ /^--?api=(.*)/) {
         stateSet('api', $1);
         shift @ARGV;
-    } elsif ($ARGV[0] =~ /^--?backup=(\d+)/) {
+    } elsif ($ARGV[0] =~ /^--?backups?=(\d+)/) {
         stateSet('backups', $1);
         shift @ARGV;
     } elsif ($ARGV[0] =~ /^--?drop[-_]?mines=(\d+)/) {
@@ -241,7 +250,7 @@ sub doHelp {
     print "$0 - planets.nu interface - version $VERSION, (c) 2011-2012,2016 Stefan Reuther\n\n";
     print "$0 [options] command [command args]\n\n";
     print "Options:\n";
-    print "  --api=HOST        instead of 'api.planets.nu'\n";
+    print "  --api=HOST        instead of 'api.planets.nu' (https; http://HOST or HOST:PORT = not encrypted)\n";
     print "  --backups=0/1     disable/enable backup of Nu RST\n";
     print "  --dropmines=0/1   disable/enable removal of minefields from chart DB\n";
     print "  --root=DIR        set root directory containing VGA Planets spec files\n\n";
@@ -302,8 +311,8 @@ sub doLogin {
                          httpBuildQuery(username => $user,
                                         password => $pass));
 
-    my $parsedReply = jsonParse($reply->{BODY});
-    if (exists($parsedReply->{success}) && ($parsedReply->{success} =~ /true/i || $parsedReply->{success})) {
+    my $parsedReply = httpParse($reply);
+    if ($parsedReply->{success} && $parsedReply->{success} !~ /false/i) {
         print "++ Login succeeded ++\n";
         stateSet('user', $user);
         stateSet('apikey', $parsedReply->{apikey});
@@ -316,8 +325,10 @@ sub doLogin {
         print "++ Login failed ++\n";
         print "Server answer:\n";
         foreach (sort keys %$parsedReply) {
-            printf "%-20s %s\n", $_, $parsedReply->{$_};
+            printf "%-20s %s\n", $_, defined($parsedReply->{$_}) ? $parsedReply->{$_} : '';
         }
+        # 0.4.43: exit code not 0; the state file with the old access stays
+        httpFail("login failed: " . httpErrorText($parsedReply));
     }
 }
 
@@ -328,9 +339,9 @@ sub doLogin {
 ######################################################################
 sub doList {
     my $reply = httpCall("POST /account/mygames?version=2 HTTP/1.0\n", httpBuildQuery(apikey => stateGet('apikey')));
-    my $parsedReply = jsonParse($reply->{BODY});
+    my $parsedReply = httpResult($reply);                    # 0.4.43
     my $needHeader = 1;
-    if (exists($parsedReply->{games})) {
+    if (ref($parsedReply->{games}) eq 'ARRAY') {
         foreach (@{$parsedReply->{games}}) {
             my $gameName = $_->{game}{name} || '?';
             my $gameNr   = $_->{game}{id}   || 0;
@@ -350,6 +361,7 @@ sub doList {
         }
     } else {
         print "++ Unable to obtain game list ++\n";
+        httpFail("no game list in the answer of the server");        # 0.4.43
     }
 }
 
@@ -389,9 +401,9 @@ sub doInfo {
                          httpBuildQuery(gameid => $game,
                                         apikey => stateGet('apikey')),
                          $dumper == \&infoShowBrief);
-    my $parsedReply = jsonParse($reply->{BODY});
-    if (!$parsedReply->{game}) {
-        print "++ Did not get a valid result ++\n";
+    my $parsedReply = httpResult($reply);                    # 0.4.43
+    if (ref($parsedReply->{game}) ne 'HASH') {
+        httpFail("did not get a valid result (no game data in the answer of the server)");
     } else {
         $dumper->($parsedReply);
     }
@@ -453,6 +465,13 @@ sub doQuery {
                                         @ARGV),
                          1);
     print $reply->{BODY};
+    # 0.4.43: the answer is shown as it came; the exit code tells if it is good
+    if (!eval { httpResult($reply, 1) }) {
+        my $why = $@;
+        $why =~ s/^ERROR: //;
+        print "\n" unless $reply->{BODY} =~ /\n\z/;
+        httpFail($why);
+    }
 }
 
 
@@ -563,8 +582,8 @@ sub doDownloadResult {
     # keeps no old turns of some games and sends the current one): stop, before
     # the files of the turn we have are overwritten
     if ($dtrn) {
-        my $chk = eval { jsonParse($reply->{BODY}) };
-        my $got = (ref($chk) eq 'HASH' && ref($chk->{rst}) eq 'HASH') ? ($chk->{rst}{settings}{turn} || 0) : 0;
+        my $chk = httpResult($reply);                        # 0.4.43
+        my $got = (ref($chk->{rst}) eq 'HASH') ? ($chk->{rst}{settings}{turn} || 0) : 0;
         if ($got != $dtrn && !$opt_anyturn) {
             print STDERR "ERROR: turn $dtrn asked for, but planets.nu sent turn $got - nothing written\n";
             print STDERR "       (--anyturn before the command takes it anyway).\n";
@@ -572,27 +591,24 @@ sub doDownloadResult {
         }
     }
 
+    # 0.4.43: no valid result: stop here, the result we have stays
+    my $parsedReply = httpResult($reply);
+    if (ref($parsedReply->{rst}) ne 'HASH') {
+        httpFail("no result in the answer of the server - $opt_rst not changed");
+    }
+
     print "Saving output...\n";
     open OUT, "> $opt_rst" or die "$opt_rst: $!\n";
     print OUT $reply->{BODY};
     close OUT;
 
-    print "Parsing result...\n";
-    my $parsedReply = jsonParse($reply->{BODY});
-    if (!exists $parsedReply->{rst}) {
-        print STDERR "WARNING: request probably did not succeed.\n";
-        if (exists $parsedReply->{error}) {
-            print STDERR "WARNING: error message is:\n\t", $parsedReply->{error}, "\n";
-        }
-    } else {
-        if (stateGet('backups')) {
-            print "Making backup...\n";
-            my $turn = $parsedReply->{rst}{settings}{turn};
-            my $player = $parsedReply->{rst}{player}{raceid};
-            open OUT, sprintf("> c2rst_backup_%d_%03d.txt", $player, $turn);
-            print OUT $reply->{BODY};
-            close OUT;
-        }
+    if (stateGet('backups')) {
+        print "Making backup...\n";
+        my $turn = $parsedReply->{rst}{settings}{turn};
+        my $player = $parsedReply->{rst}{player}{raceid};
+        open OUT, sprintf("> c2rst_backup_%d_%03d.txt", $player, $turn);
+        print OUT $reply->{BODY};
+        close OUT;
     }
 }
 
@@ -737,6 +753,7 @@ sub makeSpecFile {
             do { $countID += 1 } while (exists $slotUsed{$countID});
             if ($countID > $numEntries) {
                 print "WARNING: no free hull slot for hull $e->{id} ($e->{name}); VPA64 handles $numEntries hull types\n";
+                print "         (0.4.41: VPA64 cannot show or build it; if your race can build it, the hull list of the build screen ends before it)\n";
                 next;
             }
             $slotOf{$e->{id}} = $countID;
@@ -870,12 +887,83 @@ sub makeHullfuncFile {
     close FILE;
 }
 
+# 0.4.40: the hulls the own race can build (rst.racehulls, planets.nu ids), cut
+# at $MAX_HULLSLOTS; returns (\@ids, number cut off)
+sub hullSlotIds {
+    my $pRacehulls = shift;
+    my @l = ref($pRacehulls) eq 'ARRAY' ? @$pRacehulls : ();
+    my $cut = 0;
+    if (@l > $MAX_HULLSLOTS) { $cut = @l - $MAX_HULLSLOTS; splice(@l, $MAX_HULLSLOTS); }
+    return (\@l, $cut);
+}
+
+# 0.4.40: the same as places in HULLSPEC.DAT (as in truehull.dat)
+sub hullSlotPlaces {
+    my ($pIds, $cut) = hullSlotIds(shift);
+    my @p;
+    foreach my $id (@$pIds) {
+        my $slot = $id > 105 ? stateGet($id) : $id;
+        push @p, (defined($slot) && $slot ne '' ? $slot + 0 : 0);
+    }
+    return (\@p, $cut);
+}
+
+# 0.4.42: the planets.nu hull ids a race can really build in this game, by the rule
+# of the planets.nu client (Race.GetGameHulls): the basic list of the race, two
+# extra hulls, and the hulls that replace another one, each by its game setting.
+# The own race: the list planets.nu sends (rst.racehulls).  Empty: not known.
+sub raceGameHulls {
+    my ($rst, $race) = @_;
+    my $set = $rst->{settings} || {};
+    my $id = ($race->{id} || 0) + 0;
+    if ($rst->{player} && ($rst->{player}{raceid} || 0) == $id
+        && ref($rst->{racehulls}) eq 'ARRAY' && @{$rst->{racehulls}}) {
+        return @{$rst->{racehulls}};
+    }
+    # campaign and preset hull lists: the lists of the other players are not known
+    return () if $set->{campaignmode} || $set->{presethulls};
+    my @ids = grep { /^\d+$/ } split /\s*,\s*/, (defined($race->{basehulls}) ? $race->{basehulls} : '');
+    return () if !@ids;
+    my $add = sub { my $h = shift; push @ids, $h if !grep { $_ == $h } @ids; };
+    $add->(106) if $set->{birdshaveenlighten} && $id == 3;
+    $add->(123) if $set->{empirehasaggregator} && $id == 8;
+    foreach (["repairshipreplacessagefrigate",      90,  1090],
+             ["saurianlightfrigatereplacessaurian", 25,  3025],
+             ["migtransportreplacesmigscout",       73,  1073],
+             ["scorpiuscarrierreplacesscorpiuslight", 102, 1102],
+             ["sscruiseriireplacessscruiser",       74,  1074],
+             ["sscarrierplusreplacessscarrier",     76,  2076],
+             ["skyfireplusreplacesskyfire",         48,  2048],
+             ["d7creplacesd7a",                     34,  2034],
+             ["quietusplusreplacesquietus",         58,  1058],
+             ["cybernautlightreplacescybernaut",    83,  2083],
+             ["ironslavescoutreplacesironslave",    85,  2085]) {
+        my ($key, $from, $to) = @$_;
+        next if !$set->{$key} || !grep { $_ == $from } @ids;
+        @ids = grep { $_ != $from } @ids;
+        $add->($to);
+    }
+    return @ids;
+}
+
 sub makeTruehullFile {
     my $pRacehulls = shift;
     my $player = shift;
     my $HullID;
 
     print "Making truehull.dat...\n";
+    # 0.4.40: truehull.dat keeps 20 places per race (classic format); VPA64 4.1.74
+    # reads the whole list (up to 48; 0.4.41 / 4.1.75: up to 255) from [TRUEHULL] in VPA64NU.INI
+    {
+        my ($pIds, $cut) = hullSlotIds($pRacehulls);
+        my $n = ref($pRacehulls) eq 'ARRAY' ? scalar(@$pRacehulls) : 0;
+        if ($cut) {
+            print "WARNING: planets.nu lists $n hulls your race can build - VPA64 handles only the first $MAX_HULLSLOTS,\n";
+            print "         the other $cut cannot be built with VPA64 (build them in the planets.nu client).\n";
+        } elsif ($n > 20) {
+            print "Your race can build $n hulls: truehull.dat has the first 20, VPA64NU.INI [TRUEHULL] all of them.\n";
+        }
+    }
 
     # Load existing file if any
     my @truehull = replicate(20*11, 0);
@@ -1388,8 +1476,12 @@ sub unpPackBases {
 
     my @dat;
     my @dis;
-    my @myHulls = @{$parsedReply->{rst}{racehulls}};
+    # 0.4.40: BDATA has 20 hull places; places 21..48 (0.4.41: 21..255) go to VPA64BASEn.INI [HULLNOW]/[HULLOLD]
+    my ($pAll) = hullSlotIds($parsedReply->{rst}{racehulls});
+    my @allHulls = @$pAll;
+    my @myHulls = @allHulls[0 .. ($#allHulls < 19 ? $#allHulls : 19)];
     while (@myHulls < 20) { push @myHulls, 0 }
+    %g_hull48 = ();
 
     foreach my $base (@{$parsedReply->{rst}{starbases}}) {
         # Since we're getting allied bases as well, we must filter here
@@ -1443,6 +1535,17 @@ sub unpPackBases {
                 $dat .= "\0\0";
                 $dis .= "\0\0";
             }
+        }
+        if (@allHulls > 20) {   # 0.4.40: hull places 21..48 (0.4.41: 21..255)
+            my (@now, @old);
+            foreach (@allHulls[20 .. $#allHulls]) {
+                my $stock = unpFindStock($base->{id}, $parsedReply, 1, $_);
+                my $hull = asearch($parsedReply->{rst}{hulls}, "id", $_);
+                push @now, $stock->{amount} + 0;
+                push @old, $stock->{amount} - $stock->{builtamount};
+                unpAddCost($pAdjust, $adjkey, $stock->{builtamount}, $hull, 'cost');
+            }
+            $g_hull48{$base->{planetid}} = [\@now, \@old];
         }
 
         # Beams
@@ -1518,8 +1621,8 @@ sub unpPackBases {
         # Build order
         my $buildSlot = 0;
         if ($base->{isbuilding}) {
-            for (0 .. $#myHulls) {
-                if ($base->{buildhullid} == $myHulls[$_]) {
+            for (0 .. $#allHulls) {     # 0.4.40: slot up to 48 (0.4.41: 255)
+                if ($base->{buildhullid} == $allHulls[$_]) {
                     $buildSlot = $_+1;
                     last;
                 }
@@ -1840,6 +1943,13 @@ sub unpWriteBase11 {
     print $out "$_=$g_base11{$_}[0],$g_base11{$_}[1]$nl" foreach sort { $a <=> $b } keys %g_base11;
     print $out "[OLD]$nl";
     print $out "$_=$g_base11{$_}[2],$g_base11{$_}[3]$nl" foreach sort { $a <=> $b } keys %g_base11;
+    if (%g_hull48) {    # 0.4.40: hulls of the places 21..48 (0.4.41: 21..255) in store
+        print $out "; planet=hulls of the places 21,22,... in store   [HULLNOW] as ordered, [HULLOLD] at the beginning of the turn$nl";
+        print $out "[HULLNOW]$nl";
+        print $out "$_=", join(',', @{$g_hull48{$_}[0]}), $nl foreach sort { $a <=> $b } keys %g_hull48;
+        print $out "[HULLOLD]$nl";
+        print $out "$_=", join(',', @{$g_hull48{$_}[1]}), $nl foreach sort { $a <=> $b } keys %g_hull48;
+    }
     close $out;
 }
 
@@ -1850,15 +1960,22 @@ sub mktLoadBase11 {
     my $pBases = shift;
     my $parsedReply = shift;
     my %now;
+    my %hnow;   # 0.4.40: planet => [hulls of the places 21..48] (0.4.41: 21..255)
     if (open(my $in, "<", "VPA64BASE$race.INI")) {
         my $sec = '';
         while (<$in>) {
             s/[\r\n]+$//;
             if (/^\[(\w+)\]/) { $sec = uc($1); next; }
             if ($sec eq 'NOW' && /^\s*(\d+)\s*=\s*(-?\d+)\s*,\s*(-?\d+)/) { $now{$1} = [$2, $3]; }
+            if ($sec eq 'HULLNOW' && /^\s*(\d+)\s*=\s*([-\d,\s]*)$/) {
+                $hnow{$1} = [map { $_ + 0 } grep { /^-?\d+$/ } split /\s*,\s*/, $2];
+            }
         }
         close $in;
     }
+    my $th = $parsedReply->{rst}{racehulls};
+    my $nth = ref($th) eq 'ARRAY' ? scalar(@$th) : 0;
+    $nth = $MAX_HULLSLOTS if $nth > $MAX_HULLSLOTS;
     foreach my $bb (@$pBases) {
         my $origBase = asearch($parsedReply->{rst}{starbases}, 'planetid', $bb->{id});
         next if !defined($origBase);
@@ -1868,6 +1985,12 @@ sub mktLoadBase11 {
         } else {
             $bb->{tube11} = unpFindStock($origBase->{id}, $parsedReply, 4, 11)->{amount};
             $bb->{torp11} = unpFindStock($origBase->{id}, $parsedReply, 5, 11)->{amount};
+        }
+        # 0.4.40: hull places 21..48 (0.4.41: 21..255) - as VPA64 ordered them, else as they were
+        foreach my $slot (21 .. $nth) {
+            my $v = exists $hnow{$bb->{id}} ? $hnow{$bb->{id}}[$slot - 21] : undef;
+            $v = unpFindStock($origBase->{id}, $parsedReply, 1, $th->[$slot - 1])->{amount} if !defined($v);
+            $bb->{"hull$slot"} = $v;
         }
     }
 }
@@ -2270,13 +2393,12 @@ sub mktSendMessages {
             }
         }
         if (!defined $to) { print "Message to race $race: no such player, not sent.\n"; push @keep, $line; next; }
-        my $reply = httpCall("POST /game/sendmessage HTTP/1.0\n",
+        my $r = httpTry("POST /game/sendmessage HTTP/1.0\n",       # 0.4.43
                              httpBuildQuery(gameid => stateGet('gameid'),
                                             playerid => stateGet('playerid'),
                                             apikey => stateGet('apikey'),
                                             to => "$to,",
                                             body => cp437ToUtf8($text)));       # 0.4.36: VPA64 writes code page 437
-        my $r = jsonParse($reply->{BODY});
         if (ref($r) eq 'HASH' && $r->{success}) {
             print "++ Message to player $to sent ++\n";
             if (open(my $snt, ">>", "VPA64CHAT.SNT")) { print $snt sntStamp(), $line; close $snt; }   # 0.4.38: with the time sent
@@ -2352,13 +2474,13 @@ sub mktSendOutbox {
             $pid = $pl->{id} if rstMapOwnerToRace($parsedReply, $pl->{id}) == $to;
         }
         if (!defined $pid) { print "Outbox message to race $to: no such player, kept.\n"; push @keep, [$raw, $from, $to]; next; }
-        my $reply = httpCall("POST /game/sendmessage HTTP/1.0\n",
+        my $r = httpTry("POST /game/sendmessage HTTP/1.0\n",       # 0.4.43
                              httpBuildQuery(gameid => stateGet('gameid'),
                                             playerid => stateGet('playerid'),
                                             apikey => stateGet('apikey'),
                                             to => "$pid,",
                                             body => cp437ToUtf8(nuReflow("<br/>", @lines))));   # 0.4.36
-        my $res = jsonParse($reply->{BODY});
+        my $res = $r;
         if (ref($res) eq 'HASH' && $res->{success}) {
             print "++ Outbox message to player $pid sent ++\n";
             $sent++;
@@ -2389,10 +2511,10 @@ sub doActivity {
                          httpBuildQuery(gameid => stateGet('gameid'),
                                         playerid => stateGet('playerid'),
                                         apikey => stateGet('apikey')), 1);
-    my $r = jsonParse($reply->{BODY});
+    my $r = httpResult($reply);                              # 0.4.43
     my $list = ref($r) eq 'HASH' ? ($r->{activity}) : undef;
     $list = $list->{activity} if ref($list) eq 'HASH';
-    if (ref($list) ne 'ARRAY') { print "++ Did not get a valid result ++\n"; return; }
+    if (ref($list) ne 'ARRAY') { httpFail("did not get a valid result (no messages in the answer of the server)"); }
     my ($max, $n, $priv) = (0, 0, 0);
     # 0.4.33: one's own messages are not new ones - they do not count
     my $saved = (-s $opt_rst) ? eval { jsonParse(readFile($opt_rst)) } : undef;
@@ -2440,6 +2562,12 @@ sub makeVPA64NuFile {
     print $out "NuIniFormat = 32$nl";        # 0.4.31: the VPA64 Suite writes the file again when this is missing or older; 0.4.39: 32
     my $race = asearch($rst->{races}, 'id', $rst->{player}{raceid});
     print $out "RaceHulls = ", (defined($race) && defined($race->{hulls}) ? $race->{hulls} : ""), $nl;
+    {   # 0.4.40: buildable hulls (rst.racehulls) - how many, how many cut off at 48 (0.4.41: 255)
+        my $n = ref($rst->{racehulls}) eq 'ARRAY' ? scalar(@{$rst->{racehulls}}) : 0;
+        my (undef, $cut) = hullSlotIds($rst->{racehulls});
+        print $out "HullSlots = ", $n - $cut, $nl;
+        print $out "HullsCut = $cut$nl";
+    }
     print $out "Artifacts = ", (ref($rst->{artifacts}) eq 'ARRAY' ? scalar(@{$rst->{artifacts}}) : 0), $nl;
     print $out "Wormholes = ", (ref($rst->{wormholes}) eq 'ARRAY' ? scalar(@{$rst->{wormholes}}) : 0), $nl;
     # 0.4.22: 1 diplomatic planets, 2 total planets, 3 military score, 4 fixed turn,
@@ -2652,17 +2780,30 @@ sub makeVPA64NuFile {
         }
         print $out "$_ = $stxt{$_}$nl" foreach sort { $a <=> $b } keys %stxt;
 
-        # 0.4.30: all hulls each race may build (planets.nu 'races' -> 'hulls'), in
-        # the order of planets.nu, as places in HULLSPEC.DAT - VPA64 4.1.31 shows them
-        # with Shift-B and R in the build screen (only to look at)
-        print $out "${nl}; race = all hulls the race may build (places in HULLSPEC.DAT)$nl";
+        # 0.4.40: the hulls the own race can build now (rst.racehulls, as in
+        # truehull.dat, but up to 48; 0.4.41: 255) as places in HULLSPEC.DAT; the place in this
+        # list is the hull slot of BDATA (build order) and maketurn
+        print $out "${nl}; race = hulls the race can build now, slot 1..$MAX_HULLSLOTS (places in HULLSPEC.DAT)$nl";   # 0.4.41: was 1..48
+        print $out "[TRUEHULL]$nl";
+        {
+            my ($pPl, $cut) = hullSlotPlaces($rst->{racehulls});
+            print $out "$rst->{player}{raceid} = ", join(',', @$pPl), $nl if @$pPl;
+        }
+
+        # 0.4.30: the hulls of each race as places in HULLSPEC.DAT - VPA64 shows them with
+        # Alt-B (only to look at) and, since 4.1.78, in the combat simulator (F5).
+        # 0.4.42: only the hulls that can be built in this game (was: 'hulls' of the race,
+        # all hulls it may have in any game); where that is not known still 'hulls'
+        print $out "${nl}; race = hulls the race can build in this game (places in HULLSPEC.DAT)$nl";
         print $out "[RACEHULLS]$nl";
         if (ref($rst->{races}) eq 'ARRAY') {
             foreach my $r (sort { $a->{id} <=> $b->{id} } @{$rst->{races}}) {
                 next if !$r->{id} || $r->{id} > 12;
-                next if !defined($r->{hulls}) || $r->{hulls} eq '';
+                my @ids = raceGameHulls($rst, $r);
+                @ids = split(/\s*,\s*/, $r->{hulls}) if !@ids && defined($r->{hulls});
+                next if !@ids;
                 my (@l, %seen);
-                foreach my $id (split /\s*,\s*/, $r->{hulls}) {
+                foreach my $id (@ids) {
                     next if $id !~ /^\d+$/;
                     my $slot = $id <= 105 ? $id : stateGet($id);
                     next if !defined($slot) || $slot eq '' || $seen{$slot}++;
@@ -2824,14 +2965,15 @@ sub doRunHost {
                                         playerid => stateGet('playerid'),
                                         ready => "true",
                                         apikey => stateGet('apikey')));
-    rhCheckFailure(jsonParse($reply->{BODY}));
+    rhCheckFailure(httpParse($reply));
 
     # Run host
     print "Running host...\n";
+    local $READ_LIMIT = 180;       # the server answers when the host run is over
     $reply = httpCall("POST /game/runhost HTTP/1.0\n",
                       httpBuildQuery(gameid => stateGet('gameid'),
                                      apikey => stateGet('apikey')));
-    rhCheckFailure(jsonParse($reply->{BODY}));
+    rhCheckFailure(httpParse($reply));
     print "++ Success ++\n";
 }
 
@@ -2846,7 +2988,7 @@ sub doTurnReady {
                                         playerid => stateGet('playerid'),
                                         ready => "true",
                                         apikey => stateGet('apikey')));
-    rhCheckFailure(jsonParse($reply->{BODY}));
+    rhCheckFailure(httpParse($reply));
     print "++ Success ++\n";
 }
 
@@ -2856,9 +2998,9 @@ sub rhCheckFailure {
         print "++ Failure ++\n";
         print "Server answer:\n";
         foreach (sort keys %$reply) {
-            printf "%-20s %s\n", $_, $reply->{$_};
+            printf "%-20s %s\n", $_, defined($reply->{$_}) ? $reply->{$_} : '';
         }
-        die "Aborted.\n";
+        httpFail(httpErrorText($reply));                     # 0.4.43
     }
 }
 
@@ -3293,6 +3435,7 @@ sub rstPackBases {
     my $player = shift;
     my @packedBases;
     my @myHulls = @{$parsedReply->{rst}{racehulls}};
+    splice(@myHulls, 20) if @myHulls > 20;          # 0.4.40: a classic RST has 20 hull places
     while (@myHulls < 20) { push @myHulls, 0 }
     foreach my $base (@{$parsedReply->{rst}{starbases}}) {
         # Since we're getting allied bases as well, we must filter here
@@ -3947,6 +4090,9 @@ sub gethullname {
 ######################################################################
 
 sub doMakeTurn {
+    # 0.4.43: if anything goes wrong below, no older turn file is left to upload
+    unlink $opt_trn;
+
     # Load old state
     print "Reading result...\n";
     my $parsedReply = jsonParse(readFile($opt_rst));
@@ -4041,23 +4187,26 @@ sub mktUploadOneCommand {
                      @$pCommands,
                      httpBuildQuery(keycount => 8+scalar(@$pCommands)));
 
+    # 0.4.43: the values are URL-encoded by mktPack, like the planets.nu client does
     my $dip = (defined($cmd->{what}) && $cmd->{what} eq 'diplomacy');
     my $what = $dip ? "Diplomacy (" . ($pCommands->[0] =~ /^(\w+)=/ ? $1 : "?") . ")" : "Upload";
-    my $reply = httpCall("POST /game/save HTTP/1.0\n", $query);
-    my $parsedReply = jsonParse($reply->{BODY});
+    # 0.4.43: when only the diplomacy fails, the orders are in all the same
+    my $parsedReply = $dip ? httpTry("POST /game/save HTTP/1.0\n", $query)
+                           : httpParse(httpCall("POST /game/save HTTP/1.0\n", $query));
     if (exists($parsedReply->{success}) && $parsedReply->{success}) {
         print "++ $what succeeded ++\n";
     } else {
         print "++ $what failed ++\n";
         print "Server answer:\n";
         foreach (sort keys %$parsedReply) {
-            printf "%-20s %s\n", $_, $parsedReply->{$_};
+            printf "%-20s %s\n", $_, defined($parsedReply->{$_}) ? $parsedReply->{$_} : '';
         }
         if ($dip) {
             print "The orders are uploaded; only this diplomacy change was refused.\n";
             print "Set it in the planets.nu web client instead.\n";
         } else {
             $g_uploadFailed = 1;
+            print STDERR "ERROR: " . httpErrorText($parsedReply) . "\n";      # 0.4.43
         }
     }
 }
@@ -4128,6 +4277,8 @@ sub mktPackStocks {
 
         # Hulls
         foreach my $slot (1 .. @$th) {
+            last if $slot > $MAX_HULLSLOTS;                 # 0.4.40: VPA64 knows 48 places (0.4.41: 255)
+            next if !defined($bb->{"hull$slot"});           # 0.4.40: place not in the files - stock stays
             mktUpdateStock($origBase->{id}, 1, $th->[$slot - 1], \@stocks, \$lastStockId, $bb->{"hull$slot"});
         }
 
@@ -4228,11 +4379,12 @@ sub mktPackBase {
     my $parsedReply = shift;
     my $b = shift;
     my $origBase = asearch($parsedReply->{rst}{starbases}, 'planetid', $b->{id});
+    die "ERROR: starbase $b->{id} is not in $opt_rst; fetch the turn again. No turn file written.\n" unless defined($origBase);   # 0.4.43
 
     my @b;
     if ($b->{buildshiptype}) {
         my $th = $parsedReply->{rst}{racehulls};
-        if ($b->{buildshiptype} <= @$th) {
+        if ($b->{buildshiptype} <= @$th && $b->{buildshiptype} <= $MAX_HULLSLOTS) {   # 0.4.40: slots 21..48 too (0.4.41: 21..255)
             @b = (BuildHullId => $th->[$b->{buildshiptype} - 1],
                   BuildEngineId => $b->{buildengineid},
                   BuildBeamId => $b->{buildbeamid},
@@ -4268,6 +4420,8 @@ sub mktPackBase {
             BeamTechUp => $b->{beamtechlevel} - $origBase->{beamtechlevel} + $origBase->{beamtechup},
             TorpTechUp => $b->{torptechlevel} - $origBase->{torptechlevel} + $origBase->{torptechup},
             Mission => $b->{mission},
+            # 0.4.44: target of "send fighters" (12); newly set it goes to all receivers, as in the client
+            mktOptional($origBase, Mission1Target => ($b->{mission} == 12 && $origBase->{mission} != 12) ? 0 : $origBase->{mission1target}),
             ShipMission => $b->{yardshipaction},
             TargetShipId => $b->{yardshipid},
             @b,
@@ -4278,6 +4432,7 @@ sub mktPackPlanet {
     my $parsedReply = shift;
     my $p = shift;
     my $origPlanet = asearch($parsedReply->{rst}{planets}, 'id', $p->{id});
+    die "ERROR: planet $p->{id} is not in $opt_rst; fetch the turn again. No turn file written.\n" unless defined($origPlanet);   # 0.4.43
     #print ("ID: $p->{id} Supplies: $p->{supplies} SuppliesSold: $p->{suppliesSold}\n");
     mktPack("Planet".$p->{id},
             Id => $p->{id},
@@ -4305,13 +4460,37 @@ sub mktPackPlanet {
             NativeHappyChange => $origPlanet->{nativehappychange},  # let's hope the host calculates this anew.
             ColHappyChange => $origPlanet->{colhappychange},
             ColChange => $origPlanet->{colchange},
-            ReadyStatus => $origPlanet->{readystatus});
+            ReadyStatus => $origPlanet->{readystatus},
+            # 0.4.44: the planets.nu client sends these with every planet of every race;
+            # VPA64 cannot change them, so they go back as they came
+            mktOptional($origPlanet,
+                        PodHullId => $origPlanet->{podhullid},
+                        PodCargo => $origPlanet->{podcargo},
+                        PodSpeed => $origPlanet->{podspeed},
+                        NativeClans => $origPlanet->{nativeclans},
+                        TargetX => $origPlanet->{targetx},
+                        TargetY => $origPlanet->{targety},
+                        DevelopmentLevel => $origPlanet->{developmentlevel}));
+}
+
+# 0.4.44: fields of the planets.nu client which VPA64 does not know (Name => value).
+# One that is missing (or null) in the loaded turn is left out, as before 0.4.44.
+sub mktOptional {
+    my $orig = shift;
+    my @result;
+    while (@_) {
+        my $key = shift;
+        my $value = shift;
+        push @result, $key => $value if defined($orig->{lc($key)}) && defined($value);
+    }
+    @result;
 }
 
 sub mktPackShip {
     my $parsedReply = shift;
     my $s = shift;
     my $origShip = asearch($parsedReply->{rst}{ships}, 'id', $s->{id});
+    die "ERROR: ship $s->{id} is not in $opt_rst; fetch the turn again. No turn file written.\n" unless defined($origShip);   # 0.4.43
 
     # Name: Nu allows names >20 chars, so try to keep the original name
     my $name;
@@ -4336,7 +4515,7 @@ sub mktPackShip {
       } else {
         $tmc = $s->{towid}; #get cash from Extended Mission
         $s->{towid} = 0;    #nescessary?
-        print "VPA 3.81 feature: Ship: $s->{id} MC: $s->{money} unload MC: $tmc to $s->{unloadid} by extended mission $m\n";
+        print "VPA 3.81 feature: Ship: $s->{id} MC: $s->{money} unload MC: $tmc to " . (!$s->{unloadid} && $s->{transferid} ? "ship $s->{transferid}" : $s->{unloadid}) . " by extended mission $m\n";
       }     
     }     
     
@@ -4350,7 +4529,7 @@ sub mktPackShip {
         if (!$hack900) {
             $t2 = $towidOrig;
         } elsif ($m == $origShip->{mission}) {
-            $t2 = $origShip->{mission2target};
+            $t2 = $origShip->{mission2target} || 0;
         }
     }
 
@@ -4358,12 +4537,66 @@ sub mktPackShip {
     my @x;
     my $tma = $origShip->{transferammo};   # Restore original Transfer-Ammo
 
-    if ( (mktShipHasTransfer($s, 'unload')) || ($tmc > 0) ){
+    # 0.4.43: a transfer to another ship.  VPA64 has no megacredits in it; those
+    # set in the planets.nu client come as mission+900 with the amount in towid
+    # (see unpPackShips) and the target ship in transferid.  They go back as what
+    # they were, a transfer to that ship - before, they were jettisoned.
+    my $toShip = 0;                        # target ship, 0 = no transfer to a ship
+    my $shipMC = 0;
+    if (!mktShipHasTransfer($s, 'unload') && !$s->{unloadid}) {
+        my $origToShip = ($origShip->{transfertargettype} || 0) == 2 ? $origShip->{transfertargetid} : 0;
+        my $origMC = $origShip->{transfermegacredits} || 0;
+        if ($hack900 && $tmc > 0) {
+            if ($s->{transferid}) {
+                $toShip = $s->{transferid};
+            } elsif ($origToShip && $tmc == $origMC) {
+                $toShip = $origToShip;     # the other cargo was taken back in VPA64, the megacredits not
+            }
+            $shipMC = $tmc if $toShip;
+        } else {
+            $toShip = $s->{transferid} if mktShipHasTransfer($s, 'transfer');
+            if ($origToShip && $s->{transferid} == $origToShip) {
+                # Not visible in VPA64: the original value.  But if it was visible
+                # (+900) and is not there any more, it was taken back on board.
+                my $visible = $parsedReply->{rst}{settings}{directtransfermc} && $origShip->{mission} != 6 && $m != 6;
+                $shipMC = $origMC unless $visible;
+                $toShip = $origToShip if $shipMC > 0 || ($tma || 0) > 0;
+            }
+        }
+    }
+
+    # 0.4.44: megacredits for a planet (or jettisoned) set in the planets.nu client
+    # which VPA64 cannot show: with a tow mission the T slot holds the towed ship, so
+    # there is no mission+900 (see unpPackShips).  The ship's money is already without
+    # them.  They stay in the order, or go back on board if the order went elsewhere -
+    # before, they went out as 0.
+    my $unloadId = $s->{unloadid};
+    my $backMC = 0;
+    my $origType = $origShip->{transfertargettype} || 0;
+    if (($origType == 1 || $origType == 3) && ($origShip->{transfermegacredits} || 0) > 0
+        && ($origShip->{mission} == 6 || !$parsedReply->{rst}{settings}{directtransfermc})
+        && !($hack900 && $m == 6)) {
+        my $origMC = $origShip->{transfermegacredits};
+        my $origId = $origType == 1 ? $origShip->{transfertargetid} : 0;
+        my $unload = mktShipHasTransfer($s, 'unload') || $tmc > 0;
+        # new transfer to a ship made in VPA64, nothing else for the planet: it replaces the old order
+        $toShip = $s->{transferid} if !$unload && mktShipHasTransfer($s, 'transfer');
+        if ($toShip || ($unload && $unloadId != $origId)) {
+            $backMC = $origMC;
+            print "WARNING: Ship $s->{id}: $origMC megacredits set for transfer in the web client stay on board, the transfer has a new target\n";
+        } else {
+            $tmc += $origMC;
+            $unloadId = $origId;
+            print "Ship $s->{id}: $origMC megacredits set for transfer in the web client are kept\n";
+        }
+    }
+
+    if (!$toShip && ((mktShipHasTransfer($s, 'unload')) || ($tmc > 0))) {
         if (mktShipHasTransfer($s, 'transfer')) {
             print "WARNING: ship $s->{id} has unload and transfer order at the same time, transfer was ignored\n";
         }
         my $TType;
-        if ($s->{unloadid} eq 0) { $TType = 3; } else { $TType = 1; }
+        if ($unloadId == 0) { $TType = 3; } else { $TType = 1; }
         @x = (TransferNeutronium => $s->{unloadneutronium},
               TransferDuranium => $s->{unloadduranium},
               TransferTritanium => $s->{unloadtritanium},
@@ -4372,18 +4605,18 @@ sub mktPackShip {
               TransferSupplies => $s->{unloadsupplies},
               TransferClans => $s->{unloadclans},
               TransferAmmo => $tma,
-              TransferTargetId => $s->{unloadid},
+              TransferTargetId => $unloadId,
               TransferTargetType => $TType);
-    } elsif (mktShipHasTransfer($s, 'transfer')) {
+    } elsif ($toShip) {
         @x = (TransferNeutronium => $s->{transferneutronium},
               TransferDuranium => $s->{transferduranium},
               TransferTritanium => $s->{transfertritanium},
               TransferMolybdenum => $s->{transfermolybdenum},
-              TransferMegaCredits => $s->{transfermegacredits},
-              TransferSupplies => $s->{unloadsupplies},
+              TransferMegaCredits => $shipMC,
+              TransferSupplies => $s->{transfersupplies},
               TransferClans => $s->{transferclans},
               TransferAmmo => $tma,
-              TransferTargetId => $s->{transferid},
+              TransferTargetId => $toShip,
               TransferTargetType => 2);
     } else {
         @x = (TransferNeutronium => 0,
@@ -4413,6 +4646,7 @@ sub mktPackShip {
       print "WARNING VPA handles max 65K cash: Ship: $s->{id} has $origShip->{megacredits} megacredits. Uses NU ammount.\n";
       $s->{money} = $origShip->{megacredits};
     }
+    $s->{money} += $backMC;                 # 0.4.44
 
     mktPack("Ship".$s->{id},
             Id => $s->{id},
@@ -4433,6 +4667,9 @@ sub mktPackShip {
             Mission => $m,
             Mission1Target => $t1,
             Mission2Target => $t2,
+            # 0.4.44: PodHullId is also the full id of a chunnel target above 999; the
+            # server uses it only if its last 3 digits are the friendly code
+            mktOptional($origShip, PodHullId => $origShip->{podhullid}, PodCargo => $origShip->{podcargo}),
             Enemy => $enemy,
             Waypoints => "",
             ReadyStatus => $origShip->{readystatus}
@@ -4613,8 +4850,13 @@ sub mktPack {
         my $key = shift;
         my $value = shift;
         if (!defined($value)) {
-            print "WARNING: internal error, $name/$key is undefined\n";
-            last
+            # 0.4.43: never send a part of the orders (was: a warning, the rest was missing)
+            die "ERROR: internal error, $name/$key is undefined. No turn file written, nothing sent.\n";
+        }
+        # 0.4.43: names with '=' and '&' the way the planets.nu client sends them
+        if ($key eq 'Name') {
+            $value =~ s/=/^^^/g;
+            $value =~ s/&/~~~/g;
         }
         if ($value =~ s:[|&]:_:g) {
             print "WARNING: '|' or '&' are not allowed with fragile web apps, replaced with '_' on $name/$key\n";
@@ -4622,7 +4864,10 @@ sub mktPack {
         $result .= "|||" unless $first;
         $result .= $key;
         $result .= ":::";
-        $result .= cp437ToUtf8(nuFilesCp437() ? $value : latin1ToCp437($value));   # 0.4.36
+        # 0.4.43: URL-encoded like encodeURIComponent of the planets.nu client: before,
+        # '+' arrived as a space and '%' broke the order.  This also keeps the UTF-8
+        # intact: reading the turn file turned umlauts back into code page 437.
+        $result .= httpEncode(cp437ToUtf8(nuFilesCp437() ? $value : latin1ToCp437($value)));   # 0.4.36
         $first = 0;
     }
     $result;
@@ -4879,7 +5124,7 @@ our %plTz; BEGIN { %plTz = (
 sub plGet {
     my $path = shift;
     my $reply = httpCall("GET $path HTTP/1.0\n", "", 1);
-    return undef if !$reply || !defined($reply->{BODY}) || $reply->{BODY} eq '';
+    return undef if !$reply || $reply->{STATUS} != 200;      # 0.4.43
     my $r = eval { jsonParse($reply->{BODY}) };
     return (ref($r) eq 'HASH') ? $r : undef;
 }
@@ -4906,6 +5151,7 @@ sub plClean {
 }
 
 our $plLastHist;
+our ($plAnswers, $plAsked) = (0, 0);       # 0.4.43
 
 # 0.4.33: the games one has played together with another player (both
 # histories), oldest first: "gameid,year,state,myrace,myrank,hisrace,hisrank,slots,name"
@@ -4934,6 +5180,7 @@ sub plProfile {
     my ($name, $race, $today) = @_;
     my @l = ("Name = " . plClean($name), "Race = $race");
     my $p = plGet("/account/loadprofile?username=" . httpEscape(cp437ToUtf8($name)));   # 0.4.36
+    $plAnswers++ if $p && $p->{success};  # 0.4.43
     if (!$p || !$p->{success} || ref($p->{account}) ne 'HASH' || !$p->{account}{id}) {
         push @l, "Error = no profile";
         return @l;
@@ -5052,11 +5299,14 @@ sub doPlayers {
             $first = 0;
             print "Profile of $name...\n";
             $plLastHist = undef;
+            $plAsked++;
             @l = plProfile($name, $race, $today);
             $hist{$p->{id}} = $plLastHist if $plLastHist;
         }
         push @sec, [$p->{id}, \@l];
     }
+    # 0.4.43: not one valid answer: an error, the old file stays
+    httpFail("no valid answer for any player - VPA64PLAYERS.INI not changed") if $plAsked && !$plAnswers;
     # 0.4.33: the games played together with each of the others
     foreach my $s (@sec) {
         my ($id, $l) = @$s;
@@ -5081,14 +5331,148 @@ sub doPlayers {
 #
 ######################################################################
 
+# 0.4.43: end with one line "ERROR: ..." and an exit code that is not 0
+sub httpFail {
+    my $text = shift;
+    $text =~ s/\s*[\r\n]+\s*/ /g;
+    $text =~ s/\s+$//;
+    STDOUT->flush();
+    $! = 0;                                 # else die takes the exit code from it
+    $? = 0;
+    die "ERROR: $text\n";
+}
+
+sub httpErrorText {
+    my $r = shift;
+    my $e = ref($r) eq 'HASH' ? $r->{error} : undef;
+    return "the server refused the request" . (defined($e) && !ref($e) && $e ne '' ? ": $e" : " (no reason given)");
+}
+
+# 0.4.43: the JSON object of a reply
+sub httpParse {
+    my $reply = shift;
+    my $r = eval { jsonParse($reply->{BODY}) };
+    if (ref($r) ne 'HASH') {
+        httpFail("the server answered with HTTP status $reply->{STATUS}") if $reply->{STATUS} != 200;
+        httpFail("the answer of the server is not valid (no JSON data)");
+    }
+    $r;
+}
+
+# 0.4.43: the same for queries: HTTP errors and success=false are errors, too
+sub httpResult {
+    my ($reply, $any) = @_;
+    my $r = eval { jsonParse($reply->{BODY}) };
+    my $refused = ref($r) eq 'HASH' && exists($r->{success})
+        && (!$r->{success} || $r->{success} =~ /^false$/i);
+    if ($reply->{STATUS} != 200) {
+        httpFail("the server answered with HTTP status $reply->{STATUS}"
+                 . ($refused && $r->{error} ? ": $r->{error}" : ""));
+    }
+    httpFail("the answer of the server is not valid (no JSON data)")
+        unless ref($r) eq 'HASH' || ($any && ref($r));
+    httpFail(httpErrorText($r)) if $refused;
+    $r;
+}
+
+# 0.4.43: for what goes along with the orders (messages, diplomacy): an error is
+# returned as success=0, so that the caller can go on and keep what was not sent.
+# After a network error the others are not tried any more.
+our $g_netError;
+sub httpTry {
+    my @args = @_;
+    return { success => 0, error => $g_netError } if defined $g_netError;
+    my $reply = eval { httpCall(@args) };
+    if (!$reply) {
+        $g_netError = $@;
+        $g_netError =~ s/^ERROR: //;
+        $g_netError =~ s/[\r\n]+/ /g;
+        return { success => 0, error => $g_netError };
+    }
+    my $r = eval { httpParse($reply) };
+    return $r if $r;
+    (my $e = $@) =~ s/^ERROR: |[\r\n]+//g;
+    return { success => 0, error => $e };
+}
+
+# 0.4.43: where to: ($tls, $host, $port).  A host name alone means https, also
+# when an older version has stored it (api=api.planets.nu).
+sub httpTarget {
+    my $api = stateGet('api');
+    if ($api =~ m|^(https?)://([^/:\s]+)(?::(\d+))?(?:/\S*)?$|i) {
+        my $tls = lc($1) eq 'https' ? 1 : 0;
+        return ($tls, $2, $3 || ($tls ? 443 : 80));
+    } elsif ($api =~ m|^([^/:\s]+):(\d+)/?$|) {
+        return ($2 == 443 ? 1 : 0, $1, $2);
+    } elsif ($api =~ m|^([^/:\s]+)/?$|) {
+        return (1, $1, 443);
+    }
+    httpFail("invalid server name '$api' (--api=HOST, --api=http://HOST:PORT)");
+}
+
+# 0.4.43: open the connection.  https with check of certificate and host name;
+# there is no way back to http by itself.
+sub httpConnect {
+    my ($tls, $host, $port) = @_;
+    my $ca;
+    if ($tls) {
+        my $ok = eval { require IO::Socket::SSL; 1 };
+        if (!$ok) {
+            my ($why) = split /[\r\n]/, $@;
+            httpFail("https needs the Perl modules IO::Socket::SSL and Net::SSLeay, which this Perl does not have "
+                     . "(the Perl of the VPA64 Suite, folder 'perl', has them). Nothing was sent. [$why]");
+        }
+        $ca = eval { require Mozilla::CA; Mozilla::CA::SSL_ca_file() };
+    }
+    my $end = time() + $CONNECT_LIMIT;
+    my $ip = inet_aton($host);
+    httpFail("unable to resolve host '$host'") unless defined $ip;
+    my $sock = IO::Socket::INET->new(Proto => 'tcp', PeerAddr => inet_ntoa($ip), PeerPort => $port,
+                                     Timeout => $CONNECT_LIMIT);
+    if (!$sock) {
+        my $why = $@ || $!;
+        $why =~ s/^IO::Socket::INET: (connect: )?//;
+        $why = ($1 == 10061 ? "connection refused" : "error $1") if $why =~ /^(\d+)\s*$/;     # Windows
+        httpFail("unable to connect to '$host' port $port (limit $CONNECT_LIMIT s): $why");
+    }
+    if ($tls) {
+        my $left = $end - time();
+        $left = 1 if $left < 1;
+        my $s = IO::Socket::SSL->start_SSL($sock,
+                                           Timeout => $left,
+                                           SSL_hostname => $host,                          # SNI
+                                           SSL_verify_mode => IO::Socket::SSL::SSL_VERIFY_PEER(),
+                                           SSL_verifycn_scheme => 'http',
+                                           SSL_verifycn_name => $host,
+                                           (defined($ca) && -f $ca ? (SSL_ca_file => $ca) : ()));
+        if (!$s) {
+            my $why = IO::Socket::SSL::errstr();
+            $why = "no answer in time" if time() >= $end;
+            httpFail("no secure connection (https) to '$host' (limit $CONNECT_LIMIT s): $why. Nothing was sent.");
+        }
+        $sock = $s;
+    }
+    $sock->blocking(0);
+    $sock;
+}
+
+# 0.4.43: after sysread/syswrite gave undef: is it only "not now"? (1 read, 2 write, 0 a real error)
+sub httpWants {
+    my $tls = shift;
+    if ($tls) {
+        no warnings 'once';
+        my $e = $IO::Socket::SSL::SSL_ERROR || 0;
+        return 1 if $e == IO::Socket::SSL::SSL_WANT_READ();
+        return 2 if $e == IO::Socket::SSL::SSL_WANT_WRITE();
+        return 0;
+    }
+    return ($!{EAGAIN} || $!{EWOULDBLOCK} || $!{EINTR} || $! == 10035) ? 3 : 0;
+}
+
 sub httpCall {
     # Prepare
     my ($head, $body, $silent) = @_;
-    my $host = stateGet('api');
-    my $port = 80;
-    if ($host =~ s/:(\d+)//) {
-        $port = $1;
-    }
+    my ($tls, $host, $port) = httpTarget();
     my $keks = stateCookies();
     $head .= "Host: $host\n";
     $head .= "Content-Length: " . length($body) . "\n";
@@ -5096,53 +5480,77 @@ sub httpCall {
     $head .= "Cookie: $keks\n" if $keks ne '';
     $head .= "Content-Type: application/x-www-form-urlencoded; charset=UTF-8\n" if $body ne '';
     # $head .= "User-Agent: $0\n";
-    $head =~ s/\n/\r\n/;
+    $head =~ s/\n/\r\n/g;                   # 0.4.43: every line (was: only the first)
     $head .= "\r\n";
 
     # Socket cruft
     print "Calling server...\n"
         unless $silent;
-    my $ip = inet_aton($host) or die "ERROR: unable to resolve host '$host': $!\n";
-    my $paddr = sockaddr_in($port, $ip);
-    socket(HTTP, PF_INET, SOCK_STREAM, getprotobyname('tcp')) or die "ERROR: unable to create socket: $!\n";
-    binmode HTTP;
-    HTTP->autoflush(1);
-    connect(HTTP, $paddr) or die "ERROR: unable to connect to '$host': $!\n";
+    my $sock = httpConnect($tls, $host, $port);
+    my $sel = IO::Select->new($sock);
 
     # print "\033[36m$head$body\033[0m\n";
 
-    # Send request
-    print HTTP $head, $body;
-
-    # Read reply header
-    my %reply;
-    while (<HTTP>) {
-        s/[\r\n]*$//;
-        if (/^$/) {
-            last
-        } elsif (m|^HTTP/\d+\.\d+ (\d+)|) {
-            $reply{STATUS} = $1;
-        } elsif (m|^set-cookie:\s*(.*?)=(.*?);|i) {
-            $reply{"COOKIE-$1"} = $2;
-        } elsif (m|^(.*?):\s+(.*)|) {
-            $reply{lc($1)} = $2;
+    # Send request.  0.4.43: with time limits; alarm does not work with sockets on
+    # Windows, so the socket does not block and select waits.
+    my $out = $head . $body;
+    my $pos = 0;
+    my $want = 2;
+    while ($pos < length($out)) {
+        if (!($want == 1 ? $sel->can_read($READ_LIMIT) : $sel->can_write($READ_LIMIT))) {
+            httpFail("the server '$host' did not take the request (limit $READ_LIMIT s)");
+        }
+        my $n = syswrite($sock, $out, 16384, $pos);
+        if (defined $n) {
+            $pos += $n;
+            $want = 2;
         } else {
-            print STDERR "Unable to parse reply line '$_'\n";
+            $want = httpWants($tls) or httpFail("connection to '$host' lost while sending");
         }
     }
 
-    # Read reply body
-    my $replybody;
-    if (exists $reply{'content-length'}) {
-        read HTTP, $replybody, $reply{'content-length'}
-    } else {
-        while (1) {
-            my $tmp;
-            if (!read(HTTP, $tmp, 4096)) { last }
-            $replybody .= $tmp;
+    # Read reply
+    my $in = '';
+    my $headEnd = 0;                        # length of the header with its empty line
+    my %reply;
+    $want = 1;
+    while (1) {
+        my $n = sysread($sock, $in, 65536, length($in));
+        if (!defined $n) {
+            $want = httpWants($tls) or last;                  # connection lost
+            # nothing there: wait (TLS data already read by the library was given above)
+            if (!($want == 2 ? $sel->can_write($READ_LIMIT) : $sel->can_read($READ_LIMIT))) {
+                httpFail("no answer from '$host' for $READ_LIMIT s"
+                         . ($head =~ /^POST/ ? " (the request was sent; the server may have carried it out)" : ""));
+            }
+            next;
         }
+        last if $n == 0;
+        if (!$headEnd && $in =~ /\r?\n\r?\n/) {
+            $headEnd = $+[0];
+            foreach (split /\r?\n/, substr($in, 0, $headEnd)) {
+                if (m|^HTTP/\d+\.\d+ (\d+)|) {
+                    $reply{STATUS} = $1;
+                } elsif (m|^set-cookie:\s*(.*?)=(.*?);|i) {
+                    $reply{"COOKIE-$1"} = $2;
+                } elsif (m|^(.*?):\s*(.*)|) {
+                    $reply{lc($1)} = $2;
+                } elsif ($_ ne '') {
+                    print STDERR "Unable to parse reply line '$_'\n";
+                }
+            }
+        }
+        last if $headEnd && exists $reply{'content-length'} && length($in) >= $headEnd + $reply{'content-length'};
     }
-    close HTTP;
+    close $sock;
+    httpFail("no valid HTTP answer from '$host'") unless $headEnd && defined $reply{STATUS};
+    my $replybody = substr($in, $headEnd);
+    if (exists $reply{'content-length'}) {
+        if (length($replybody) < $reply{'content-length'}) {
+            httpFail("connection to '$host' lost: " . length($replybody) . " of $reply{'content-length'} bytes received");
+        }
+        $replybody = substr($replybody, 0, $reply{'content-length'});
+    }
 
     # Check status
     if ($reply{STATUS} != 200) {
@@ -5190,6 +5598,13 @@ sub httpEscape {
     my $x = shift;
     $x =~ s/([&+%\r\n])/sprintf("%%%02X", ord($1))/eg;
     $x =~ s/ /+/g;
+    $x;
+}
+
+# 0.4.43: like encodeURIComponent in JavaScript
+sub httpEncode {
+    my $x = shift;
+    $x =~ s/([^A-Za-z0-9\-_.!~*'()])/sprintf("%%%02X", ord($1))/eg;
     $x;
 }
 

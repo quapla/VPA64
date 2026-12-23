@@ -30,19 +30,20 @@ uses TPCompat, AuxF, VPAData;
 
 procedure SimKey (dir:int);            { +1 one turn on, -1 one back, 0 = back to the real turn }
 
-var   SimWas : boolean;                { 4.1.55: starts False;: the simulation was used in this session (then + goes on) }
+var   SimWas : boolean;                { 4.1.55: starts False;: the simulation was used in this session (4.1.74: + asks anyway) }
 function  SimStart : boolean;          { at the start; 4.1.66: never shows the page, sets StartHint }
 var   StartHint : byte;                { 4.1.66: 1 = a plan of the turn before (Alt-S), 2 = changes (Alt-S) }
 procedure DrawStartHint;
 function  GameOverScreen : boolean;   { 4.1.68: Yes = it was shown }
 procedure SimComparePage (auto:boolean);   { Alt-S }
+function  SimTowNote (id:int; var c:byte) : string;    { 4.1.82: how the tow of ship id went before the shown simulated turn }
 
 implementation
 
 uses StrF, ptcgraph, Screen, Keyboard, Mouse, Building, ExtFeat, VCS, VPA2, VPA3, NuGame;
 
 const SimMax  = 99;
-      SimVer  = 1;
+      SimVer  = 3;               {4.1.74: base records with MAX_RH hull places (1 is read as well); 4.1.75: 3 = 255 places (1 and 2 = 20 and 48 are read)}
       SimTag  : string[8] = 'VPA64SIM';
       NoRisk  = -1;
       HelpSimPage = 22;            { page of VPA64.HLP }
@@ -331,6 +332,30 @@ procedure WrTD (var f:file; p:tdptr);
     end;
   end;
 
+{ 4.1.74: bases of a version 1 file (20 hull places); 4.1.75: version 2 (48 places) too }
+const SimBPl : int = 0;              {4.1.75: hull places of the base records in the file, 0 = SizeOf(BRec) (was SimOldB)}
+function RdBasesOld (var f:file; var arr) : boolean;
+  var a : PPtrArr;
+      i,n,k : int;
+      ob : array [1..SizeOf(BRec)] of byte;   {4.1.75: was OldBRec}
+  begin
+    RdBasesOld:=No;
+    a:=@arr;
+    for i:=1 to NUM_PLANETS do a^[i-1]:=nil;
+    BlockRead(f,n,SizeOf(n));
+    if (IOResult<>0) or (n<0) or (n>NUM_PLANETS) then Exit;
+    for k:=1 to n do
+    begin
+      BlockRead(f,i,SizeOf(i));
+      if (IOResult<>0) or (i<1) or (i>NUM_PLANETS) then Exit;
+      BlockRead(f,ob,OldBRecSize+(SimBPl-20)*2);   {4.1.75}
+      if IOResult<>0 then Exit;
+      GetMem(a^[i-1],SizeOf(BRec));
+      BaseFromN(ob,SimBPl,bptr(a^[i-1])^);         {4.1.75: was BaseFromOld}
+    end;
+    RdBasesOld:=Yes;
+  end;
+
 { the rest (messages, marks, ...) is taken from the real turn }
 function RdTD (var f:file) : tdptr;
   var p : tdptr;
@@ -346,7 +371,7 @@ function RdTD (var f:file) : tdptr;
       BlockRead(f,xyplan,SizeOf(xyplan));
       ok:=(IOResult=0) and
           RdPtrs(f,planet,1,NUM_PLANETS,SizeOf(PRec)) and
-          RdPtrs(f,base,1,NUM_PLANETS,SizeOf(BRec)) and
+          (((SimBPl>0) and RdBasesOld(f,base)) or ((SimBPl=0) and RdPtrs(f,base,1,NUM_PLANETS,SizeOf(BRec)))) and   {4.1.74}
           RdPtrs(f,ship,1,NUM_SHIPS,SizeOf(SRec)) and
           RdPtrs(f,mines,1,NUM_MINES,SizeOf(MRec)) and
           RdPtrs(f,ion,1,50,SizeOf(IRec)) and
@@ -442,9 +467,10 @@ function LoadDB (tno:int; var arr: array of TSimT; maxn:int; var n,dirty:int) : 
     BlockRead(f,tt,SizeOf(tt));
     BlockRead(f,nn,SizeOf(nn));
     BlockRead(f,dirty,SizeOf(dirty));
-    if (IOResult<>0) or (s8<>'VPA64SIM') or (v<>SimVer) or (pl<>player) or (tt<>tno) or
+    if (IOResult<>0) or (s8<>'VPA64SIM') or ((v<>SimVer) and (v<>1) and (v<>2)) or (pl<>player) or (tt<>tno) or
        (nn<0) or (nn>SimMax) then
     begin Close(f); if IOResult<>0 then ; Exit end;
+    if v=1 then SimBPl:=20 else if v=2 then SimBPl:=48 else SimBPl:=0;   {4.1.74: bases with 20 hull places; 4.1.75: 48 (4.1.74)}
     for k:=1 to nn do
     begin
       S:=RdTD(f);
@@ -470,6 +496,7 @@ function LoadDB (tno:int; var arr: array of TSimT; maxn:int; var n,dirty:int) : 
       else begin FreeTD(S); FreeTD(E); FreeRisk(R) end;
     end;
     Close(f);
+    SimBPl:=0;                         {4.1.74; 4.1.75}
     if IOResult<>0 then ;
     if dirty<1 then dirty:=1;
     LoadDB:=Yes;
@@ -531,6 +558,18 @@ procedure MoveBy (var x,y:int; heading,warp:int);
     y:=y+Round(Cos(heading*Pi/180.0)*d);
   end;
 
+{ 4.1.78: planets.nu client HasPlanetImmunity: planets with ATT/NUK do not fire on hull 69,
+  on squadrons and - setting scoutsplanetimmunity - on scouts and gunboats }
+function NuPlanetImmune (hull:int) : boolean;
+  begin
+    NuPlanetImmune:=No;
+    if (not ADDON.NU) or (hull<1) or (hull>NuMaxHull) then Exit;
+    case NuHullOf(hull) of
+      69,1065,1071,2065,2071      : NuPlanetImmune:=Yes;
+      1,27,57,65,71,73,91,98,2085 : NuPlanetImmune:=NuSetOn('scoutsplanetimmunity');
+    end;
+  end;
+
 { % of fights an own ship loses: against foreign ships at its place and a
   foreign planet with defence or base there }
 procedure RateFights (w:tdptr; r:PRisk);
@@ -563,7 +602,7 @@ procedure RateFights (w:tdptr; r:PRisk);
         if ((planet[p]^.defense>0) or (base[p]<>nil) or
             ((planet[p]^.defense<0) and (planet[p]^.colonists>0))) and
            ((sh^.mission=4) or (sh^.enemy=planet[p]^.owner) or
-            (planet[p]^.fcode='ATT') or (planet[p]^.fcode='NUK')) then
+            (((planet[p]^.fcode='ATT') or (planet[p]^.fcode='NUK')) and not NuPlanetImmune(sh^.hull))) then   {4.1.78}
         begin       { the planet fights: kill mission, primary enemy or its code }
           loss:=SimLossPct(sh,nil,planet[p],base[p],24);
           keep:=keep*(1.0-loss/100.0);
@@ -675,7 +714,7 @@ procedure BuildShips (w:tdptr; tno:int);
     for p:=1 to NUM_PLANETS do
     begin
       b:=w^.base[p];
-      if (b=nil) or (b^.owner<>player) or (b^.cHl<1) or (b^.cHl>20) then Continue;
+      if (b=nil) or (b^.owner<>player) or (b^.cHl<1) or (b^.cHl>MAX_RH) then Continue;   {4.1.74: was 20}
       if (w^.planet[p]=nil) or (w^.planet[p]^.owner<>player) then Continue;
       h:=RaceHull[MyRaceRow,b^.cHl];
       if (h<1) or (h>NUM_HULLS) then Continue;
@@ -741,8 +780,86 @@ function ForeignHeld (i:int) : boolean;
       end;
   end;
 
+{ 4.1.79: the move of foreign ship i (seen in this turn) of the data w from x,y; dx,dy = the
+  part of a known waypoint }
+procedure ForeignMoveD (w:tdptr; i:int; var x,y,dx,dy:int);
+  var s : sptr;
+      p : int;
+  begin
+    s:=w^.ship[i];
+    dx:=0; dy:=0;
+    if s^.mission=-1 then
+    begin
+      if not ForeignHeld(i) then MoveBy(x,y,s^.enemy,s^.warp);    {4.1.62: held by an own field}
+      p:=WellPlanet(w,x,y);           { the gravity well pulls it to the planet }
+      if (p>0) and (s^.warp>1) then begin x:=w^.xyplan[p,1]; y:=w^.xyplan[p,2] end;
+    end
+    else if (s^.warp>0) and ((s^.wx<>0) or (s^.wy<>0)) then
+    begin
+      dx:=s^.wx; dy:=s^.wy;
+      if Sqrt(Sqr(1.0*dx)+Sqr(1.0*dy))>long(s^.warp)*s^.warp then
+      begin
+        dx:=Round(dx*long(s^.warp)*s^.warp/Sqrt(Sqr(1.0*s^.wx)+Sqr(1.0*s^.wy)));
+        dy:=Round(dy*long(s^.warp)*s^.warp/Sqrt(Sqr(1.0*s^.wx)+Sqr(1.0*s^.wy)));
+      end;
+      inc(x,dx); inc(y,dy);
+    end;
+  end;
+
+procedure ForeignMove (w:tdptr; i:int; var x,y:int);
+  var dx,dy : int;
+  begin
+    ForeignMoveD(w,i,x,y,dx,dy);
+  end;
+
+{ 4.1.82: the tows of a simulated turn that failed or stopped early: shown on the screen of the
+  towing ship (SimTowNote; before: all tows on the map).  An assumed tow is told on the screen of
+  the towed ship (VPA2.SayMoving).  Only in memory }
+const MaxNote = 500;
+type  TNote = string[32];                    { small font: at most 144 pixels }
+var   TowNote  : array [1..MaxNote] of record t,id:int; c:byte; s:TNote end;
+      TowNoteN : int;
+
+procedure NoteTow (tno,id:int; c:byte; const s:TNote; const long_:string);     { s='' : only the log }
+  begin
+    Log('Ship '+NStr0(id)+long_);
+    if (s='') or (TowNoteN>=MaxNote) then Exit;
+    inc(TowNoteN);
+    TowNote[TowNoteN].t:=tno; TowNote[TowNoteN].id:=id;
+    TowNote[TowNoteN].c:=c;   TowNote[TowNoteN].s:=s;
+  end;
+
+procedure ClearNotes (tno:int);
+  var i,n : int;
+  begin
+    n:=0;
+    for i:=1 to TowNoteN do
+      if TowNote[i].t<>tno then begin inc(n); TowNote[n]:=TowNote[i] end;
+    TowNoteN:=n;
+  end;
+
+function SimTowNote (id:int; var c:byte) : string;
+  var i : int;
+  begin
+    SimTowNote:=''; c:=LightRed;
+    if not SimActive or (turn<>today) then Exit;
+    for i:=1 to TowNoteN do                   { the last one: the end of the order after an early stop }
+      if (TowNote[i].t=today) and (TowNote[i].id=id) then
+      begin SimTowNote:=TowNote[i].s; c:=TowNote[i].c end;
+  end;
+
+{ 4.1.81: missions that follow a ship: Intercept, planets.nu Cloak and Intercept of the Bird Men }
+function IntMission (m:int) : boolean;
+  begin
+    IntMission:=(m=8) or (ADDON.NU and (m=21) and ((Race[player]=3) or NuAdvOn(63)));
+  end;
+
 function HostStep (src:tdptr; tno:int; risk:PRisk) : tdptr;
   var g     : TGlob;
+      tRes  : array [1..NUM_SHIPS] of byte;          {4.1.81: how the tows went (Building.tr...)}
+      tStop : array [1..NUM_SHIPS] of byte;
+      tBy   : array [1..NUM_SHIPS] of int;           {        the towed ship: its (own) tower}
+      tEnd  : array [1..NUM_SHIPS] of record x,y,warp,wx,wy:int end;
       towoff : array [1..NUM_SHIPS] of boolean;      {4.1.62: tow stopped by an interdiction field}
       w     : tdptr;
       buf,pre : ^shipTable;
@@ -758,11 +875,71 @@ function HostStep (src:tdptr; tno:int; risk:PRisk) : tdptr;
       idr   : TIonDrag;
       ic1,ic2 : int;    {4.1.71}
       tx,ty : int;
+  function OwnInt (n:int) : boolean;                 {4.1.78: own ship that intercepts a known ship}
+    var t : int;
+    begin
+      OwnInt:=No;
+      if (n<1) or (n>NUM_SHIPS) then Exit;
+      if pre^[n]=nil then Exit;
+      if (pre^[n]^.owner<>player) or not IntMission(pre^[n]^.mission) then Exit;   {4.1.81}
+      t:=pre^[n]^.intr_ship;
+      if (t>=1) and (t<=NUM_SHIPS) then OwnInt:=(pre^[t]<>nil);
+    end;
   procedure Fill;
     var k : int;
     begin
       for k:=1 to NUM_SHIPS do
         if buf^[k]<>nil then buf^[k]^:=pre^[k]^;
+    end;
+  procedure TakeTows (p:int);     {4.1.81: the tows of the last RunHost: all, or of the ships that start at planet p}
+    var k,t : int;
+    begin
+      for k:=1 to NUM_SHIPS do
+        if pre^[k]<>nil then
+          if (pre^[k]^.owner=player) and (TowTgt[k]<>0) and ((p=0) or (startpl[k]=p)) then
+          begin
+            t:=TowTgt[k];
+            if tBy[t]=k then tBy[t]:=0;
+          end;
+      for k:=1 to NUM_SHIPS do
+        if pre^[k]<>nil then
+          if (pre^[k]^.owner=player) and (TowTgt[k]<>0) and ((p=0) or (startpl[k]=p)) then
+          begin
+            tRes[k]:=TowRes[k]; tStop[k]:=TowStop[k];
+            t:=TowTgt[k];
+            if (tRes[k] in [trHold..trFree]) and (buf^[t]<>nil) then
+            begin
+              tBy[t]:=k;
+              tEnd[t].x:=buf^[t]^.x; tEnd[t].y:=buf^[t]^.y; tEnd[t].warp:=buf^[t]^.warp;
+              tEnd[t].wx:=buf^[t]^.wx; tEnd[t].wy:=buf^[t]^.wy;
+            end;
+          end;
+    end;
+  procedure SayTow (i,j:int);     {4.1.81; 4.1.82: a short text for the ship screen}
+    var b : string[12];
+        t : string[24];
+    procedure Fail (const s:TNote; const l:string);
+      begin NoteTow(tno+1,i,LightRed,s,l) end;
+    begin
+      b:=NStr0(j); t:=': tow of '+b;
+      case tRes[i] of
+        trAssume : NoteTow(tno+1,i,0,'',' tows '+b+' (foreign, data unknown: assumed to hold)');
+        trFree   : Fail('no fuel left: '+b+' broke free',': no fuel left, '+b+' breaks free and flies on');
+        trWarp   : Fail('tow of '+b+' broke: its warp '+NStr0(pre^[j]^.warp),
+                        t+' breaks: its warp '+NStr0(pre^[j]^.warp)+', far waypoint');
+        trStrong : Fail('tow of '+b+' broke: too strong',t+' breaks: it is not weaker');
+        trEngine : Fail('tow failed: one engine',': one engine, cannot tow');
+        trFuel   : Fail('tow failed: no fuel',': no fuel, cannot tow');
+        trLost   : Fail('tow of '+b+' lost: other tower',t+' lost: another ship tows it');
+        trSelf   : Fail('tow failed: is towed itself',': is towed itself, does not tow '+b);
+        trHere   : Fail('tow failed: '+b+' not here',': ship '+b+' not here, no tow');
+        trHull   : Fail(b+' cannot be towed',': ship '+b+' cannot be towed');
+        trHyp    : Fail('tow failed: hyperjump',': hyperjump, does not tow '+b);
+        trCloak  : Fail('tow failed: '+b+' cloaks',': ship '+b+' cloaks, no tow');
+        trLoop   : Fail('tow failed: ring of tows',t+' fails: that ship tows in a ring');
+      end;
+      if tStop[i]=1 then NoteTow(tno+1,i,Yellow,'tow stopped: debris disk',': tow stops before the debris disk');
+      if tStop[i]=2 then NoteTow(tno+1,i,Yellow,'tow stopped: star cluster',': tow stops before the star cluster');
     end;
   begin
     SaveGlob(g);
@@ -776,6 +953,8 @@ function HostStep (src:tdptr; tno:int; risk:PRisk) : tdptr;
     FillChar(inP^,SizeOf(TBoolP),0);
     FillChar(endpl,SizeOf(endpl),0);
     FillChar(startpl,SizeOf(startpl),0);
+    FillChar(tRes,SizeOf(tRes),0); FillChar(tStop,SizeOf(tStop),0); FillChar(tBy,SizeOf(tBy),0);   {4.1.81}
+    ClearNotes(tno+1);
     SimRun:=Yes;
     { the ships as the host gets them }
     for i:=1 to NUM_SHIPS do
@@ -800,16 +979,16 @@ function HostStep (src:tdptr; tno:int; risk:PRisk) : tdptr;
     for i:=1 to NUM_SHIPS do
     begin
       s:=pre^[i];
-      if (s=nil) or (s^.owner<>player) or (s^.mission<>8) then Continue;
+      if (s=nil) or (s^.owner<>player) or not IntMission(s^.mission) then Continue;   {4.1.81: 21 too}
       j:=s^.intr_ship;
       if (j<1) or (j>NUM_SHIPS) or (src^.ship[j]=nil) then Continue;
       e:=src^.ship[j];
       tx:=e^.x; ty:=e^.y;
       if e^.owner=player then
-      begin
+      begin       { 4.1.79: RunHost sets the place after the move (Building.SimIntercept) }
         if (e^.warp>0) and ((e^.wx<>0) or (e^.wy<>0)) then begin tx:=e^.x+e^.wx; ty:=e^.y+e^.wy end;
       end
-      else if (e^.mission=-1) and (e^.when=tno) then MoveBy(tx,ty,e^.enemy,e^.warp);
+      else if e^.when=tno then ForeignMove(w,j,tx,ty);    {4.1.79: as the foreign ship itself is moved below}
       s^.wx:=tx-s^.x; s^.wy:=ty-s^.y;
     end;
     { 4.1.62: planets.nu interdiction fields - a held own ship stays where it
@@ -827,7 +1006,25 @@ function HostStep (src:tdptr; tno:int; risk:PRisk) : tdptr;
       if TowBlockedBy(i)>0 then
       begin
         towoff[i]:=Yes; s^.mission:=0;
-        Log('Ship '+NStr0(i)+': tow blocked by the field of '+NStr0(TowBlockedBy(i)));
+        NoteTow(tno+1,i,LightRed,'tow failed: interdictor '+NStr0(TowBlockedBy(i)),     {4.1.82}
+                ': tow blocked by the field of '+NStr0(TowBlockedBy(i)));
+      end;
+    end;
+    { 4.1.79: own interceptors: RunHost moves them after the other ships, to the place where
+      their own target is then.  Not certain, so the waypoint above stays: THost with an own
+      interceptor as target, planets.nu when its settings are not known }
+    for i:=1 to NUM_SHIPS do
+    begin
+      SimInt[i]:=0; SimAim[i]:=No;
+      if OwnInt(i) then
+      begin
+        j:=pre^[i]^.intr_ship;
+        if j=i then Continue;
+        if HeldBy(i,p) then Continue;        {4.1.81: stays where it is, also if its target is towed}
+        SimInt[i]:=j;
+        SimWx[i]:=src^.ship[i]^.wx; SimWy[i]:=src^.ship[i]^.wy;     {4.1.81: for the tow}
+        if (pre^[j]^.owner=player) and not HeldBy(i,p) then
+          SimAim[i]:=not OwnInt(j) or (ADDON.NU and NuInfo) or (PHOST and not ADDON.NU);
       end;
     end;
     { mines are laid before the ships move }
@@ -850,6 +1047,7 @@ function HostStep (src:tdptr; tno:int; risk:PRisk) : tdptr;
         startpl[i]:=q;
         if q>0 then inP^[q]:=Yes;
       end;
+    TakeTows(0);                              {4.1.81}
     for p:=1 to NUM_PLANETS do
       if (w^.planet[p]<>nil) and (w^.planet[p]^.owner=player) then inP^[p]:=Yes;
 
@@ -878,6 +1076,7 @@ function HostStep (src:tdptr; tno:int; risk:PRisk) : tdptr;
         gives or takes before the move (gather, dump, ...) is in it }
       for i:=1 to NUM_SHIPS do
         if (startpl[i]=p) and (buf^[i]<>nil) and (w^.ship[i]<>nil) then w^.ship[i]^:=buf^[i]^;
+      TakeTows(p);                            {4.1.81}
       if (w^.planet[p]^.owner<>player) and (orig.owner<>player) and (orig.owner<>0) then
       begin
         w^.planet[p]^:=orig;
@@ -956,22 +1155,24 @@ function HostStep (src:tdptr; tno:int; risk:PRisk) : tdptr;
         pre^[i]^.mission:=7;
         if w^.ship[i]<>nil then w^.ship[i]^.mission:=7;
       end;
-    { towing: the tow order stays; the towed ship keeps its own waypoint and warp }
+    { 4.1.81: towing: the order stays while the tow holds; the towed ship has warp 0 and its place
+      as waypoint, as the hosts leave it (before: its own waypoint and warp) }
     for i:=1 to NUM_SHIPS do
     begin
       if (pre^[i]=nil) or (pre^[i]^.owner<>player) or (pre^[i]^.mission<>7) then Continue;
-      if w^.ship[i]<>nil then
-      begin
-        w^.ship[i]^.mission:=7;
-        w^.ship[i]^.tow_ship:=pre^[i]^.tow_ship;
-      end;
       j:=pre^[i]^.tow_ship;
-      if (j<1) or (j>NUM_SHIPS) or (pre^[j]=nil) or (w^.ship[j]=nil) then Continue;
-      with w^.ship[j]^ do
+      if (tRes[i]<>trNone) and (j>=1) and (j<=NUM_SHIPS) then SayTow(i,j);
+      if w^.ship[i]=nil then Continue;
+      with w^.ship[i]^ do
       begin
-        warp:=pre^[j]^.warp;
-        wx:=pre^[j]^.x+pre^[j]^.wx-x;
-        wy:=pre^[j]^.y+pre^[j]^.wy-y;
+        mission:=7;
+        if (tRes[i] in [trNone..trFree,trFuel]) and (tBy[i]=0) then tow_ship:=j else tow_ship:=0;
+        if ADDON.NU and (tRes[i] in [trHold..trAssume]) and (fuel<=0) and (Race[owner]<>12) and
+           not NuSetOn('unlimitedfuel') then
+        begin                                 { client MoveShip }
+          warp:=0; mission:=1; tow_ship:=0;
+          NoteTow(tno+1,i,LightRed,'no fuel left: tow order ended',': no fuel left, the tow order ends');   {4.1.82}
+        end;
       end;
     end;
 
@@ -990,24 +1191,19 @@ function HostStep (src:tdptr; tno:int; risk:PRisk) : tdptr;
       s:=w^.ship[i];
       if (s=nil) or (src^.ship[i]=nil) or (src^.ship[i]^.owner=player) then Continue;
       if src^.ship[i]^.when<>tno then Continue;
+      if tBy[i]<>0 then                       {4.1.81: towed by an own ship: where the tower is}
+        if w^.ship[tBy[i]]<>nil then
+        begin
+          s^.x:=tEnd[i].x; s^.y:=tEnd[i].y; s^.warp:=tEnd[i].warp; s^.wx:=tEnd[i].wx; s^.wy:=tEnd[i].wy;
+          if (tRes[tBy[i]]<>trFree) and (tBy[tBy[i]]=0) then begin s^.x:=w^.ship[tBy[i]]^.x; s^.y:=w^.ship[tBy[i]]^.y end;   { + ion storm drag }
+          if s^.mission=7 then s^.tow_ship:=0;
+          s^.when:=tno+1;
+          Continue;
+        end;
       with s^ do
       begin
-        if (mission=-1) then
-        begin
-          if not ForeignHeld(i) then MoveBy(x,y,enemy,warp);    {4.1.62: held by an own field}
-          p:=WellPlanet(w,x,y);           { the gravity well pulls it to the planet }
-          if (p>0) and (warp>1) then begin x:=w^.xyplan[p,1]; y:=w^.xyplan[p,2] end;
-        end
-        else if (warp>0) and ((wx<>0) or (wy<>0)) then
-        begin
-          tx:=wx; ty:=wy;
-          if Sqrt(Sqr(1.0*tx)+Sqr(1.0*ty))>long(warp)*warp then
-          begin
-            tx:=Round(tx*long(warp)*warp/Sqrt(Sqr(1.0*wx)+Sqr(1.0*wy)));
-            ty:=Round(ty*long(warp)*warp/Sqrt(Sqr(1.0*wx)+Sqr(1.0*wy)));
-          end;
-          inc(x,tx); inc(y,ty); dec(wx,tx); dec(wy,ty);
-        end;
+        ForeignMoveD(w,i,x,y,tx,ty);             {4.1.79: was here}
+        dec(wx,tx); dec(wy,ty);
         when:=tno+1;
       end;
     end;
@@ -1323,7 +1519,7 @@ procedure ApplyOrders (a0,b0,d0:tdptr; tno:int);
           inc(bsD^.EE[k],amt);
           if amt<delta then Log('Base '+NStr0(p)+': '+NStr0(amt)+' of '+NStr0(delta)+' engines '+NStr0(k)+' bought');
         end;
-        for k:=1 to 20 do
+        for k:=1 to MAX_RH do            {4.1.74: was 20}
         begin
           delta:=bsB^.HH[k]-bsA^.HH[k];
           h:=RaceHull[MyRaceRow,k];
@@ -1395,7 +1591,7 @@ procedure ApplyOrders (a0,b0,d0:tdptr; tno:int);
            (bsB^.cTl<>bsA^.cTl) or (bsB^.cTn<>bsA^.cTn) then
         begin
           h:=0;
-          if (bsB^.cHl>=1) and (bsB^.cHl<=20) then h:=RaceHull[MyRaceRow,bsB^.cHl];
+          if (bsB^.cHl>=1) and (bsB^.cHl<=MAX_RH) then h:=RaceHull[MyRaceRow,bsB^.cHl];   {4.1.74: was 20}
           if (bsB^.cHl=0) or
              ((h>0) and (bsD^.HH[bsB^.cHl]>=1) and (bsB^.cEl in [1..9]) and (bsD^.EE[bsB^.cEl]>=Hulls[h].engines) and
               ((bsB^.cWn=0) or ((bsB^.cWl in [1..10]) and (bsD^.WW[bsB^.cWl]>=bsB^.cWn))) and

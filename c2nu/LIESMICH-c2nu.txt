@@ -1,6 +1,84 @@
-c2nu.pl 0.4.39 und c2connect.pl 0.3.7-vpa64.3 fuer VPA64
+c2nu.pl 0.4.44 und c2connect.pl 0.3.7-vpa64.3 fuer VPA64
 ==========================================================
-Stand: 20.12.2026
+Stand: 23.12.2026
+
+Neu in c2nu.pl 0.4.44
+---------------------
+- Schleppauftrag mit Megacredits an einen Planeten (oder als Abwurf), gesetzt
+  im Web-Client: Die MC gingen als 0 hinaus. Jetzt bleiben sie im Befehl, auch
+  wenn in VPA64 Ladung, Schleppziel oder Mission geaendert wird. VPA64 kann sie
+  beim Schleppen nicht anzeigen; maketurn meldet "Ship N: X megacredits set for
+  transfer in the web client are kept". Bekommt das Schiff in VPA64 ein anderes
+  Transferziel, bleiben die MC an Bord (WARNING).
+- Gesendet werden jetzt alle Felder des Web-Clients, die VPA64 nicht kennt, mit
+  dem Wert aus dem geholten Zug: Schiff PodHullId, PodCargo; Planet PodHullId,
+  PodCargo, PodSpeed, NativeClans, TargetX, TargetY, DevelopmentLevel; Basis
+  Mission1Target. Fehlt ein Feld im geholten Zug, bleibt es weg wie bisher.
+  Wird die Basis-Mission 12 (Jaeger senden) neu gesetzt, geht das Ziel 0 (alle
+  Empfaenger) hinaus, wie im Web-Client.
+
+Neu in c2nu.pl 0.4.43
+---------------------
+- Alles geht verschluesselt (https, Port 443) an planets.nu, mit Pruefung von
+  Zertifikat und Servername. "--api=NAME" und das gespeicherte
+  "api=api.planets.nu" bedeuten jetzt https. Unverschluesselt nur noch auf
+  Wunsch: --api=http://NAME oder --api=NAME:PORT (eigene Tests, "serve").
+  Noetig sind die Perl-Module IO::Socket::SSL, Net::SSLeay und Mozilla::CA; im
+  Perl der Suite sind sie dabei. Fehlen sie, kommt eine Fehlermeldung - c2nu
+  weicht nie auf http aus.
+- Zeitlimits: 15 s fuer den Verbindungsaufbau, 30 s ohne Daten vom Server
+  (bisher wartete c2nu endlos).
+- Ohne gueltige Antwort (HTTP-Fehler, kein JSON, success=false) enden info,
+  activity, list, query, login, players und das Holen mit einer Zeile
+  "ERROR: ..." und einem Rueckgabewert ungleich 0. Eine vorhandene c2rst.txt
+  bleibt dann, wie sie ist.
+- Transfer Schiff -> Schiff: der Schiffsbefehl war unvollstaendig (Empfaenger,
+  Ziel, Warp, Mission, FCode fehlten), die Vorraete waren falsch. Im Web-Client
+  gesetzte Megacredits an ein Schiff gingen als Abwurf hinaus. Beides behoben.
+- Fehlt ein Wert fuer einen Befehl, bricht maketurn mit "ERROR: ..." ab und
+  sendet nichts (bisher wurde der Befehl gekuerzt gesendet).
+- Umlaute in Schiffsnamen und FCodes sowie + und % kommen richtig an; "=" und
+  "&" in Schiffsnamen wie im Web-Client.
+- --backups=0/1 (so steht es in der Hilfe) gilt jetzt wie --backup=0/1.
+
+Neu in c2nu.pl 0.4.42
+---------------------
+- VPA64NU.INI [RACEHULLS]: nur noch die Huellen, die jede Rasse in diesem Spiel
+  bauen kann (basehulls + Schiffslisten-Einstellungen, wie der planets.nu-Client;
+  eigene Rasse: rst.racehulls). Kampagne/vorgegebene Listen: bei den anderen
+  Rassen wie bisher alle Huellen der Rasse. NuIniFormat bleibt 32.
+
+Neu in c2nu.pl 0.4.41
+---------------------
+- Fuer VPA64 4.1.75: hullspec.dat hat 255 Saetze (bisher 232) - Platz fuer
+  neue planets.nu-Rumpftypen; braucht eine Huelle einen Platz ueber 255,
+  kommt "WARNING: no free hull slot for hull N (...); VPA64 handles 255
+  hull types", sie ist in VPA64 nicht sichtbar und nicht baubar.
+- Bis zu 255 baubare Huellen der eigenen Rasse (0.4.40: 48): [TRUEHULL],
+  das Lager in VPA64BASEn.INI [HULLNOW]/[HULLOLD] (Plaetze 21..255) und die
+  Bauauftraege. Mehr als 255: WARNING, der Rest wird abgeschnitten
+  (HullsCut). NuIniFormat bleibt 32.
+- VPA64 4.1.74 liest nur die ersten 48 Plaetze dieser Dateien; bei mehr als
+  48 Huellen VPA64 4.1.75 nehmen.
+
+Neu in c2nu.pl 0.4.40
+---------------------
+- Rassen bei planets.nu koennen mehr als 20 Huellen bauen (z. B.
+  Kampagnen). Fuer VPA64 4.1.74 verarbeitet c2nu jetzt bis zu 48 (0.4.41: 255) baubare
+  Huellen der eigenen Rasse: VPA64NU.INI bekommt den Abschnitt [TRUEHULL]
+  ("Rasse = Platz,Platz,...", die Plaetze in HULLSPEC.DAT, bis zu 48) und
+  in [GAME] HullSlots und HullsCut. TRUEHULL.DAT und BDATA behalten ihre 20
+  Plaetze (klassisches Format).
+- Das Lager der Huellenplaetze 21..48 jeder Sternenbasis kommt in
+  VPA64BASEn.INI, [HULLNOW] (wie beauftragt) und [HULLOLD] (zu Zugbeginn),
+  "Planet=Huellen der Plaetze 21,22,...". Beim Senden gehen gelagerte
+  Huellen und Bauauftraege der Plaetze 21..48 ebenfalls an planets.nu.
+- Mehr als 48 (0.4.41: 255) Huellen: "WARNING: planets.nu lists N hulls your race can
+  build - VPA64 handles only the first 48"; der Rest wird abgeschnitten
+  (diese Huellen im planets.nu-Client bauen). VPA64 4.1.74 warnt ebenfalls
+  beim Start.
+- Ein planets.nu-Spiel mit mehr als 20 Huellen nach 4.1.74 nicht mehr mit
+  einer VPA64-Version vor 4.1.74 spielen.
 
 Neu in c2connect.pl 0.3.7-vpa64.3
 ---------------------------------

@@ -24,6 +24,9 @@ unit SuiteEdit;
 interface
 
 function EditSettings (const FileName, CatFile, SectionFilter, Title:string) : integer;
+{ 0.42: the lines a new VPA64CM<n>.INI / VPA64ADDON.INI gets (VPA64's own
+  layout, defaults from the catalogue); '' for other files.  For tests. }
+function NewFileTemplate (const FileName, CatFile:string) : string;
 
 implementation
 
@@ -249,6 +252,77 @@ procedure CopyRaw (const a, b:string);
     finally
       src.Free;
     end;
+  end;
+
+{ 0.42: a VPA64CM<n>.INI or VPA64ADDON.INI that does not exist yet starts
+  with the lines VPA64 itself writes when it saves the file (vpa/ini.pas
+  ini_save: "[SECTION]" in capitals, "Key = Value" in the order of
+  vpa/vpa4.pas Ini_Init_CMistakes / Ini_Init_Addon); the values are the
+  defaults of the catalogue (On -> Yes, Off -> No, 0 -> "0000" like VPA's
+  NStr00).  VPA64 never writes these files on its own: VPA64CM<n>.INI only
+  when saved in Shift-F11 / Configure, VPA64ADDON.INI only from the add-on
+  lines there (and c2nu.pl for planets.nu games). }
+const
+  CmSpec = 'PLANETS|P-Bovis|P-Detect|P-Unhappy70|P-LowNTax|P-NoNTax|P-DA_Max|P-BldBase|P-OneClan|P-Planetoid|P-Sweep'#10+
+           'BASE|B-RMT_TMx|B-No_Bld|B-Teleport'#10+
+           'SHIPS|S-btm0mc|S-Stellar|S-Radiation|S-Wormhole|S-TowWarn|S-InWarp|S-TooSlow|S-HypWarn|S-AHPWarn|'+
+             'S-LowFuel|S-ChkChun|S-ChkMines|S-Clone|S-Glorypop|S-Glorytrg|S-IonStorm|S-Seen|S-HypWell|S-Interd'#10+
+           'SETUP|Accurate Pill/RGA';
+  AddonSpec = 'ADDON|Unity|Starbase+|Teleport|Orbiter'#10+
+              'STARBASE+|MaxMoney'#10+
+              'HOST|NU|NU-UnlimitedFuel|NU-UnlimitedAmmo|NU-NoSupplies|NU-DirectTransferAmmo|NU-DirectTransferMC|NU-NuIonStorms';
+
+function VpaTemplate (const fname:string) : string;
+  var u, spec, d, ld : string;
+      secs, parts : TStringArray;
+      i, j, e : integer;
+  begin
+    VpaTemplate:='';
+    u:=UpperCase(fname);
+    if (Copy(u,1,7)='VPA64CM') and (ExtractFileExt(u)='.INI') then spec:=CmSpec
+    else if u='VPA64ADDON.INI' then spec:=AddonSpec
+    else Exit;
+    secs:=spec.Split([#10]);
+    for i:=0 to High(secs) do
+    begin
+      parts:=secs[i].Split(['|']);
+      VpaTemplate:=VpaTemplate+'['+parts[0]+']'#13#10;
+      for j:=1 to High(parts) do
+      begin
+        d:='';
+        e:=FindEntry(parts[0],parts[j]);
+        if e>=0 then d:=Trim(UTF8Encode(Cat[e].def));
+        ld:=LowerCase(d);
+        if (ld='on') or (ld='yes') or (ld='true') then d:='Yes'
+        else if (ld='off') or (ld='no') or (ld='false') or (d='') then d:='No'
+        else if StrToIntDef(d,-1)=0 then d:='0000';
+        VpaTemplate:=VpaTemplate+parts[j]+' = '+d+#13#10;
+      end;
+    end;
+  end;
+
+function NewFileTemplate (const FileName, CatFile:string) : string;
+  begin
+    LoadCatalogue(CatFile);
+    NewFileTemplate:=VpaTemplate(ExtractFileName(FileName));
+  end;
+
+{ 0.42: what the editor says about a file that does not exist yet }
+function NewFileNote (const fname:string) : UnicodeString;
+  var u : string;
+  begin
+    u:=UpperCase(fname);
+    if (Copy(u,1,7)='VPA64CM') and (ExtractFileExt(u)='.INI') then
+      NewFileNote:=TU('Neue Datei (VPA64 schreibt sie nur beim Speichern in Umschalt-F11). Vorgaben von VPA64 – S legt sie an.',
+                      'New file (VPA64 only writes it when saved in Shift-F11). VPA64''s defaults – S creates it.')
+    else if u='VPA64ADDON.INI' then
+      NewFileNote:=TU('Neue Datei (VPA64 schreibt sie nur beim Speichern der Zusätze in Umschalt-F11). Vorgaben – S legt sie an.',
+                      'New file (VPA64 only writes it when the add-ons are saved in Shift-F11). Defaults – S creates it.')
+    else if u='VPA64.INI' then
+      NewFileNote:=TU('Neue Datei – VPA64 legt sie nicht selbst an, es gelten die Vorgaben. S legt sie mit den Änderungen an.',
+                      'New file – VPA64 does not create it itself, the defaults apply. S creates it with the changes.')
+    else
+      NewFileNote:=TU('Neue Datei – S legt sie an.','New file – S creates it.');
   end;
 
 function SaveFile : boolean;
@@ -1375,6 +1449,12 @@ function EditSettings (const FileName, CatFile, SectionFilter, Title:string) : i
     try
       LoadCatalogue(CatFile);
       LoadFile(FileName);
+      if not FileExists(FileName) and (VpaTemplate(ExtractFileName(FileName))<>'') then
+      begin                                          { 0.42 }
+        FL.Text:=VpaTemplate(ExtractFileName(FileName));
+        FileCrLf:=True;
+        Dirty:=True;
+      end;
       SecFilter:=SectionFilter;
       if not ConOpen then Exit;
       EditSettings:=0;
@@ -1383,6 +1463,7 @@ function EditSettings (const FileName, CatFile, SectionFilter, Title:string) : i
       FTitle:=FTitle+'  '+WideChar($2013)+'  '+UTF8Decode(FileName);
       BuildItems;
       Sel:=0; First:=0; Msg:='';
+      if not FileExists(FileName) then Msg:=NewFileNote(ExtractFileName(FileName));   { 0.42 }
       FixSel;
       repeat
         DrawScreen;

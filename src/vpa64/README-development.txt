@@ -1,12 +1,12 @@
 German version: LIESMICH-Entwicklung.txt
 
-VPA64 4.1.72 - source code and development environment
+VPA64 4.1.84 - source code and development environment
 ======================================================
-As of: 12.12.2026
+As of: 23.12.2026
 
 Contents
 --------
-src/               The current source code of VPA64 4.1.72 (Free Pascal, Turbo
+src/               The current source code of VPA64 4.1.84 (Free Pascal, Turbo
                    Pascal mode). This is the working state from now on: continue
                    development here. Every change against 3.83a is marked with
                    {PORT} (Windows port) or {4.0} (new limits, twelve races).
@@ -70,7 +70,7 @@ Important rules in the code
   Pointers are 64 bit; pointers must not be written to files.
 - Limits: NUM_SHIPS = 2047, NUM_PLANETS = 2047, NUM_MINES = 2047 (only the
   table size; minefields are processed up to 500), NUM_RACES = 12,
-  RACE_UNKNOWN = 13, NUM_HULLS = 232 (all in src/vpa/vpadata.pas).
+  RACE_UNKNOWN = 13, NUM_HULLS = 255 (all in src/vpa/vpadata.pas).
 - Database: format 7. A VPAn.DB in format 6 is converted once at the first
   start (ConvertDatabase6 in vpadata.pas); the old file is kept as VPAn.DB6.
   Special files are read according to their actual length.
@@ -475,3 +475,140 @@ Addendum 4.1.72
 only shows the pointer to the suite; scores Chat lbot (list above the
 editor), Write1 EY=312, 15 lines; extfeat EscapeShip: ClickKeys/WheelZoom,
 Tab/Shift-Tab/wheel/click. 98_copyright adds the file header.
+
+Addendum 4.1.73
+---------------
+New sections in werkzeuge/port/sec (run by mk40.py in this order):
+70_fix2: msgread IsSafeTransferName/TransferWildMatch (util.dat file
+transfers 27/34/59: paths, drive letters, non-ASCII, > 8.3, executables,
+game and VPA64 files refused; list after PCC2ng attachmentunpacker.cpp),
+util.dat "planet visited" flag no longer wipes the planet, short records of
+older PHost; config CrystalsPreferDeserts (old name kept); PHost movement
+rounding away from zero (shippredictor.cpp); chunnel rules per host
+(chunnelmission.cpp, hostversion.cpp). Start: QuickEdit off while running,
+TPCompat.EarlyLog (VPA64START.LOG counts from process start, StartLogT0),
+ptcgraph builds a GDI-only display mode list (working directory points to
+%TEMP%\VPA64PTC meanwhile, the first EarlyLog after PortWin switches back);
+environment VPA64_PTCDIRECTX=1 = old DirectDraw mode scan (diagnosis only).
+80_psim: vcs PHost set-up of the F5 simulator, statistics and forecast
+(packPlanet/applyShipModificators/unpackPlanet of PCC2ng game/sim/run.cpp),
+PhSimLvl per unit; config reads per player options "a,b,c" (fewer values
+repeat the last) and further PHost keys with the PCC2ng defaults; vpadata
+pXxx arrays + PlCfg(option,player), battle order (battleorderrule.cpp).
+THost: AllowEngineShieldBonus=No, negative codes not numeric.
+86_util: new unit utilext.pas (UtilExt): util.dat 1/2/14/15/31/33/38/43/47/
+48/51/53/58/59, Ufos 101+ from SKOREn.DAT (also unpacked from the RST),
+experience (ExperienceLevels, EP* keys, GetShipExpLevel/GetPlanetExpLevel),
+wormhole explanation (Ctrl-F1), score tables (U). Kept in memory, read
+again from UTIL.DAT at every start; no database change.
+88_diplo: new unit phdiplo.pas (PHDiplo): Alt-D for PHost/THost (util.dat
+22/54, phostm PEnemies/PAllyValid), PHost command list (C in F3/Alt-D,
+CMDn.TXT), THost ffX/FFX/eeX via the first ship (rst_trn), friendly code
+picker and registered-only warning (vpa3), random codes never special
+(vpadata). phdmagic.inc: tables for the WinPlan turn keys, VPH35.DLL now
+optional. FCODES.TXT (PCC2 specs/fcodes.cc format + host flags P/T) is
+built in as phdfcode.inc; a FCODES.TXT in the game or VPA64 directory
+replaces it, XTRFCODE.TXT adds codes. messages: THost/PHost only the used
+lines (no padding to 20), WinPlan 600 character counter. Help page 31.
+90_merge: config byte(key) -> ord(key) (more than 256 keys), "% PCONFIG"
+= PHost section, experience level of real ships/planets in the simulator
+(PhShipId/PhBaseId), AllowRegisteredFunctions for the friendly code
+warning.
+Behaviour: PHost without pconfig.src now uses the PHost defaults (ESB 0%
+instead of 50%, MineSweepRange 10). PCC2/PCC2ng-derived places are marked
+in the source (PCC II License, LICENSE-PCC2.txt); PDK was a reference only.
+
+Addendum 4.1.74
+---------------
+New sections in werkzeuge/port/sec (after 90_merge):
+91_fix74: cc/vpacc.pas NUM_SHIPS/NUM_PLANETS now = VPAData.NUM_SHIPS/
+NUM_PLANETS (2047); the old NUM_PLANETS = 500 shadowed VPAData's in every
+unit naming VPACC after VPAData, so planets 501+ of planets.nu games were
+not drawn, not selectable and missing in many loops. phostm build queue
+range check; vpainit MergeMaps keeps 500 records (XYN) for the classic
+XYPLAN.DAT. vpa2 '+': asks every time unless SimActive (SimWas no longer
+skips the question). scores Alt-D mail editor: Esc asks "Save message? Y/N"
+as F3 (Y/Enter outbox, N/Esc discard), Ctrl-Enter (10) is a new line.
+92_hull48: MAX_RH = 48 hull places per race (planets.nu); RaceHull
+[1..NUM_RACES,1..MAX_RH] and BRec.HH have 48 places in memory. File formats
+stay: TRUEHULL.DAT, BDATA and TRN keep 20 places. ReadTrueHull reads
+TRUEHULL.DAT, then [TRUEHULL] of VPA64NU.INI ("race = place,place,...",
+places in HULLSPEC.DAT) and [GAME] HullsCut (c2nu also writes HullSlots;
+NuHullSlots, NuHullsCut; more than 48: warning at the start + StartLog, red "+n" in the
+build screen). VPA64BASEn.INI [HULLNOW]/[HULLOLD] ("planet=hulls of the
+places 21,22,...", as ordered / at the beginning of the turn) is read and
+written for the places 21..48. Database: base records in the 4.1.73 layout
+(B_TAG), places 21..48 in the extra block HULX (HX_TAG, N * (planet, 28
+ints), KnownTagN 25) - 4.1.73 can still read the database. Simulation files
+SimVer 2 (version 1 is still read). building: own flag AltBView for the
+Alt-B race catalogue (was player>20, which "n"/PretendHost sets too for
+read only); the hull list scrolls in pages of 20 ("Hulls: 21-40 of 48").
+Needs c2nu.pl 0.4.40 (writes [TRUEHULL], HullSlots/HullsCut, [HULLNOW]/
+[HULLOLD] and uploads storage and build orders of the places 21..48).
+Warning: after 4.1.74 do not play a planets.nu game with more than 20 hulls
+with an older VPA64 (< 4.1.74); it does not know the places 21..48.
+
+Addendum 4.1.75
+---------------
+New sections in werkzeuge/port/sec (after 92_hull48):
+93_hull255: NUM_HULLS 232 -> 255, MAX_RH = NUM_HULLS (255; THost/PHost still
+use 20 places). [TRUEHULL] (ReadTrueHull) and [HULLNOW]/[HULLOLD] (Hull48Get)
+are read as AnsiString (lines > 255 characters). BaseFromN converts a file
+base record with n hull places (OldBRecSize+(n-20)*2 bytes). Database: B_TAG
+unchanged (4.1.73 layout); HULX entries are (planet, places 21..hm), hm =
+highest place in use over all bases (4.1.74 reads 21..48 of any entry size,
+4.1.73 skips the block); B_TAG records of another size are read with
+BaseFromN. SimVer 3 (BRec 628 bytes); versions 1 (20) and 2 (48) are read
+(SimBPl). building: up/down/PgUp/PgDn computed in int (bldN is a byte).
+vpa2 hull guess list stops at the panel bottom. nugame: NuMaxHull 255,
+NuRaceHull [1..12,1..NuMaxHull] (Alt-B), MaxRH = NuMaxHull, INI values no
+longer cut at 255 characters. Needs c2nu.pl 0.4.41.
+94_msg: msgread GetLinePos knows new line forms in VPA64.MSG (old files
+unchanged): "9+,[str]" = the first line from line 9 on that contains str,
+"[text]+,[str]" = the first line from the line with "text" on that contains
+str, "[text]+n" = the n-th line after the line with "text" (no search). The
+search state (lplus/lplusk) is reset for every rule. The planets.nu rules
+for Dark Sense, Sensor Sweep, Exploration and colonists massacred use these
+forms, so wrapped long names no longer give "Bad string position".
+95_ui75: cc/hullfunc IncludeHullNum: with planets.nu the numbers in
+HULLFUNC.TXT are planets.nu hull ids, mapped to the places via [HULLS] of
+VPA64NU.INI (NuHullOf); vpainit reads the hull functions again after
+NuLoad. AdvancedCloak for the planets.nu hulls 3033 and 1047 (no cloak
+fuel); planets.nu fuel = floor(xv*floor(mass/10)*dist/warp^2/10000); Bird
+Men burn cloak fuel with Cloak and Intercept too. CloakBurnSum: the cloak
+part of the burn, shown as "Burn: 45+24=69kt". keyboard: F11 is handled in
+Pump like Alt-Enter (window/full screen) on every screen; go to turn is
+Alt-F2 only. HullName30: the full hull name in the build and ship screen
+(small font when it does not fit).
+
+Addendum 4.1.76
+---------------
+New section in werkzeuge/port/sec (after 95_ui75):
+96_cloak76: CalcMove computes the planets.nu cloak fuel as the planets.nu
+client (movement fuel from the mass with the cloak fuel of the turn still
+on board); NuCloakFuelHost (vpadata, VPA64.INI [Interface] NuCloakFuelModel
+= Client (default) / Host, extfeat) switches to the host order (cloak fuel
+first). vpa2 LockDistTarget: the "C" hint right of the table only when
+dlc=1 (ship cloaks). F'cast shows "?" for unknown values (was -1/ZERO).
+CalcMovePHOST burns only the fuel that is available (no negative fuel in
+the forecast). Distance mode C: nil check of lplan (planet without data).
+
+Addendum 4.1.77: 95_ui75 no longer shows the full hull name on the ship screen (build screen only); 97_burn77: screen.pas SayFuel writes "Burn: a+b=c kt" with the sum when there is cloak fuel.
+
+Addendum 4.1.78: 97a_hulls: screen.pas HullChoice (choice by hull number), EnterHullSim for F5 (NuRaceHull
+of all players). 97b_rules: CalcMove with supertransportfuelmod and advantage 88; rules for webs, Sapphire,
+planet immunity and chained intercept; FCODES.TXT with the flags R, B, E (game settings).
+Addendum 4.1.79: 97c_cancel: building.pas CancelBuild (clears the order, then sells the parts).
+97d_dev: Merlin/Refinery/Aries and range by the planets.nu client, SimIntercept (intercept after the
+target has moved; order as in c2ng, PCC II licence), normal mines with Safe Passage, NuBaseHere for all hosts.
+Addendum 4.1.80: list of all changes for ports: src/PORTIERUNG.md (German).
+97e_disk80 (NuPlanetoidMaxFor, NuOverpop), 98a_dipl80 (NuWebColor, WebColor), 98b_bugs80 (bug list),
+98c_phcmd80 (phostcommand_Fixed1 with 8 byte pointers).
+Addendum 4.1.81: 98d_tow81 (TowPhase in RunHost, PHost towing options), 98e_view81 (displays: WriteBaseNeed, WriteDiskFood,
+NamePut, FieldSpared; statistics by message in 108 bytes). PlName: StrF.Trim, SysUtils hid the procedure.
+Addendum 4.1.82: unit manager.pas (planet manager, Alt-R, layer R), 98h_manager (hooks and keys), 98f_tow82 (tow notes on the
+ship screen, small font little_vpa.inc: SIL OFL 1.1, see OFL-LittleCharacter.txt; litt_vpa.chr/.inc are gone).
+Addendum 4.1.83: manager.pas - automatic mode (MgrAuto, called from vpa.pas after the plan check), ways to tax, start
+phase, assimilation (KTab), RichRoom, BuildBase; the file VPA64MGR<p>.DB is version 2 (version 1 is read and extended).
+Addendum 4.1.84: 98i_list84.py - EscSpecial (vpadata.pas), EscapeShip(special), ForeignLoad and MassSwap, EndShow
+(tcombat.pas) and ShowEnd (vcs.pas); ptccrt.pas passes Alt-Shift-E on as scan code 240 ($F000).

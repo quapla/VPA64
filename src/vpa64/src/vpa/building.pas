@@ -46,7 +46,19 @@ PROCEDURE GetPillage(ShipNum : int);
 function MineSim (ship:int; TempShipsPtr: stptr) : int;
 function ShowMinesim (ship:int) : int;
 procedure RunHost(number :word; TempShipsPtr: stptr);   {4.1.48: for the simulation}
-var   SimRun : boolean;          {4.1.50: RunHost works for the simulation (Simul.HostStep)}
+function  ShipDataKnown (h:sptr) : boolean;            {4.1.82: all data of the ship known}
+function  TowAssumed (h,e:sptr) : boolean;             {4.1.82: ship h tows e: e might resist, but its data are not known}
+var   SimInt : array [1..NUM_SHIPS] of int;       {4.1.79: simulation: target of an own interceptor, 0 = none}
+      SimAim : array [1..NUM_SHIPS] of boolean;   {        it flies to the place of its (own) target}
+      SimRun : boolean;          {4.1.50: RunHost works for the simulation (Simul.HostStep)}
+{ 4.1.81: how the tow orders went in the last RunHost }
+const trNone=0; trHold=1; trAssume=2; trFree=3;       { holds; holds, data unknown; held until the tower had no fuel }
+      trWarp=4; trStrong=5; trEngine=6; trFuel=7; trLost=8; trSelf=9; trHere=10; trHull=11; trHyp=12;
+      trCloak=13; trLoop=14;
+var   TowRes  : array [1..NUM_SHIPS] of byte;         { of the tower: tr... }
+      TowTgt  : array [1..NUM_SHIPS] of int;          { of the tower: the ship it was to tow }
+      TowStop : array [1..NUM_SHIPS] of byte;         { of the tower: 1 stopped by a debris disk, 2 by a star cluster }
+      SimWx,SimWy : array [1..NUM_SHIPS] of int;      { simulation: the waypoint ordered for an interceptor (SimInt>0) }
 
 Implementation
 
@@ -64,7 +76,8 @@ const   bldN    : array [bldType] of byte = (1,9,1,1);
 
 var     ForceRace : byte;     {4.1.30: Alt-B - this race, not the one of lbase^.owner}
         ViewOff   : int;      {4.1.33: the hull list shows the hulls ViewOff+1..ViewOff+20}
-        RHSave    : array [1..NUM_RACES,1..20] of word;
+        RHSave    : array [1..NUM_RACES,1..MAX_RH] of word;   {4.1.74: was 1..20}
+        AltBView  : boolean;  {4.1.74: BaseBuild shows the Alt-B view of a race (was player>20, which "n" sets too)}
         RHSaved   : boolean;
         BBDepth   : int;      {4.1.33: Alt-B from the build screen - BaseBuild in BaseBuild}
         ud0       : long;
@@ -99,10 +112,10 @@ procedure ViewLoad (r,off:int);
     if not ViewFull(r) then Exit;
     ViewSort(r);
     if not RHSaved then begin Move(RaceHull,RHSave,SizeOf(RHSave)); RHSaved:=True end;
-    for i:=1 to 20 do
+    for i:=1 to MAX_RH do               {4.1.74: the view has 20 places, the rest stays empty}
     begin
       k:=off+i;
-      if k<=NuRaceHullN[r] then RaceHull[r,i]:=NuRaceHull[r,k] else RaceHull[r,i]:=0;
+      if (i<=20) and (k<=NuRaceHullN[r]) then RaceHull[r,i]:=NuRaceHull[r,k] else RaceHull[r,i]:=0;
     end;
   end;
 
@@ -185,7 +198,9 @@ const   RX      = 57;
 var     ttt,ddd,mmm,ccc : long;
         maxH,mx,my      : int;
         ii,jj,kk        : int;
-        ha              : array [1..20] of boolean;
+        ha              : array [1..MAX_RH] of boolean;   {4.1.74: was 1..20}
+        HOff            : int;       {4.1.74: the hull list shows the places HOff+1..HOff+20 (planets.nu: up to MAX_RH)}
+        nn              : int;       {4.1.75: up/down in the lists}
         ea              : array [1..9] of boolean;
         wa              : array [1..10] of boolean;
 		ta              : array [1..11] of boolean;             {4.1.0}
@@ -385,7 +400,14 @@ procedure DrawShip;
     SetColor(Yellow);
     with Hulls[currhull] do
     begin
-      OutTextXY(ShX,ShY,name);
+      s1:=HullName30[currhull];               {4.1.75: full name (was name, 18 characters)}
+      if ls1=0 then s1:=name;
+      if TextWidth(s1)<=IX2-ShX+1 then OutTextXY(ShX,ShY,s1)
+      else begin                              {4.1.75: up to the "Tech levels" line in the small font}
+        SetTextStyle(SmallFont,HorizDir,4);
+        OutTextXY(ShX,ShY-2,s1);
+        SetTextStyle(DefaultFont,HorizDir,1);
+      end;
       SetColor(White);
       OutTextXY(ShX,ShY+1*10,'Tech level:    '+NStr(tech));
       OutTextXY(ShX,ShY+2*10,'Engines:       '+NStr(engines));
@@ -603,11 +625,12 @@ procedure WriteHull (n:int; highlight:boolean; hlc:byte; draw:boolean);
         ls      : byte absolute s;
         k       : int;
   begin
+    if (n<=HOff) or (n>HOff+20) then Exit;     {4.1.74: not in the visible part of the list}
     k:=lbase^.HH[n];
     if k<>0 then s:='('+NStrMax(lbase^.HH[n],1,'+')+')'
             else s:='   ';
     TextAttr:=IIF(highlight,hlc,IIF(ha[n],White,__Gray));
-    WriteXY(HX,PY+1+n,Hulls[RaceHull[myrace,n]].name+' '+s);
+    WriteXY(HX,PY+1+n-HOff,Hulls[RaceHull[myrace,n]].name+' '+s);
     if draw then DrawShip;
   end;
 
@@ -1099,7 +1122,7 @@ function BuildPart (n:int) : boolean;
     k:=bldN[j];
     need:=0;
     with lbase^ do
-      if (cHl>=1) and (cHl<=20) and (RaceHull[myrace,cHl]>=1) then
+      if (cHl>=1) and (cHl<=MAX_RH) and (RaceHull[myrace,cHl]>=1) then   {4.1.74: was 20}
         case j of
           bldH : if k=cHl then need:=1;
           bldE : if k=cEl then need:=Hulls[RaceHull[myrace,cHl]].engines;
@@ -1246,34 +1269,39 @@ function BuildShip : boolean;
 procedure CancelBuild;
   var   bldN0   : array [bldType] of byte;
         j0      : bldType;
+        oH,oE,oW,oWn,oT,oTn : byte;     {4.1.79: the order that is stopped}
   begin
     if ConfirmBuild and build then
     begin
       Move(bldN,bldN0,SizeOf(bldN));
       j0:=j;
       with lbase^ do
-      begin
-        bldN[bldH]:=cHl;
-        j:=bldH;
-        BuildPart(-1);
-        bldN[bldE]:=cEl;
-        j:=bldE;
-        BuildPart(-Hulls[RaceHull[myrace,cHl]].engines);
-        if cWl<>0 then
-        begin
-          bldN[bldW]:=cWl;
-          j:=bldW;
-          BuildPart(-cWn);
-        end;
-        if cTl<>0 then
-        begin
-          bldN[bldT]:=cTl;
-          j:=bldT;
-          BuildPart(-cTn);
-        end;
+      begin                             {4.1.79: first the order, then its parts (BuildPart keeps the parts of an order)}
+        oH:=cHl; oE:=cEl; oW:=cWl; oWn:=cWn; oT:=cTl; oTn:=cTn;
         cHl:=0; cEl:=0;
         cWl:=0; cWn:=0;
         cTl:=0; cTn:=0;
+      end;
+      bldN[bldH]:=oH;
+      j:=bldH;
+      BuildPart(-1);
+      if oE<>0 then
+      begin
+        bldN[bldE]:=oE;
+        j:=bldE;
+        BuildPart(-Hulls[RaceHull[myrace,oH]].engines);
+      end;
+      if oW<>0 then
+      begin
+        bldN[bldW]:=oW;
+        j:=bldW;
+        BuildPart(-oWn);
+      end;
+      if oT<>0 then
+      begin
+        bldN[bldT]:=oT;
+        j:=bldT;
+        BuildPart(-oTn);
       end;
       ChangeData(Ba,baseid);
       Move(bldN0,bldN,SizeOf(bldN));
@@ -1286,7 +1314,23 @@ procedure CancelBuild;
 
 procedure DrawHdr;                       {4.1.33}
   begin
-    if player<=20 then begin TextAttr:=White; WriteXY(HX,PY,'Hulls:'); Exit end;
+    if not AltBView then                 {4.1.74: was player<=20 - "n" (read only) sets player>20 too}
+    begin
+      Clear(HX*8,PY*16,EX*8-10,PY*16+15);
+      TextAttr:=White; WriteXY(HX,PY,'Hulls:');
+      if maxH>20 then                    {4.1.74: planets.nu, more than 20 hulls}
+      begin
+        TextAttr:=Yellow;
+        WriteXY(HX+7,PY,NStr0(HOff+1)+'-'+NStr0(Min(HOff+20,maxH))+' of '+NStr0(maxH));
+        if (NuHullsCut>0) and (maxH>=MAX_RH) then     { planets.nu lists more: cut off (see the start) }
+        begin
+          TextAttr:=LightRed;
+          WriteXY(HX+7+Length(NStr0(HOff+1)+'-'+NStr0(Min(HOff+20,maxH))+' of '+NStr0(maxH))+1,PY,'+'+NStr0(NuHullsCut));
+        end;
+        TextAttr:=White;
+      end;
+      Exit;
+    end;
     TextAttr:=IIF(hsel,LightGreen,Yellow);
     WriteXY(HX,PY,Copy(RaceShortById(myrace)+'                    ',1,20));
     TextAttr:=White;
@@ -1309,12 +1353,19 @@ procedure DrawFirst;
     Line(LX*8-8,0,LX*8-8,PY*16-8);      { -8! for DrawTorps }
     Line(EX*8-9,CostY*16+16+7,639,CostY*16+16+7);
     DrawHdr;                         {4.1.33}
-    if player>20 then
+    if AltBView then                 {4.1.74: was player>20}
     begin
       TextAttr:=Yellow;
       WriteXY(StX,StY,'View only');
       TextAttr:=White;
+    end
+    else if player>20 then           {4.1.74: "n" - the next turn, read only}
+    begin
+      TextAttr:=Yellow;
+      WriteXY(StX,StY,'Next turn: view only');
+      TextAttr:=White;
     end;
+
     WriteXY(EX,PY,'Engines:');
     WriteXY(WX,PY,'Beams:');
     WriteXY(TX,PY,'Tubes:');
@@ -1338,6 +1389,23 @@ procedure DrawFirst;
       bldW      : DrawBeams;
       bldT      : DrawTorps;
     end;
+  end;
+
+{4.1.74: the hull list scrolls when the race has more than 20 hulls (planets.nu)}
+procedure HSee;
+  var o : int;
+  begin
+    if AltBView then Exit;
+    o:=HOff;
+    if bldN[bldH]<=o then o:=bldN[bldH]-1;
+    if bldN[bldH]>o+20 then o:=bldN[bldH]-20;
+    if o>maxH-20 then o:=maxH-20;
+    if o<0 then o:=0;
+    if o=HOff then Exit;
+    HOff:=o;
+    Clear(HX*8,(PY+2)*16,EX*8-10,(PY+22)*16-1);
+    DrawHdr;
+    WriteAll;
   end;
 
 procedure ShowAllHullfuncs(hull:int);
@@ -1379,7 +1447,7 @@ function HdrKey (k:word) : boolean;
   var ii : int;
   begin
     HdrKey:=False;
-    if (k=$3000) and (player<=20) and not clone then     { Alt-B in the build screen }
+    if (k=$3000) and (player<=20) and (not AltBView) and not clone then     { Alt-B in the build screen }
     begin
       HdrKey:=True;
       PretendBuild;
@@ -1387,7 +1455,7 @@ function HdrKey (k:word) : boolean;
       keyOK:=No;                 { DrawFirst shows the construction or the calculation }
       Exit;
     end;
-    if (player<=20) or (j<>bldH) then Exit;
+    if (not AltBView) or (j<>bldH) then Exit;    {4.1.74: was player<=20}
     if hsel then
     begin
       HdrKey:=True;
@@ -1441,7 +1509,7 @@ BEGIN
       9:  b0.Tl:=10;
     end;
     for ii := 1 to 9 do b0.EE[ii]:=0; 
-    for ii := 1 to 20 do b0.HH[ii]:=0; 
+    for ii := 1 to MAX_RH do b0.HH[ii]:=0;     {4.1.74: was 20}
     for ii := 1 to 10 do begin b0.WW[ii]:=0; b0.LL[ii]:=0; b0.TT[ii]:=0; end;
     b0.LL[11]:=0; b0.TT[11]:=0; {4.1.0}
     TTurn^.data^.base[mylock]:=@b0;
@@ -1453,8 +1521,8 @@ BEGIN
   if TrueHullByRace then myrace:=Race[lbase^.owner]
                     else myrace:=lbase^.owner;
   if ForceRace in [1..12] then myrace:=ForceRace;     {4.1.30}
-  hsel:=player>20;                                    {4.1.33: Alt-B starts at the race}
-  if player>20 then ViewLoad(myrace,ViewOff) else ViewOff:=0;
+  hsel:=AltBView;                                     {4.1.33: Alt-B starts at the race; 4.1.74: was player>20}
+  if AltBView then ViewLoad(myrace,ViewOff) else ViewOff:=0;
   RWM:=RWMode and (lbase^.owner=player);
   RWM0:=RWM; ownrace:=myrace; ownH:=1;
   baseid:=lock and LockLo;
@@ -1464,8 +1532,10 @@ BEGIN
   bldA[bldW]:=Yes;
   bldA[bldT]:=Yes;
   maxH:=0;
-  while (maxH<20) and (RaceHull[myrace,maxH+1]<>0) do inc(maxH);
+  while (maxH<IIF(AltBView,20,MAX_RH)) and (RaceHull[myrace,maxH+1]<>0) do inc(maxH);   {4.1.74: up to MAX_RH}
   if bldN[bldH]>maxH then bldN[bldH]:=1;
+  HOff:=0;                                            {4.1.74}
+  if (not AltBView) and (bldN[bldH]>20) then HOff:=bldN[bldH]-20;
   inc(BBDepth);                                       {4.1.33}
   if (turn<=today) and (BBDepth=1) then
   begin
@@ -1482,7 +1552,7 @@ BEGIN
     PretendHost;
     TTurn^.data^.base[mylock]:=nil;
     lbase:=nil;
-    force:=mylock and LockP; ForceKey:=13; lock:=0;
+    force:=mylock or LockP; ForceKey:=13; lock:=0;   {4.1.80: was 'and' - the planet was lost}
   end else begin {Build Base}
     DrawFirst;
     repeat
@@ -1491,7 +1561,7 @@ BEGIN
         WriteCur(j,Yes,IIF(hsel and (j=bldH),White,LightGreen),Yes);   {4.1.33}
         WriteCost;
       end;
-      if player>20 then              {4.1.33: Alt-B - blinking arrows at the top}
+      if AltBView then               {4.1.33: Alt-B - blinking arrows at the top; 4.1.74: was player>20}
         repeat
           if hsel then ArrowBlink(HX*8+(Length(RaceShortById(myrace))+1)*8,PY*16+4)
                   else UpDownBlink(HX*8+17*8,PY*16+4);
@@ -1510,9 +1580,11 @@ BEGIN
 					else ii:=IIF(j=bldH,maxH,IIF(j=bldE,9,10));
                     kk:=IIF(chh<$5000,-1,1);
                     jj:=IIF(Hi(chh) and 1=0,1,5)*kk;
-                    inc(bldN[j],jj);
-                    if (bldN[j]=0) or (bldN[j]>ii) then dec(bldN[j],ii*kk);
-                    if j=bldH then GetShip;
+                    nn:=bldN[j]+jj;               {4.1.75: in int, bldN is a byte (up to 255 hulls)}
+                    if (nn<=0) or (nn>ii) then dec(nn,ii*kk);
+                    if (nn<1) or (nn>ii) then nn:=IIF(kk<0,ii,1);
+                    bldN[j]:=nn;
+                    if j=bldH then begin HSee; GetShip end;   {4.1.74: HSee}
                   end;
 {lt,rt} $4B00,$4D00     :
                   begin
@@ -1542,7 +1614,7 @@ BEGIN
                     DrawFirst;
                   end;
 {_u}    ord('U'): begin ShowUpgradeCosts:=not ShowUpgradeCosts; WriteAll; end;
-{n}     ord('n'): if (turn=today) then
+{n}     ord('n'): if (turn=today) and (not AltBView) then   {4.1.74: not in the Alt-B view}
           begin
             PretendHost;
             DrawFirst;
@@ -1611,6 +1683,7 @@ var
    HullRace : int;
    i,jj : int;
    tempplayer0 : int;
+   tempAltB : boolean;   {4.1.74}
 
 function RaceLine (r:int) : string;    {4.1.30: "Lizards  - player 3, 7"}
   var p : int;
@@ -1776,7 +1849,7 @@ begin
    lbase^.Wl    := 1;
    lbase^.Tl    := 1;
    for i:=1 to 9 do lbase^.EE[i]:=0;
-   for i:=1 to 20 do lbase^.HH[i]:=0;
+   for i:=1 to MAX_RH do lbase^.HH[i]:=0;   {4.1.74: was 20}
    for i:=1 to 10 do lbase^.WW[i]:=0;
    for i:=1 to 11 do lbase^.LL[i]:=0; {4.1.0}
    for i:=1 to 11 do lbase^.TT[i]:=0;
@@ -1798,7 +1871,9 @@ begin
    SWPlan := No;
    ShowAviableRes := No;
    ForceRace:=HullRace;              {4.1.30: HullRace is a race now}
+   tempAltB:=AltBView; AltBView:=Yes;   {4.1.74}
    if (HullFound) then  BaseBuild;
+   AltBView:=tempAltB;
    ForceRace:=0;
    ch:=0;                            {4.1.31: BaseBuild leaves 2 (redraw) - that is Ctrl-B, the Borgculator}
    ShowAviableRes := Yes;
@@ -1819,6 +1894,51 @@ begin
    bldN[bldT] := tempbldN[bldT];
 
 end;
+
+{ 4.1.82: was inside of TowPhase }
+  function CanTow (h:sptr) : boolean;                     { also: can resist }
+    begin
+      CanTow:=No;
+      if (h^.hull<1) or (h^.hull>NUM_HULLS) then Exit;
+      if Hulls[h^.hull].engines>1 then CanTow:=Yes
+      else if not Addon.NU then
+        CanTow:=OneEngineTow or (PHOST and IsShipFunc3(h^,SPC_Tow,-1,-1));
+    end;
+
+  function AllyShips (o,t:int) : boolean;                 { PHost: o offers t the ship level }
+    begin
+      AllyShips:=No;
+      if (o<1) or (o>NUM_RACES) or (t<1) or (t>NUM_RACES) then Exit;
+      AllyShips:=(o=t) or (alliance[0,o,t]>=2) or ((alliance[0,o,t]=1) and (alliance[0,t,o]>0));
+    end;
+
+  { PHost: the ship e does not resist the tower h, whatever its data are }
+  function Cooperates (h,e:sptr) : boolean;
+    var n : int;
+    begin
+      Cooperates:=No;
+      if not PHOST or Addon.NU then Exit;
+      n:=TowedShipsCooperate;
+      if n=255 then if (PHOSTver='') or (PHOSTver>='4.0e') then n:=1 else n:=0;
+      Cooperates:=((n>=1) and (h^.owner=e^.owner)) or ((n=2) and AllyShips(e^.owner,h^.owner));
+    end;
+
+function ShipDataKnown (h:sptr) : boolean;             { as RunHost asks for its GoodShips }
+  begin
+    with h^ do
+      ShipDataKnown:=(hull<>-1) and (mission<>-1) and (fuel<>-1) and (mass<>-1) and (warp<>-1) and
+                     (El<>-1) and (Wl<>-1) and (Tl<>-1) and (T<>-1) and (D<>-1) and (M<>-1);
+  end;
+
+function TowAssumed (h,e:sptr) : boolean;              { used by RunHost and by the ship screen }
+  begin
+    TowAssumed:=No;
+    if (h=nil) or (e=nil) then Exit;
+    if ShipDataKnown(e) or Cooperates(h,e) then Exit;
+    TowAssumed:=Yes;
+    if PHOST and not Addon.NU and AllowAlternativeTowing then Exit;
+    if (e^.hull>=1) and (e^.hull<=NUM_HULLS) then TowAssumed:=CanTow(e);
+  end;
 
 {  Below procedure is for forecasting next turn     minerals on given base/planet.
   A lot of host actions have to be done.}
@@ -1998,21 +2118,338 @@ function _UnderTow (id:int) : int;       { tower's id or 0 }
         begin _UnderTow:=i; Exit end;
     end;
   end;
-{taken from vpadata.pas}
-function _StdTowPtr(h: SRec): sptr;
+
+
+
+{4.1.79: the intercept phase: after all other ships, each to the place where its target is now.
+  PHost and planets.nu with chainedintercept: the target moves first; planets.nu without it: by
+  ship number.  A ring of interceptors keeps the waypoints it has.
+  The chain order is derived from PCC2ng game/map/movementpredictor.cpp
+  (C) Stefan Reuther & contributors, PCC II License Terms (LICENSE-PCC2.txt) }
+procedure SimIntercept;
 var
-        i       : int;
-        h1      : sptr;
+        i,j,q   : int;
+        chain   : boolean;
+        wait    : array [1..NUM_SHIPS] of boolean;
 begin
-    h1 := nil;
-    if (h.mission=7) then
-    begin
-      i:=IIF(h.mission=7,h.tow_ship,0);
-      if (i>0)and(GoodShips^[i]=True) then h1 :=TempShips[i];
-    end;
-    _StdTowPtr := h1;
+    if Addon.NU then chain:=NuSetOn('chainedintercept') else chain:=PHOST;
+    for i:=1 to NUM_SHIPS do
+      wait[i]:=(SimInt[i]>0) and GoodShips^[i] and (TowedBy^[i]=0);
+    repeat
+      q:=0;
+      for i:=1 to NUM_SHIPS do
+        if wait[i] then
+        begin
+          j:=SimInt[i];
+          if SimAim[i] or (TowedBy^[j]<>0) then           {4.1.81: a towed target, foreign too, is at the tower's place}
+          begin
+            if chain and wait[j] then Continue;
+            TempShips[i]^.wx:=TempShips[j]^.x-TempShips[i]^.x;
+            TempShips[i]^.wy:=TempShips[j]^.y-TempShips[i]^.y;
+          end;
+          CalcMove(TempShips[i]^,nil,Yes);
+          wait[i]:=No;
+          inc(q);
+        end;
+    until q=0;
+    for i:=1 to NUM_SHIPS do
+      if wait[i] then CalcMove(TempShips[i]^,nil,Yes);
 end;
 
+{4.1.81: the tow phase.  Before: every tow of a ship with all data known held, the foreign ones never.
+  planets.nu and THost: the towers one after the other by ship number.  PHost: conflicts first (broken
+  tows, several towers, chains and rings), then the moves.  A tower that fails moves on alone, without
+  the foreign mass.  The place of the ship to tow is enough; what is not known of it: the tow holds.}
+procedure TowPhase;
+var
+        i,j,k,c   : int;
+        nufree    : boolean;                              { planets.nu game without fuel }
+        act,done  : array [1..NUM_SHIPS] of boolean;
+        str_      : array [1..NUM_SHIPS] of double;       { PHost: strength of the tower }
+        found     : boolean;
+        fm        : SRec;
+
+  function Grav (h:sptr) : int;
+    begin
+      if IsShipFunc(h^,hfGravitonic) then Grav:=2 else Grav:=1;
+    end;
+
+  function Way (dx,dy:int) : double;
+    begin
+      Way:=Sqrt(Sqr(1.0*dx)+Sqr(1.0*dy));
+    end;
+
+  { the ship to tow for the mass: of a partly known one only what is seen, no alchemy and the like }
+  function Load (j:int) : sptr;
+    begin
+      Load:=TempShips[j];
+      if GoodShips^[j] then Exit;
+      fm:=TempShips[j]^;
+      fm.fcode:='NAL'; fm.mission:=0; fm.T:=0; fm.D:=0; fm.M:=0; fm.Sup:=0; fm.damage:=0; fm.launchers:=0; fm.bays:=0;
+      Load:=@fm;
+    end;
+
+  { PHost: strength of tower h with the mass of the towed ship e, or (e=nil) resistance of h }
+  function Strength (h,e:sptr) : double;
+    var c : SRec;
+        d : double;
+        n,o : int;
+    begin
+      Strength:=0;
+      if (h^.fuel<=0) or (h^.El<1) or (h^.El>9) or (h^.hull<1) or (h^.hull>NUM_HULLS) then Exit;
+      c:=h^;
+      if e=nil then begin if c.mission=7 then c.tow_ship:=0 end;
+      CalcMove(c,e,Yes);                                  { waypoint, warp and fuel limit the way }
+      if (h^.fcode='HYP') and (c.fcode='hyp') then d:=350
+      else d:=Way(h^.wx-c.wx,h^.wy-c.wy);
+      n:=Hulls[h^.hull].engines*Grav(h);
+      if IsShipFunc3(h^,SPC_Level2Tow,-1,-1) then inc(n,2);
+      o:=Min(Max(h^.owner,1),11);
+      Strength:=Sqr(1.0*Engines[h^.El].tech)*n*h^.warp*TowStrengthEngineScale[o]+d*TowStrengthDistanceScale[o];
+    end;
+
+  { does the ship e resist the tower h: trHold, trAssume, trWarp, trStrong }
+  function Resist (id,ie:int; both:boolean) : int;
+    var h,e : sptr;
+        w   : int;
+        r,d : double;
+    begin
+      Resist:=trHold;
+      h:=TempShips[id]; e:=TempShips[ie];
+      if Cooperates(h,e) then Exit;                       {4.1.82}
+      if not GoodShips^[ie] then
+      begin
+        if TowAssumed(h,e) then Resist:=trAssume;
+        Exit;
+      end;
+      if PHOST and not Addon.NU then
+      begin
+        if AllowAlternativeTowing then
+        begin
+          r:=Strength(e,nil);
+          if r<str_[id]-0.001 then Exit;
+          if r<=str_[id]+0.001 then                       { equal: experience, since 4.0j }
+            if ((PHOSTver<>'') and (PHOSTver<'4.0j')) or (ShipExperience(id)>ShipExperience(ie)) then Exit;
+          Resist:=trStrong;
+          Exit;
+        end;
+      end;
+      if (e^.hull>=1) and (e^.hull<=NUM_HULLS) then if not CanTow(e) then Exit;
+      w:=h^.warp;
+      if not (both and (id>ie)) then w:=w*Grav(h);        { PHost: both tow each other: only the lower number }
+      d:=Way(e^.wx,e^.wy);
+      if SimRun and (SimInt[ie]>0) then d:=Way(SimWx[ie],SimWy[ie]);
+      if (e^.warp>=w) and (d>long(e^.warp)*e^.warp) and ((e^.fuel>=25) or nufree) then Resist:=trWarp;
+    end;
+
+  { can the tower i try at all: trHold or why not }
+  function Try_ (i,j:int) : int;
+    var h,e : sptr;
+        n   : int;
+    begin
+      h:=TempShips[i]; e:=TempShips[j];
+      Try_:=trHold;
+      if (h^.fuel<=0) and not nufree then Try_:=trFuel
+      else if not CanTow(h) then Try_:=trEngine
+      else if TowedBy^[i]<>0 then Try_:=trSelf
+      else if (e^.when<>turn) or (e^.x<>h^.x) or (e^.y<>h^.y) then Try_:=IIF(TowedBy^[j]<>0,trLost,trHere)
+      else if Addon.NU then
+      begin
+        n:=NuHullOf(Max(e^.hull,0));
+        if (n=108) or (n=205) or ((n=115) and (e^.mass>=5000)) then Try_:=trHull;
+      end
+      else begin
+        if HyperDrive and (h^.fcode='HYP') and (h^.fuel>=50) and (h^.warp>0) and (Way(h^.wx,h^.wy)>0) and
+           IsShipFunc(h^,hfHyperDrive) then Try_:=trHyp;
+        if PHOST and not AllowTowCloakedShips and GoodShips^[j] and not AllyShips(e^.owner,h^.owner) then
+          if ShipIsCloaking(e^.owner,e^.mission) and IsShipFunc3(e^,SPC_Cloak,SPC_HardenedCloak,-1) then Try_:=trCloak;
+      end;
+    end;
+
+  { planets.nu: a tow stops one step before a debris disk or a star cluster (client MoveShip) }
+  procedure NuStop (id,x0,y0,wx0,wy0:int);
+    var h : sptr;
+        dx,dy,ma,mi,n,m,k,p,q,px,py,lx,ly,wh : int;
+        xmaj : boolean;
+    begin
+      h:=TempShips[id];
+      dx:=wx0-h^.wx; dy:=wy0-h^.wy;                       { the move without the gravity well }
+      if (dx=0) and (dy=0) then Exit;
+      xmaj:=Abs(dx)>Abs(dy);
+      ma:=Max(Abs(dx),Abs(dy)); mi:=Min(Abs(dx),Abs(dy));
+      lx:=0; ly:=0;
+      for n:=1 to ma do
+      begin
+        m:=Trunc(n*(mi/ma)+0.5);
+        if xmaj then begin p:=n; q:=m end else begin p:=m; q:=n end;
+        if dx<0 then p:=-p;
+        if dy<0 then q:=-q;
+        px:=x0+p; py:=y0+q;
+        wh:=0;
+        for k:=1 to Min(NUM_PLANETS,NuMaxPlan) do
+          if NuDebris[k]>1 then
+            if (TTurn^.data^.xyplan[k,1]>0) and
+               (Way(px-TTurn^.data^.xyplan[k,1],py-TTurn^.data^.xyplan[k,2])<=NuDebris[k]) then begin wh:=1; Break end;
+        if wh=0 then
+          for k:=1 to NuStN do
+            if NuSt[k].kind=stStar then
+              if Way(px-NuSt[k].x,py-NuSt[k].y)<=NuSt[k].r1 then begin wh:=2; Break end;
+        if wh<>0 then
+        begin
+          TowStop[id]:=wh;
+          h^.x:=x0+lx; h^.y:=y0+ly;
+          h^.wx:=wx0-lx; h^.wy:=wy0-ly;
+          if (h^.warp>1) and ((lx<>0) or (ly<>0)) then
+          begin
+            Location(h^.x,h^.y);
+            h^.x:=LocationX; h^.y:=LocationY;
+          end;
+          Exit;
+        end;
+        lx:=p; ly:=q;
+      end;
+    end;
+
+  { the tower i moves with j }
+  procedure TowThem (i,j:int; c:int);
+    var h,e : sptr;
+        x0,y0,wx0,wy0,ex,ey,n : int;
+        fc  : fcstr;
+        d,m : double;
+    begin
+      h:=TempShips[i]; e:=TempShips[j];
+      x0:=h^.x; y0:=h^.y; wx0:=h^.wx; wy0:=h^.wy;
+      fc:=h^.fcode;
+      if Addon.NU then
+      begin
+        if h^.fcode='HYP' then h^.fcode:='hyp';           { the client tows, it does not jump }
+        n:=NuHullOf(Max(e^.hull,0));
+        if (n>=171) and (n<=173) and (h^.warp>3) then h^.warp:=3;      { trade station }
+      end;
+      CalcMove(h^,Load(j),Yes);
+      h^.fcode:=fc;
+      if Addon.NU then NuStop(i,x0,y0,wx0,wy0);
+      TowedBy^[j]:=i;
+      TowRes[i]:=c;
+      ex:=e^.x+e^.wx; ey:=e^.y+e^.wy;
+      e^.x:=h^.x; e^.y:=h^.y;
+      if e^.mission=7 then e^.tow_ship:=0;
+      if PHOST and not Addon.NU and TowedShipsBreakFree and GoodShips^[j] and (h^.fuel<=0) and
+         ((h^.wx<>0) or (h^.wy<>0)) and (e^.warp>0) and ((e^.wx<>0) or (e^.wy<>0)) then
+      begin       { PHost: the tower has no fuel left: the other one flies the rest of the turn }
+        m:=Min(long(h^.warp)*h^.warp*Grav(h),Trunc(Way(wx0,wy0)));
+        d:=Way(wx0-h^.wx,wy0-h^.wy);
+        if m>=1 then d:=1.0-d/m else d:=0;                { the part left }
+        e^.wx:=ex-e^.x; e^.wy:=ey-e^.y;
+        m:=Way(e^.wx,e^.wy);
+        d:=d*Min(long(e^.warp)*e^.warp*Grav(e),Trunc(m));
+        if d>=1 then
+        begin
+          TowRes[i]:=trFree;
+          e^.wx:=Round(e^.wx*d/m); e^.wy:=Round(e^.wy*d/m);
+          CalcMove(e^,nil,Yes);
+          e^.wx:=ex-e^.x; e^.wy:=ey-e^.y;
+          Exit;
+        end;
+      end;
+      e^.warp:=0;                                         { all hosts: speed 0, waypoint = place }
+      if (e^.mission<>-1) or GoodShips^[j] then begin e^.wx:=0; e^.wy:=0 end;
+      if Addon.NU and GoodShips^[j] and ((e^.mission=8) or (e^.mission=21)) then e^.intr_ship:=0;
+    end;
+
+  function Better (a,b:int) : boolean;                    { PHost: tower a before tower b }
+    var la,lb : boolean;
+    begin
+      if AllowAlternativeTowing then
+      begin
+        if Abs(str_[a]-str_[b])>0.001 then begin Better:=str_[a]>str_[b]; Exit end;
+      end
+      else begin
+        la:=IsShipFunc3(TempShips[a]^,SPC_Level2Tow,-1,-1);
+        lb:=IsShipFunc3(TempShips[b]^,SPC_Level2Tow,-1,-1);
+        if la<>lb then begin Better:=la; Exit end;
+      end;
+      Better:=a<b;
+    end;
+
+begin
+    nufree:=Addon.NU and NuSetOn('unlimitedfuel');
+    for i:=1 to NUM_SHIPS do
+    begin
+      TowedBy^[i]:=0; TowRes[i]:=trNone; TowTgt[i]:=0; TowStop[i]:=0; act[i]:=No; done[i]:=No; str_[i]:=0;
+      if GoodShips^[i] then
+        with TempShips[i]^ do
+          if mission=7 then
+          begin
+            if (tow_ship<1) or (tow_ship>NUM_SHIPS) or (tow_ship=i) then tow_ship:=0
+            else if TempShips[tow_ship]=nil then begin TowTgt[i]:=tow_ship; TowRes[i]:=trHere; tow_ship:=0 end
+            else TowTgt[i]:=tow_ship;
+          end;
+    end;
+    if not PHOST or Addon.NU then
+    begin
+      for i:=1 to NUM_SHIPS do
+        if (TowTgt[i]<>0) and (TowRes[i]=trNone) then
+        begin
+          j:=TowTgt[i];
+          c:=Try_(i,j);
+          if c=trHold then c:=Resist(i,j,No);
+          if c<=trAssume then TowThem(i,j,c)
+          else begin TowRes[i]:=c; TempShips[i]^.tow_ship:=0 end;
+        end;
+      Exit;
+    end;
+    { PHost }
+    for i:=1 to NUM_SHIPS do
+      if (TowTgt[i]<>0) and (TowRes[i]=trNone) then
+      begin
+        j:=TowTgt[i];
+        TowRes[i]:=Try_(i,j);
+        act[i]:=TowRes[i]=trHold;
+        if act[i] and AllowAlternativeTowing then str_[i]:=Strength(TempShips[i],Load(j));
+      end;
+    for i:=1 to NUM_SHIPS do                              { broken tows }
+      if act[i] then done[i]:=(TowTgt[TowTgt[i]]=i) and act[TowTgt[i]];
+    for i:=1 to NUM_SHIPS do
+      if act[i] then
+      begin
+        TowRes[i]:=Resist(i,TowTgt[i],done[i]);
+        act[i]:=TowRes[i]<=trAssume;
+        done[i]:=No;
+      end;
+    for i:=1 to NUM_SHIPS do                              { several towers; TowedBy = the best one }
+      if act[i] then
+      begin
+        j:=TowTgt[i]; k:=TowedBy^[j];
+        if k=0 then TowedBy^[j]:=i
+        else if Better(i,k) then begin act[k]:=No; TowRes[k]:=trLost; TowedBy^[j]:=i end
+        else begin act[i]:=No; TowRes[i]:=trLost end;
+      end;
+    repeat                                                { chains from their first ship on, then rings }
+      found:=No; k:=0;
+      for i:=1 to NUM_SHIPS do
+        if act[i] and not done[i] then
+          if TowedBy^[i]=0 then
+          begin
+            done[i]:=Yes; found:=Yes;
+            j:=TowTgt[i];
+            if act[j] then begin act[j]:=No; TowRes[j]:=trSelf; TowedBy^[TowTgt[j]]:=0 end;
+          end
+          else if k=0 then k:=i
+          else if Better(i,k) then k:=i;
+      if not found and (k<>0) then
+      begin
+        found:=Yes;
+        j:=TowedBy^[k];                                   { its own tower fails }
+        act[j]:=No; TowRes[j]:=trLoop; TowedBy^[k]:=0;
+      end;
+    until not found;
+    for i:=1 to NUM_SHIPS do TowedBy^[i]:=0;
+    for i:=1 to NUM_SHIPS do
+      if (TowTgt[i]<>0) and not act[i] then TempShips[i]^.tow_ship:=0;
+    for i:=1 to NUM_SHIPS do
+      if act[i] then TowThem(i,TowTgt[i],TowRes[i]);
+end;
 
 
 begin
@@ -2206,6 +2643,14 @@ begin
 							if (addon.unity) and (fcode[1]='b') AND (fcode[2]='d') AND
 								 (fcode[3] in ['1','2','3','4','5','6','7','8','9' ]) then 
 									Rt := min( (ord(fcode[3])-ord('0'))*100, credits); 
+              if Addon.NU and (UpCase(Copy(fcode,1,2))='BD') and (fcode[3] in ['0'..'9','h','H','q','Q']) and
+                 NuSetOn('fcodesbdx') then          {4.1.78: planets.nu client bdxAmount}
+                case fcode[3] of
+                  'h','H' : Rt:=credits div 2;
+                  'q','Q' : Rt:=credits div 4;
+                  '0'     : Rt:=MinL(100,credits);
+                  else      Rt:=MinL((ord(fcode[3])-ord('0'))*10,credits);
+                end;
               inc(lplan^.funds,Rt);
               dec(credits,Rt);              
            end; {over Planet}
@@ -2241,6 +2686,11 @@ begin
               TN:=0;TT:=0;TD:=0;TM:=0;TS:=0;TC:=0;
             end else HullFound_ := true;
           end else HullFound_ := true; {Transfer}
+          if HullFound_ and (TempShips[Tsh]^.hull<1) then       {4.1.80: hull not known - no limits, no cargo to add to}
+          begin
+            TN:=0;TT:=0;TD:=0;TM:=0;TS:=0;TC:=0;
+            HullFound_:=false;
+          end;
           if HullFound_ then begin
 {            inc(k,1);
             OutTextXY(5,24+k*8,'Transfer '+NStr(i)+' to '+NStr(Tsh));
@@ -2345,6 +2795,28 @@ begin
          begin
             if GoodShips^[i] then begin
                {Alchemy}
+              if NuExtraAlchemy(fcode) and IsShipFunc(TempShips[i]^,hfAlchemy) then
+              begin                                  {4.1.78: planets.nu, 6 supplies -> 1 of each of the other two}
+                alch:=Sup div 6;
+                dec(Sup,alch*6);
+                if UpCase(fcode[3])<>'T' then T:=T+alch;
+                if UpCase(fcode[3])<>'D' then D:=D+alch;
+                if UpCase(fcode[3])<>'M' then M:=M+alch;
+              end
+              else
+              if Addon.NU and IsShipFunc(TempShips[i]^,hfAlchemy) then
+              begin                                  {4.1.79: planets.nu client Alchemy: 9 supplies -> 3 minerals}
+                if UpCase(fcode)<>'NAL' then
+                begin
+                  alch:=Sup div 9;
+                  dec(Sup,alch*9);
+                  if      UpCase(fcode)='ALT' then T:=T+3*alch
+                  else if UpCase(fcode)='ALD' then D:=D+3*alch
+                  else if UpCase(fcode)='ALM' then M:=M+3*alch
+                  else begin T:=T+alch; D:=D+alch; M:=M+alch end;
+                end;
+              end
+              else
               if (IsShipFunc(TempShips[i]^,hfAlchemy)) and (fcode<>'NAL') then
               begin
                 alch      := Sup div 3;
@@ -2361,11 +2833,11 @@ begin
                 else if fcode='ABM' then begin
                   if (Addon.Unity) then begin T:=T+alch div 2 + alch mod 2;D:=D+alch div 2; end end
                 {PHOST Alchemy}
-                else if fcode='nat' then begin
+                else if (fcode='nat') and not Addon.NU then begin   {4.1.78: planets.nu: setting off = normal alchemy}
                   if (PHOST) then begin D:=D+alch div 2 + alch mod 2;M:=M+alch div 2; end end
-                else if fcode='nad' then begin
+                else if (fcode='nad') and not Addon.NU then begin   {4.1.78: planets.nu: setting off = normal alchemy}
                   if (PHOST) then begin T:=T+alch div 2 + alch mod 2;M:=M+alch div 2; end end
-                else if fcode='nam' then begin
+                else if (fcode='nam') and not Addon.NU then begin   {4.1.78: planets.nu: setting off = normal alchemy}
                   if (PHOST) then begin T:=T+alch div 2 + alch mod 2;D:=D+alch div 2; end end
                 else begin
                   T:=T + alch div 3 + IIF((alch mod 3 > 0),1,0);
@@ -2374,11 +2846,17 @@ begin
                 end; {end if}
               end; {Alchemy}
              {Rafinery}
-             if (IsShipFunc(TempShips[i]^,hfRefinery)) and (fcode<>'NAL') then
+             if (IsShipFunc(TempShips[i]^,hfRefinery)) and (fcode<>'NAL') and
+                not (Addon.NU and (UpCase(fcode)='NAL')) then   {4.1.79}
              begin
                alch := Min(Sup,Min(M+D+T,Hulls[hull].fuel-fuel));
                Sup       := Sup  - alch;
                fuel      := fuel + alch;
+               if Addon.NU then                      {4.1.79: planets.nu takes Dur, Mol, then Tri}
+               begin
+                 k:=MinL(alch,D); dec(D,k); dec(alch,k);
+                 k:=MinL(alch,M); dec(M,k); dec(alch,k);
+               end;
                if (alch>T) then begin dec(alch,T);  T:=0; end
                            else begin T:=T-alch; alch:=0; end;
                if (alch>D) then begin dec(alch,D);  D:=0; end
@@ -2387,10 +2865,16 @@ begin
                            else begin M:=M-alch; alch:=0; end;
              end; {Rafinery}
              {AdvancedRafinery - THost Phost diff accorging to Donovan's info}
-             if (IsShipFunc(TempShips[i]^,hfAdvRefinery)) and ((fcode<>'NAL')or (not Phost)) then
+             if (IsShipFunc(TempShips[i]^,hfAdvRefinery)) and ((fcode<>'NAL')or (not Phost)) and
+                not (Addon.NU and (UpCase(fcode)='NAL')) then   {4.1.79: NAL stops the Aries too}
              begin
                alch := Min(M+D+T,Hulls[hull].fuel-fuel);
                fuel := fuel + alch;
+               if Addon.NU then                      {4.1.79: planets.nu takes Dur, Mol, then Tri}
+               begin
+                 k:=MinL(alch,D); dec(D,k); dec(alch,k);
+                 k:=MinL(alch,M); dec(M,k); dec(alch,k);
+               end;
                if (alch>T) then begin dec(alch,T);  T:=0; end
                            else begin T:=T-alch; alch:=0; end;
                if (alch>D) then begin dec(alch,D);  D:=0; end
@@ -2547,7 +3031,7 @@ end;
         the simulation's) still finds them. }
       rE:=0; rW:=0; rL:=0;
       with lbase^ do
-        if (cHl>=1) and (cHl<=20) and (RaceHull[owner,cHl]>0) then
+        if (cHl>=1) and (cHl<=MAX_RH) and (RaceHull[owner,cHl]>0) then   {4.1.74: was 20}
         begin
           if (cEl>=1) and (cEl<=9) then begin rE:=Min(EE[cEl],Hulls[RaceHull[owner,cHl]].engines); dec(EE[cEl],rE) end;
           if (cWl>=1) and (cWl<=10) and (cWn>0) then begin rW:=Min(WW[cWl],cWn); dec(WW[cWl],rW) end;
@@ -2651,50 +3135,26 @@ end;
 *)
  
     {7a. ship movement}
-   for i:=1 to NUM_SHIPS do TowedBy^[i]:=0;
-   
-   for i:=1 to NUM_SHIPS do
-     if (TempShips[i]<>nil) then
-       begin
-         with TempShips[i]^ do
-           if (GoodShips^[i])and(mission=7) then {7 = Tow mission}
-             if (tow_ship>=1) and (tow_ship<=NUM_SHIPS) and (GoodShips^[tow_ship])and(warp>0) then   {4.1.50}
-             begin
-            if (x=TempShips[tow_ship]^.x)and
-               (y=TempShips[tow_ship]^.y) then
-               begin
-                 TempShips[tow_ship]^.warp:=0; {no tow resolution}
-                 TempShips[tow_ship]^.wx:=0;
-                 TempShips[tow_ship]^.wy:=0;
-                 if (TowedBy^[tow_ship]=0) then {The lowest Id wins}
-                     TowedBy^[tow_ship]:=i;
-               end;
-             end
-             else
-             {forget about this ship, we know nothing about it
-              or our speed=0}
-             begin
-             {clear tow mission}
-             mission:=1;
-             tow_ship:=0;
-             end;
-       end;
-   
+   TowPhase;                                         {4.1.81: was: every known tow holds, lowest Id}
+
    {7a. normal, HYP}
    for i:=1 to NUM_SHIPS do
      if (TempShips[i]<>nil) then
        begin
          with TempShips[i]^ do
-            if GoodShips^[i] then CalcMove(TempShips[i]^,_StdTowPtr(TempShips[i]^),Yes);       {Quapla BUG}
+            if GoodShips^[i] and not (SimRun and (SimInt[i]>0) and (TowedBy^[i]=0)) then   {4.1.79}
+              if not (TowRes[i] in [trHold..trFree]) and       {4.1.81: moved in the tow phase}
+                 ((TowedBy^[i]=0) or (warp=0)) then
+                if Addon.NU and (TowRes[i]=trFuel) then
+                begin                                       { client: the mass of the other ship still counts }
+                  tow_ship:=TowTgt[i];
+                  CalcMove(TempShips[i]^,TempShips[TowTgt[i]],Yes);
+                  tow_ship:=0;
+                end
+                else CalcMove(TempShips[i]^,nil,Yes);
        end;
 
-   {7a. TOW using TowedBy}
-   for i:=1 to NUM_SHIPS do {No need to check}
-   if (TowedBy^[i]<>0) then
-   begin
-     TempShips[i]^.x :=  TempShips[TowedBy^[i]]^.x;
-     TempShips[i]^.y :=  TempShips[TowedBy^[i]]^.y;
-   end;
+   if SimRun then SimIntercept;                      {4.1.79}
 
    {7a. Chunnel}
    if Chunnel and chuns then
@@ -2706,7 +3166,7 @@ end;
             if (GoodShips^[i]) then
              if (IsShipFunc3(TempShips[i]^,SPC_Chunneling,SPC_ChunnelOthers,IIF(i=TempShips[i]^.ship_id,SPC_ChunnelSelf,-1)))
                  and (mission<>ExtMissionsStartAt+18) then begin  {ship can do chunnel}
-               if (warp=0) and (fuel>=50) and (damage<DamageLevelForChunnelFail) and
+               if (warp=0) and (fuel>=ChunnelMinFuel) and (damage<DamageLevelForChunnelFail) and {4.1.73}
                 (_UnderTow(i)=0) then
                 {ship can chunnel}
                begin
@@ -2720,10 +3180,10 @@ end;
                    if (GoodShips^[fc]) then
                    with fh1^ do
                    if (fh1<>nil) and (when=turn) and (warp=0) and
-                      ((owner=TempShips[i]^.owner) or ((Phost)and(AllowAlliedChunneling)) )and
+                      ChunnelOwnerOK(TempShips[i]^.owner,owner) and ((fuel>0) or Addon.NU) and {4.1.73: mate needs fuel}
                       (damage<DamageLevelForChunnelFail) and
                       (IsShipFunc3(fh1^,SPC_Chunneling,SPC_ChunnelTarget,-1)) and (_UnderTow(fc)=0) and
-                      (Distance2Wrap(xx,yy,x,y)>=MinimumChunnelDistance*MinimumChunnelDistance)
+                      ChunnelDistOK(Distance2Wrap(xx,yy,x,y))
                       then
                      begin {Ship 'i' will be moved here x,y }
                        {move chunnel ship}
@@ -2841,7 +3301,7 @@ end;
      {recycle hulls}
      with lbase^ do
      begin
-       for i:=1 to 20 do
+       for i:=1 to MAX_RH do                 {4.1.74: was 20}
        begin
          if (HH[i]-IIF(cHl=i,1,0)>0) then
          begin
@@ -3101,7 +3561,7 @@ end;
   
 {14. happiness} {15. produce supplies} {16. produce taxes} 
 {17. population growth+Overpop+Amorph+Riots+Civil war}
-    if (lplan <> nil) then ReCalcPlanet(lplan,lplan);
+    if (lplan <> nil) then begin CGPlanId:=number; ReCalcPlanet(lplan,lplan); CGPlanId:=0 end;   {4.1.80}
     
 {18. Produce Mines}
     if (lplan <> nil) then 
@@ -3136,6 +3596,7 @@ var
    tempSWPlan: Boolean;
    number      : word;
    h1           : sptr;
+   tempAltB    : boolean;   {4.1.74}
 
 begin
    if (turn<>today) or (ltype<>LockP) or (lplan=nil) or (lbase=nil) then Exit;
@@ -3193,9 +3654,11 @@ begin
    RunHost(number,@Ships^);
    {proxy build}
    SWPlan := No;
+   tempAltB:=AltBView; AltBView:=No;   {4.1.74: "n" shows the own hulls of the next turn, not the Alt-B view}
    (*************************)
    BaseBuild;
    (*************************)
+   AltBView:=tempAltB;
    SWPlan := tempSWPlan;
 
 
@@ -3262,6 +3725,12 @@ begin
   PretendHostAnywhere(TRUE, ShipNum);
 end;
 
+
+{4.1.76: F'cast value; -1 = not known (foreign ships) -> '?'}
+function FcastStr (v:long) : string;
+  begin
+    if v<0 then FcastStr:='?' else FcastStr:=NStr0(v);
+  end;
 
 procedure PretendHostAnywhere(showF_ :boolean; ShpNum:int);
   {Getpillage: TRUE,  ShipNum
@@ -3414,7 +3883,7 @@ begin
    {Calculate results}
    N_:=0; T_:=0; D_:=0; M_:=0; supplies:=0; funds:=0; colonists_:=0;
    natives:=0;NStat:=0;NRace:=0;Cstat:=0;
-   for i:=0 to 11 do tr[i]:=0;
+   for i:=0 to 12 do tr[i]:=0;    {4.1.80: was 11 - 12 = fighters}
    if (lplan <> nil) then begin
     N_:=lplan^.N; T_:=lplan^.T; D_:=lplan^.D; M_:=lplan^.M;
     supplies:=lplan^.supplies; funds:=lplan^.funds; colonists_:=lplan^.colonists;
@@ -3539,20 +4008,21 @@ begin
             Clear(MX0-8*8,248,MX0-17,248+10*8);
             SetColor(LightGray);
             OutTextXY(MX0-8*8, 248, 'F'+#39+'cast');
-            if (Ships^[i]^.fuel<1) then begin
+            {4.1.76: the cargo after the next host run; -1 (not known) as '?', was -1 and ZERO}
+            if (TTurn^.data^.ship[i]<>nil) and (TTurn^.data^.ship[i]^.fuel<>-1) and (Ships^[i]^.fuel<1) then begin
               SetColor(lightred);
               OutTextXY(MX0-7*8, 248+2*8, 'ZERO');
               SetColor(LightGray);
             end else
-              OutTextXY(MX0-7*8, 248+2*8, Nstr0(Ships^[i]^.fuel));
-            OutTextXY(MX0-7*8, 248+3*8, Nstr0(Ships^[i]^.T));
-            OutTextXY(MX0-7*8, 248+4*8, Nstr0(Ships^[i]^.D));
-            OutTextXY(MX0-7*8, 248+5*8, Nstr0(Ships^[i]^.M));
-            OutTextXY(MX0-7*8, 248+6*8, Nstr0(Ships^[i]^.Sup));
-            OutTextXY(MX0-7*8, 248+7*8, Nstr0(Ships^[i]^.colonists));
-            OutTextXY(MX0-7*8, 248+8*8, Nstr0(Ships^[i]^.credits));
+              OutTextXY(MX0-7*8, 248+2*8, FcastStr(Ships^[i]^.fuel));
+            OutTextXY(MX0-7*8, 248+3*8, FcastStr(Ships^[i]^.T));
+            OutTextXY(MX0-7*8, 248+4*8, FcastStr(Ships^[i]^.D));
+            OutTextXY(MX0-7*8, 248+5*8, FcastStr(Ships^[i]^.M));
+            OutTextXY(MX0-7*8, 248+6*8, FcastStr(Ships^[i]^.Sup));
+            OutTextXY(MX0-7*8, 248+7*8, FcastStr(Ships^[i]^.colonists));
+            OutTextXY(MX0-7*8, 248+8*8, FcastStr(Ships^[i]^.credits));
             if ((Ships^[i]^.Bays) >0) or ((Ships^[i]^.Launchers) >0) then
-              OutTextXY(MX0-7*8, 248+9*8, Nstr0(Ships^[i]^.TFNum)); 
+              OutTextXY(MX0-7*8, 248+9*8, FcastStr(Ships^[i]^.TFNum)); 
           end;
         end;
    end else if (ShpNum=0) and not (showF_) then  begin {_F1} 
@@ -3727,6 +4197,10 @@ begin
   { Sort by battle order }  
   if (ShipSortTableType > 0) then begin
     {Prepare key for battle order}
+    if (ShipSortTableType = 1) and not Addon.NU then   {4.1.73: battle order of PHost / THost}
+    for i := 1 to ShipSortTableIndex do
+      BattleOrderSortKey(TempShips[ShipSortTablePtr^[i].id],ShipSortTablePtr^[i],PlanetBattleOrderAt(x,y))
+    else
     if (ShipSortTableType = 1) then
     for i := 1 to ShipSortTableIndex do
     with TempShips[ShipSortTablePtr^[i].id]^ do
@@ -4248,7 +4722,8 @@ begin
       if (s^.mission in [2,ExtMissionsStartAt+3]) then sweep1:=s^.weapons*s^.Wl*s^.Wl
                                                   else sweep1:=0
       else if (s^.mission<0) {and (intr_ship<>-1)} then   {enemy ship -1 -> no try sweep}
-        if (s^.Wl<0) then sweep1:=hulls[s^.hull].weapons*(s^.intr_ship+1)*(s^.intr_ship+1)
+        if s^.hull<1 then sweep1:=0          {4.1.80: hull not known}
+        else if (s^.Wl<0) then sweep1:=hulls[s^.hull].weapons*(s^.intr_ship+1)*(s^.intr_ship+1)
         else sweep1:=hulls[s^.hull].weapons*s^.Wl*s^.Wl; 
       if sweep1=0 then continue;    {no sweep, next ship}
 {      writeln('ID:',s^.ship_id,' Sweep:',sweep1,' intr:',s^.intr_ship);}
@@ -4269,11 +4744,11 @@ begin
           { sweep }
           if (r2>=0) then begin      {sweep, not inside ionstorm}
             if ((not IsAllied(2,m^.owner,realshipowner(j))) and (sweep1>0)) then begin
-              if ((m^.web and 1=0) and (r1<=sweeprange)) then begin         {Mines?}
-                m^.units:=MaxL(0,m^.units-sweep1*SweepRate);
+              if ((m^.web and 1=0) and (r1<=PlCfg(pSweepRange,sweeprange,realshipowner(j)))) then begin   {Mines?}  {4.1.73: per player}
+                m^.units:=MaxL(0,m^.units-sweep1*PlCfg(pSweepRate,SweepRate,realshipowner(j)));
                 shipok[j]:=TRUE;
-              end else if (r1<=websweeprange) then begin                    {WEBS?}
-                m^.units:=MaxL(0,m^.units-long(sweep1*WebSweepRate));
+              end else if (r1<=PlCfg(pWebSweepRange,websweeprange,realshipowner(j))) then begin   {WEBS?}  {4.1.73: per player}
+                m^.units:=MaxL(0,m^.units-long(sweep1*PlCfg(pWebSweepRate,WebSweepRate,realshipowner(j))));
                 shipok[j]:=TRUE;
               end;
               if (s^.bays>0) and (FighterSweepRate[realshipowner(j)]>0) and not HardenedMines(m^.owner) then begin  {4.1.29}
@@ -4362,8 +4837,8 @@ begin
           { DrawWCircle(xx,yy,trunc(Sqrt(MaxL(m^.units,0))*ratio2/ratio1)); for THOST/NU?}
           {Show Decayed Mines? Quapla - at last i think no, 24.5.13, Yes for PHost only, Quapla 17.12.17}
           if (PHOST) then 
-            if (m^.web and 1=0) then m^.units:=Trunc(m^.units*(100.0-MineDecayRate)/100.0)
-            else m^.units:=Trunc(m^.units*(100.0-WebMineDecayRate)/100.0);
+            if (m^.web and 1=0) then m^.units:=Trunc(m^.units*(100.0-PlCfg(pMineDecayRate,MineDecayRate,m^.owner))/100.0)   {4.1.73: per player}
+            else m^.units:=Trunc(m^.units*(100.0-PlCfg(pWebMineDecayRate,WebMineDecayRate,m^.owner))/100.0);
           DrawWCircle(xx,yy,Round(Sqrt(MaxL(m^.units,0))*ratio2/ratio1)); 
           if IsAllied(2,player,m^.owner) then DrawMark(xx,yy,DarkGray,mrkPoint)
                                          else DrawMark(xx,yy,DarkGray,mrkSkull);
@@ -4381,8 +4856,8 @@ begin
         if UseSmallFont then SetTextStyle(DefaultFont,HorizDir,1);
         SetColor(black);
       if (m1<>NIL) then begin             {Clear old Minefiled Data on Sceen}
-          if (m^.web and 1=0) then m^.units:=Trunc(m1^.units*(100.0-MineDecayRate)/100.0)
-          else m^.units:=Trunc(m1^.units*(100.0-WebMineDecayRate)/100.0);
+          if (m^.web and 1=0) then m^.units:=Trunc(m1^.units*(100.0-PlCfg(pMineDecayRate,MineDecayRate,m^.owner))/100.0)   {4.1.73: per player}
+          else m^.units:=Trunc(m1^.units*(100.0-PlCfg(pWebMineDecayRate,WebMineDecayRate,m^.owner))/100.0);
           DrawWCircle(xx,yy,Round(Sqrt(MaxL(m^.units,0))*ratio2/ratio1));
 (*          writeln('Deleted Minefield:',i,' r:',Round(Sqrt(MaxL(m^.units,0))),' B4:',
             Round(Sqrt(MaxL(TTurn^.data^.mines[i]^.units,0))));*)

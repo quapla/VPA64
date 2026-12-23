@@ -29,7 +29,8 @@ procedure DecodeObject (var buf; var obj; len:word);
 
 Implementation
 
-uses    VPAData,StrF,Keyboard,Screen,Messages,Config,VPAInit,UtilFmt,ExtFeat
+uses    UtilExt, {4.1.73: A3}
+        VPAData,StrF,Keyboard,Screen,Messages,Config,VPAInit,UtilFmt,ExtFeat
 {$IFDEF VPACC},
         PHostM,Hullfunc
 {$ENDIF};
@@ -149,6 +150,64 @@ procedure DecodeObject (var buf; var obj; len:word);
                        byte(byte(ByteArr(buf)[2*i]-ord('a')) shl 4);
   end;
 
+{4.1.73: names of files sent in UTIL.DAT (type 27, 34, 59) are checked before anything is written.
+  Refused: path parts (\ / : ..), drive letters, characters outside ASCII 33..126, names longer
+  than 8.3, executables and the files of the game and of VPA64 itself.  The list follows
+  game/v3/attachmentunpacker.cpp (KIND_MAP, hasInvalidCharacter), derived from PCC2ng
+  (C) Stefan Reuther & contributors, PCC II License.}
+function TransferWildMatch (const pat,nam:string; pi,ni:integer) : boolean;
+  begin
+    while pi<=Length(pat) do
+    begin
+      if pat[pi]='*' then
+      begin
+        while (pi<=Length(pat)) and (pat[pi]='*') do inc(pi);
+        if pi>Length(pat) then begin TransferWildMatch:=True; Exit end;
+        while ni<=Length(nam) do
+        begin
+          if TransferWildMatch(pat,nam,pi,ni) then begin TransferWildMatch:=True; Exit end;
+          inc(ni);
+        end;
+        TransferWildMatch:=False; Exit;
+      end;
+      if ni>Length(nam) then begin TransferWildMatch:=False; Exit end;
+      if (pat[pi]<>'?') and (pat[pi]<>nam[ni]) then begin TransferWildMatch:=False; Exit end;
+      inc(pi); inc(ni);
+    end;
+    TransferWildMatch:=ni>Length(nam);
+  end;
+
+function IsSafeTransferName (const name:string) : boolean;
+  const NBad = 60;
+        Bad  : array [1..NBad] of string[12] = (
+          '*.EXE','*.COM','*.BAT','*.OVR','*.SYS','*.DLL','*.CMD','*.PS1','*.VBS','*.JS',
+          '*.SCR','*.PIF','*.LNK','*.MSI','*.CPL','*.HTA','*.WSF','*.REG','*.Q','*.QC',
+          '*.INI','*.DB','*.TRN','*.RST','*.LOG','VPA*','VPH*.DLL','WINPLAN*','C2NU.*','C2CONNECT.*',
+          'C2RST.TXT','C2TRN.TXT','FIZZ.BIN','KEY.REG','GEN*.DAT','PDATA*.*','SHIP*.DAT','BDATA*.*','CONTROL.DAT','CONTRL*.DAT',
+          'KORE*.DAT','SKORE*.DAT','MDATA*.DAT','MESS*.DAT','TARGET*.*','UTIL*.DAT','VCR*.DAT','CMD*.TXT','CONFIG*.CC','CP*.CC',
+          'XYPLAN*.DAT','LEECH*.DAT','RESOURCE.PLN','DISTTABL.DAT','PTCPAS.CFG','AUTORUN.INF','SHIP*.DIS','*.CHR','*.HLP','*.MSG');
+  var n   : string[80];
+      i,d : integer;
+  begin
+    IsSafeTransferName:=False;
+    if (Length(name)=0) or (Length(name)>12) then Exit;
+    n:=name;
+    d:=0;
+    for i:=1 to Length(n) do
+    begin
+      if (n[i]<=' ') or (n[i]>#126) or (n[i] in ['\','/',':','*','?','"','<','>','|']) then Exit;
+      n[i]:=UpCase(n[i]);
+      if n[i]='.' then inc(d);
+    end;
+    if (Pos('..',n)>0) or (n[1]='.') or (d>1) then Exit;
+    i:=Pos('.',n);
+    if (i=0) and (Length(n)>8) then Exit;
+    if (i>9) or ((i>0) and (Length(n)-i>3)) then Exit;
+    for i:=1 to NBad do
+      if TransferWildMatch(Bad[i],n,1,1) then Exit;
+    IsSafeTransferName:=True;
+  end;
+
 PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
 
   var   s       : string[79];
@@ -198,6 +257,8 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
         minesDest  : int; {mine units swept}
         units      : long; {mine units exploding}
         writeUtilData : boolean;
+        lplus   : boolean;      {4.1.75: line given as "9+" or "[text]+": search the line}
+        lplusk  : byte;         {4.1.75: the line found by that search (0: none)}
 
   procedure Warning (s:string; cancel:boolean);
     begin
@@ -212,9 +273,30 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
     var k       : byte;
         ss      : string[79];
         lss     : byte absolute ss;
+        scan    : boolean;      {4.1.75}
+        loffs   : int;          {4.1.75: "+n" after "[text]"}
     begin
       Parse(s,ss,','); RTrim(ss);
       GetLinePos:=0;
+      {4.1.75: "9+" or "[text]+" - the next position ([str]) is searched from that line on}
+      scan:=lplus and (LineNo<>0);
+      loffs:=0;
+      if LineNo=0 then
+      begin
+        lplus:=No; lplusk:=0;
+        if (lss>1) and (ss[lss]='+') then begin dec(lss); RTrim(ss); lplus:=Yes end
+        else begin                      {4.1.75: "[text]+n" - n lines after the line with text}
+          k:=Pos(']+',ss);
+          if (k>1) and (k+1<lss) then
+          begin
+            loffs:=Value(Copy(ss,k+2,lss-k-1));
+            if loffs<=0 then begin Warning('Syntax error',Yes); Exit end;
+            lss:=k;
+          end;
+        end;
+      end
+      else lplus:=No;
+      if lss=0 then begin Warning('Syntax error',Yes); Exit end;   {4.1.75: empty part}
       if ss[1]<>'[' then
       begin
         k:=Value(ss);
@@ -228,9 +310,24 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
           k:=IIF(ss='(',1,0);   { !!! exception !!! Don't search for '(' in the 1st line! }
           repeat inc(k) until (k>mm.lines) or (PosInStr(ss,mm.text[k])<>0);
           if k>mm.lines then k:=0;
+          if (k<>0) and (loffs>0) then  {4.1.75: "[text]+n"}
+          begin
+            inc(k,loffs);
+            if k>mm.lines then k:=0;
+          end;
         end
         else begin                      { searching for pos in line }
-          k:=PosInStr(ss,mm.text[LineNo]);
+          if scan then                  {4.1.75: first line from LineNo on with the string}
+          begin
+            k:=0; lplusk:=LineNo;
+            while (k=0) and (lplusk<=mm.lines) do
+            begin
+              k:=PosInStr(ss,mm.text[lplusk]);
+              if k=0 then inc(lplusk);
+            end;
+            if k=0 then lplusk:=0;
+          end
+          else k:=PosInStr(ss,mm.text[LineNo]);
           if (k<>0) and not before then inc(k,lss);
         end;
       end;
@@ -1148,21 +1245,13 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
         crlf    : word;
     begin
       WriteFile:=No;
-      i:=Pos('.',fn);
-      if i<>0 then
+      if not IsSafeTransferName(fn) then       {4.1.73: path parts, executables, game and VPA64 files}
       begin
-        s:=fn;
-        Delete(s,1,i);
-        if (ls>0) and (Pos(s,'EXE,COM,BAT,OVR,SYS')<>0) then
-        begin
-          Writeln(#13#10#7'                     !!! SECURITY VIOLATION !!!'#7#13#10+
-                  #13#10'An attempt has been made to transmit an executable file via '+UTIL_DAT+'.'+
-                  #13#10'This might cause a security breach, virus infection or data destruction.',
-                  #13#10'The attempt is denied by VPA. The name of the file was "'+fn+'".'+
-                  #13#10'Please report this to your game master immediately!');
-          GPause:=Yes;
-          Exit;
-        end;
+        Writeln(#7'util.dat file transfer refused: ',fn);
+        Writeln('  (',UTIL_DAT,' tried to write a file that could damage the game or the program;',
+                ' nothing was written - please tell your game master)');
+        GPause:=Yes;
+        Exit;
       end;
       Writeln('Writing ',addir,fn,'...');
       if not OpenW(pf,fn,No) then
@@ -1195,6 +1284,292 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
       FreeMem(pp,pw);
       CloseData(pf);
       WriteFile:=Yes;
+    end;
+
+  {4.1.73: A3 - PHost UTIL.DAT records 1,2,14,15,31,33,38,43,47,48,51,53,58,59.
+   Layouts derived from PCC2ng game/v3/structures.hpp + udata/parser.cpp,
+   (C) Stefan Reuther & contributors, PCC II License. Reads at most rs bytes; the
+   caller seeks to the end of the record (newpos) afterwards.}
+  procedure ReadUtilA3 (rt:int; rs:word);
+    var ub      : array [0..255] of byte;
+        uw      : array [0..127] of int absolute ub;
+        ul      : array [0..63] of long absolute ub;
+        n,i,k   : int;
+        nm      : string;
+        u       : URec;
+        h       : sptr;
+        ok      : boolean;
+        a,b     : longint;
+    function UStr (ofs,len:int) : string;       { #0-terminated name in ub }
+      var t : string;
+          j : int;
+      begin
+        t:='';
+        for j:=ofs to ofs+len-1 do
+          if ub[j]=0 then Break else t:=t+chr(ub[j]);
+        Trim(t);
+        UStr:=t;
+      end;
+    function Rd (mn:int) : boolean;             { read the record (max. 256 bytes), zero filled }
+      begin
+        FillChar(ub,SizeOf(ub),0);
+        n:=rs; if n>SizeOf(ub) then n:=SizeOf(ub);
+        if n>0 then BlockRead(f,ub,n);
+        Rd:=(IOResult=0) and (n>=mn);
+      end;
+    procedure SetDamage (sid,dmg:int);          { foreign ship seen this turn }
+      begin
+        if (sid<1) or (sid>NUM_SHIPS) then Exit;
+        h:=TEnd^.data^.ship[sid];
+        if (h<>nil) and (h^.when=today) and (h^.owner<>player) and not IsData[h^.owner] then
+          begin h^.damage:=dmg; DataChg:=Yes end;
+      end;
+    function IsExec (const t:string) : boolean;  { same rule as WriteFile (record 34) }
+      var j : int;
+          e : string;
+      begin
+        IsExec:=No;
+        j:=Pos('.',t);
+        if j=0 then Exit;
+        e:=Copy(t,j+1,3);
+        IsExec:=Pos(','+e+',',',EXE,COM,BAT,OVR,SYS,DLL,CMD,PS1,VBS,LNK,SCR,')<>0;
+      end;
+    function LFWrite (const fn:string; fsize:longint; txt,append:boolean) : boolean;
+      var pf    : file;
+          cnt   : word;
+          j,j0  : word;
+          crlf  : word;
+      begin
+        LFWrite:=No;
+        if append then
+        begin
+          if not OpenRW(pf,fn,No) then Exit;
+          Seek(pf,FileSize(pf));
+        end
+        else begin
+          Writeln('Writing ',addir,fn,'...');
+          if not OpenW(pf,fn,No) then begin GPause:=Yes; Exit end;
+        end;
+        crlf:=$0A0D;
+        while fsize>0 do
+        begin
+          cnt:=SizeOf(ub); if cnt>fsize then cnt:=fsize;
+          BlockRead(f,ub,cnt);
+          if not txt then BlockWrite(pf,ub,cnt)
+          else begin
+            j0:=0;
+            for j:=0 to cnt-1 do
+              if ub[j]=10 then
+              begin
+                if j>j0 then BlockWrite(pf,ub[j0],j-j0);
+                BlockWrite(pf,crlf,2);
+                j0:=j+1;
+              end;
+            if cnt>j0 then BlockWrite(pf,ub[j0],cnt-j0);
+          end;
+          dec(fsize,cnt);
+        end;
+        CloseData(pf);
+        LFWrite:=Yes;
+      end;
+    begin
+      if not UtilXIsPHost then Exit;            { PHost only, never planets.nu }
+      with TEnd^.data^ do
+      case rt of
+        1     : if Rd(6) then                   { explosion: x,y,ship[,name] }
+                  UtilXAddBang(uw[0],uw[1],bkExplosion,uw[2],0,StrIf(n>=26,UStr(6,20),''));
+        2     : if Rd(8) then                   { mine hit: ship,x,y,damage[,name] }
+                begin
+                  UtilXAddBang(uw[1],uw[2],bkMineHit,uw[0],uw[3],StrIf(n>=28,UStr(8,20),''));
+                  SetDamage(uw[0],uw[3]);
+                end;
+        14    : if Rd(10) and (uw[4]>=0) and (uw[4]<=199) then   { wormhole }
+                begin
+                  k:=uw[4];
+                  if worm[k]=nil then begin CheckMem(SizeOf(WRec)); New(worm[k]) end;
+                  worm[k]^.when:=today;
+                  worm[k]^.x:=uw[0];
+                  worm[k]^.y:=uw[1];
+                  worm[k]^.mass:=Max(uw[2],1);           { radius uses Ln(mass) }
+                  if (uw[3]>=0) and (uw[3]<=5) then worm[k]^.stable:=uw[3]+1
+                  else if uw[3]>5 then worm[k]^.stable:=6
+                  else worm[k]^.stable:=0;
+                  if n>=12 then WormUfo[k]:=uw[5];
+                  if n>=14 then WormBidir[k]:=IIF(uw[6]<>0,1,0);
+                  DataChg:=Yes;
+                end;
+        15    : if Rd(12) then SetDamage(uw[0],uw[4]);   { wormhole travel: new damage }
+        31    : if Rd(10) and (uw[1]>=1) and (uw[1]<=NUM_MINES) then   { mine scoop }
+                  if (n>=14) and (mines[uw[1]]<>nil) then
+                  begin
+                    Move(ub[6],a,4);                     { units swept }
+                    Move(ub[10],b,4);                    { units before }
+                    a:=MaxL(0,b-a);
+                    if (mines[uw[1]]^.when<>today) or (mines[uw[1]]^.units>a) then
+                    begin
+                      mines[uw[1]]^.units:=a;
+                      mines[uw[1]]^.when:=today;
+                      DataChg:=Yes;
+                    end;
+                  end;
+        33    : if Rd(76) and (uw[0]>=1) and (uw[0]<=XUfoLast) then  { general object (Ufo) }
+                begin
+                  FillChar(u,SizeOf(u),0);
+                  k:=uw[0];
+                  u.when:=today;
+                  u.color:=uw[3];
+                  Move(ub[14],u.name,20);
+                  Move(ub[34],u.info,40);
+                  u.x:=uw[1]; u.y:=uw[2];
+                  u.warp:=uw[5];
+                  u.heading:=uw[6];
+                  u.radius:=uw[4];
+                  u.parent:=uw[37];                      { type code }
+                  FillChar(u.px1,8,$FF);
+                  if u.color=0 then u.color:=7;         { LightGray }
+                  if k<=100 then
+                  begin
+                    if ufo[k]<>nil then
+                    with ufo[k]^ do
+                    begin
+                      u.rangeP:=rangeP; u.rangeS:=rangeS;
+                      if when=today then Move(px1,u.px1,8) else
+                      if when=today-1 then
+                      begin
+                        u.px1:=x; u.py1:=y;
+                        u.px2:=px1; u.py2:=py1;
+                      end else
+                      if when=today-2 then begin u.px2:=x; u.py2:=y end;
+                    end;
+                    if (ufo[k]=nil) or Diff(u,ufo[k]^,SizeOf(URec)) then
+                    begin
+                      if ufo[k]=nil then begin CheckMem(SizeOf(URec)); New(ufo[k]) end;
+                      ufo[k]^:=u;
+                      DataChg:=Yes;
+                    end;
+                  end
+                  else UtilXSetUfo(k,u);
+                end;
+        38    : if Rd(16) and (race=player) then        { PAL of this player }
+                begin
+                  PALOld:=ul[0]; PALDecay:=ul[1]; PALGain:=ul[2]; PALTotal:=ul[3];
+                  k:=UtilXFindScore(2,Yes);
+                  if (k<>0) and (XScore[k].val[race]<0) then XScore[k].val[race]:=ul[3];
+                end;
+        43    : if Rd(44) then                          { minefield quotas }
+                begin
+                  k:=UtilXFindScore(3,Yes);
+                  i:=UtilXFindScore(4,Yes);
+                  if (k<>0) and (i<>0) then
+                    for n:=1 to 11 do
+                    begin
+                      if uw[n-1]>=0 then XScore[k].val[n]:=uw[n-1];
+                      if uw[n+10]>=0 then XScore[i].val[n]:=uw[n+10];
+                    end;
+                end;
+        47    : if race=player then                     { non-existing planets }
+                  for i:=1 to rs div 2 do
+                  begin
+                    BlockRead(f,k,2);
+                    if (k>=1) and (k<=NUM_PLANETS) then
+                    begin
+                      if not NonExist[k] then inc(NumNonExist);
+                      NonExist[k]:=Yes;
+                      if xyplan[k,1]<>-1 then
+                      begin
+                        xyplan[k,1]:=-1; xyplan[k,2]:=-1;
+                        DataChg:=Yes;
+                      end;
+                    end;
+                  end;
+        48    : if Rd(44) then                          { PAL summary }
+                begin
+                  k:=UtilXFindScore(2,Yes);
+                  if k<>0 then
+                    for n:=1 to 11 do
+                      if ul[n-1]>=0 then XScore[k].val[n]:=ul[n-1];
+                  if race=player then
+                  begin
+                    FillChar(TEnd^.PBP,SizeOf(PBPList),$FF);
+                    for n:=1 to 11 do
+                      if ul[n-1]>=0 then TEnd^.PBP[n]:=MinL(ul[n-1],32767);
+                    TEnd^.IsPBP:=Yes;
+                    DataChg:=Yes;
+                  end;
+                end;
+        51    : if Rd(102) then                         { player score }
+                begin
+                  k:=UtilXFindScore(uw[25],Yes);
+                  if k<>0 then
+                  with XScore[k] do
+                  begin
+                    nm:=UStr(0,50);
+                    if nm<>'' then name:=nm;
+                    turnlimit:=uw[26];
+                    Move(ub[54],a,4);
+                    winlimit:=a;
+                    for n:=1 to 11 do
+                    begin
+                      Move(ub[58+(n-1)*4],a,4);
+                      if a>=0 then val[n]:=a;
+                    end;
+                  end;
+                end;
+        53    : if Rd(10) then                          { one minefield explodes }
+                begin
+                  Move(ub[6],a,4);
+                  UtilXAddBang(uw[0],uw[1],bkMineField,uw[2],MinL(a,32767),'');
+                  k:=uw[2];
+                  if (k>=1) and (k<=NUM_MINES) and (mines[k]<>nil) and (mines[k]^.when<>today) then
+                  begin
+                    mines[k]^.units:=MaxL(0,mines[k]^.units-a);
+                    DataChg:=Yes;
+                  end;
+                end;
+        58    : if Rd(4) then UtilXAddBang(uw[0],uw[1],bkMineHitNew,0,0,'');  { explosion in a minefield }
+        59    : if lookmsg and (race=player) and (rs>=2) then  { long file transfer (PHost 4.1+) }
+                begin
+                  BlockRead(f,ub,2);
+                  k:=ub[1];                             { name length }
+                  if k>rs-2 then Exit;
+                  nm:='';
+                  if k>0 then
+                  begin
+                    BlockRead(f,ub[2],k);
+                    for i:=2 to k+1 do nm:=nm+chr(ub[i]);
+                  end;
+                  Upper(nm);
+                  i:=ub[0];                             { flags: 1 text, 2 not first, 4 not last }
+                  ok:=No;
+                  if i and 2<>0 then
+                  begin
+                    if LFOpen and (LFName=nm) then
+                      ok:=LFWrite(nm,longint(rs)-2-k,i and 1=1,Yes)
+                    else Writeln('File ',nm,' in ',UTIL_DAT,' is missing parts - ignored.');
+                  end
+                  else begin
+                    LFOpen:=No;
+                    if (not IsSafeTransferName(nm)) or IsExec(nm) then
+                    begin
+                      Writeln(#13#10#7'                     !!! SECURITY VIOLATION !!!'#7#13#10+
+                              #13#10'A file with an unsafe name was sent via '+UTIL_DAT+' (record 59).'+
+                              #13#10'The attempt is denied by VPA. The name of the file was "'+nm+'".');
+                      GPause:=Yes;
+                    end
+                    else ok:=LFWrite(nm,longint(rs)-2-k,i and 1=1,No);
+                    LFName:=nm;
+                  end;
+                  LFOpen:=ok;
+                  if ok and (i and 4=0) then            { last part: as record 34 }
+                  begin
+                    if nm=PCONFIG_SRC then ReadConfigFile(addir+PCONFIG_SRC,sPHOST);
+                    if Pos(nm,
+'PLANET.NM,STORM.NM,RACE.NM,BEAMSPEC.DAT,TORPSPEC.DAT,ENGSPEC.DAT,HULLSPEC.DAT,TRUEHULL.DAT'
+                       )<>0 then LoadPlanetsData;
+                  end;
+                  if i and 4=0 then LFOpen:=No;
+                end;
+      end;
     end;
 
   procedure ReadUtilData;
@@ -1260,6 +1635,21 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
         util_surr : Util19Surrender ABSOLUTE util_buf;
         util_rep  : Util56Repair ABSOLUTE util_buf;   {4.1.71}
         rep       : RepairRec;                        {4.1.71}
+
+    {4.1.73: inside ReadUtilData every BlockRead(f,...) reads at most up to the end of the
+      current record (newpos) and fills the rest of the structure with zeros: records of older
+      PHost versions are shorter than VPA's structures and must not read into the next record.
+      The record header itself is read with System.BlockRead.}
+    procedure BlockRead (var ff:file; var buf; count:longint);
+      var avail : longint;
+      begin
+        if count<=0 then Exit;
+        FillChar(buf,count,0);
+        avail:=newpos-FilePos(ff);
+        if avail<count then
+          if avail>0 then count:=avail else count:=0;
+        if count>0 then System.BlockRead(ff,buf,count);
+      end;
         
     begin
       UTIL_DAT:='UTIL'+pls+'.DAT';
@@ -1271,7 +1661,7 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
       msgdate:=today;
       while (not abend) and (IOResult=0) and (not Eof(f)) do
       begin
-        BlockRead(f,uh,SizeOf(uh),rcount);
+        System.BlockRead(f,uh,SizeOf(uh),rcount);     {4.1.73: header outside the record limit}
         if rcount < SizeOf(uh) Then Break;
         newpos := filepos(f) + uh.rsize;
         msgvcr:=0;
@@ -1322,8 +1712,12 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
                     p.D := util_ss.d; p.Dc := -1;
                     p.M := util_ss.m; p.Mc := -1;
                     p.funds := util_ss.mc;
-                    p.supplies := util_ss.supplies;
-                    newpln := newpln OR (NP_Owner OR NP_NTDM_Funds OR NP_MFD_FCode OR NP_Supplies);
+                    if uh.rsize>=SizeOf(util_ss) then           {4.1.73: older PHost: 31 bytes, no supplies}
+                    begin
+                      p.supplies := util_ss.supplies;
+                      newpln := newpln OR (NP_Owner OR NP_NTDM_Funds OR NP_MFD_FCode OR NP_Supplies);
+                    end
+                    else newpln := newpln OR (NP_Owner OR NP_NTDM_Funds OR NP_MFD_FCode);
                     StoreRecU;
                   end;
           5     : begin                                 { planet visited }
@@ -1333,9 +1727,10 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
                     p.colonists := util_ex.colonists DIV 100;
                     owner := util_ex.owner;
                     newpln := newpln OR (NP_Climate OR NP_CPop);
+                    if uh.rsize>=SizeOf(util_ex) then          {4.1.73: base flag only if the record has it}
                     if (util_ex.base =1) then
                       TEnd^.data^.eplan[util_ex.pid].activity := TEnd^.data^.eplan[util_ex.pid].activity or 128
-                      else TEnd^.data^.eplan[util_ex.pid].activity := TEnd^.data^.eplan[util_ex.pid].activity and 128;
+                      else TEnd^.data^.eplan[util_ex.pid].activity := TEnd^.data^.eplan[util_ex.pid].activity and not 128; {4.1.73: was "and 128"}
                     { Quick-Hack, EP_Base=128 - Base setzen Quapla}
                     StoreRecU;
                   end;
@@ -1448,6 +1843,10 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
                     BlockRead(f,util_ion,Sizeof(util_ion));
                     InitRecU(mIonStorm, util_ion.stormid);
                     id := util_ion.stormid;
+                    {4.1.80: InitRec knows storms of messages only - the record (with the last positions) from the turn}
+                    FillChar(is,SizeOf(is),#$FF);
+                    if (id>=1) and (id<=50) then
+                      if TEnd^.data^.ion[id]<>nil then is:=TEnd^.data^.ion[id]^;
                     x := util_ion.x; 
                     y := util_ion.y;
                     is.voltage := util_ion.volt;
@@ -1462,20 +1861,41 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
                     BlockRead(f,util_surr,Sizeof(util_surr));
                     TEnd^.data^.eplan[util_surr.bid].activity := TEnd^.data^.eplan[util_surr.bid].activity or 128; 
                     { Quick-Hack, EP_Base=128 - Base setzen Quapla}
-                    if (TEnd^.data^.ship[util_surr.sid]<>NIL) then
+                    if (TEnd^.data^.ship[util_surr.sid]<>NIL) and (uh.rsize>=SizeOf(util_surr)) then {4.1.73}
                       TEnd^.data^.ship[util_surr.sid]^.owner := util_surr.baseowner;
                    end;
-          22    : begin                                 { Alliance }
-                    BlockRead(f,util_all,Sizeof(util_all));
+          22    : if uh.rsize>=22 then begin            { Alliance }
+                    {4.1.73: as c2ng udata/parser.cpp processAlliances - the conditional
+                     bytes are optional (older PHost: 22 bytes), a level counts by its
+                     own bit (0x20 is the main "ally" offer, not needed for a level),
+                     conditional only together with the offer. Values as before:
+                     2 = offered, 1 = conditional, 0 = none }
+                    FillChar(util_all,Sizeof(util_all),0);
+                    BlockRead(f,util_all,Min(uh.rsize,Sizeof(util_all)));
                     for i:=0 to 4 do begin
-                      k:=32+(1 shl i);
+                      k:=1 shl i;
                       for j:=1 to 11 do begin
-                        if ((util_all[j] and k)=k) then alliance[i,race,j]:=2;
-                        if ((util_all[j+11] and k)=k) then alliance[i,j,race]:=2;
-                        if ((util_all[j+22] and k)=k) then alliance[i,race,j]:=1;
-                        if ((util_all[j+33] and k)=k) then alliance[i,j,race]:=1;
+                        if (util_all[j] and k)<>0 then
+                          alliance[i,race,j]:=IIF((util_all[j+22] and k)<>0,1,2)
+                        else alliance[i,race,j]:=0;
+                        if (util_all[j+11] and k)<>0 then
+                          alliance[i,j,race]:=IIF((util_all[j+33] and k)<>0,1,2)
+                        else alliance[i,j,race]:=0;
                       end;
                     end;
+                    if race=player then begin   {4.1.73: for the diplomacy screen (Alt-D); bit $20 -> pha_Valid}
+                      for j:=1 to 11 do begin
+                        PAlliance.OfferedTo[j]:=(util_all[j] and $1F) or IIF((util_all[j] and $20)<>0,pha_Valid,0);
+                        PAlliance.OfferedFrom[j]:=(util_all[j+11] and $1F) or IIF((util_all[j+11] and $20)<>0,pha_Valid,0);
+                        PAlliance.ConditionalTo[j]:=util_all[j+22] and $1F;
+                        PAlliance.ConditionalFrom[j]:=util_all[j+33] and $1F;
+                      end;
+                      PAllyValid:=Yes;
+                    end;
+                  end;
+          54    : if (race=player) and (uh.rsize>=2) then begin   {4.1.73: permanent enemies (PHost 4.0i+)}
+                    BlockRead(f,util_buf,2);
+                    PEnemies:=util_buf[1] or (word(util_buf[2]) shl 8);
                   end;
           23    : begin                                 { bioscan }
                     BlockRead(f,util_bio,Sizeof(util_bio));
@@ -1519,7 +1939,7 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
                     newpln := newpln or NP_NRace_NPop;
                     StoreRecU;
                   end;
-          34    : if lookmsg and (race=player) then
+          34    : if lookmsg and (race=player) and (uh.rsize>=13) then   {4.1.73}
                   begin
                     BlockRead(f,fh.name[1],13); lfhn:=12;
                     while (lfhn>0) and (fh.name[lfhn]=#0) do dec(lfhn);
@@ -1615,13 +2035,22 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
                        (Tend^.data^.ship[util_drain.sid]^.fuel<0) then
                       TEnd^.data^.ship[util_drain.sid]^.fuel:=0;
                   end;
-          49, 50: if lookmsg then begin
+          1,2,14,15,31,33,38,43,47,48,51,53,58,59 :
+                  ReadUtilA3(uh.rtype,uh.rsize);        {4.1.73: A3, PHost only}
+          49, 50: if (lookmsg or UtilXIsPHost) and (uh.rsize>=Sizeof(util_exp)) then begin   {4.1.73; A3: points every start}
                     BlockRead(f, util_exp, Sizeof(util_exp)); 
                     Dec(uh.rsize, Sizeof(util_exp));
-                    if util_exp.id = uscore_Experience then begin {Exp-Level}
+                    if (util_exp.id = uscore_Experience) or
+                       ((util_exp.id = 2) and UtilXIsPHost) then begin {Exp-Level; 4.1.73: 2 = experience points}
                       while (uh.rsize >= Sizeof(util_exp_entry)) do begin
                         Blockread(f, util_exp_entry, Sizeof(util_exp_entry));
                         Dec(uh.rsize, Sizeof(util_exp_entry));
+                        if util_exp.id = 2 then begin                       {4.1.73: points (PCC2ng ScoreId_ExpPoints)}
+                          if (uh.rtype=49) and (util_exp_entry.id>=1) and (util_exp_entry.id<=NUM_SHIPS) then
+                            ShipExpPts[util_exp_entry.id]:=word(util_exp_entry.value)
+                          else if (uh.rtype=50) and (util_exp_entry.id>=1) and (util_exp_entry.id<=NUM_PLANETS) then
+                            PlanetExpPts[util_exp_entry.id]:=word(util_exp_entry.value);
+                        end else
                         if uh.rtype=49 then PutShipExperience(util_exp_entry.id, util_exp_entry.value)
                                        else PutPlanetExperience(util_exp_entry.id, util_exp_entry.value);
                       end;
@@ -1733,6 +2162,8 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
     CloseData(f);
 
     {if PHOST then ReadUtilData;}
+    UtilXBegin;                                         {4.1.73: A3 - util extras of this turn}
+    if (race=player) and not Addon.NU then UtilXLoadSkore(race);   {4.1.73: Ufos 101+}
     PurgeUtilData(false);
     ReadUtilData;
 
@@ -1822,6 +2253,9 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
           else begin
             fl:=MsgFl[mt];
             keep:=No;
+            id:=0; owner:=-1;           {4.1.75: as for a fresh message (a failed rule left values)}
+            dist:=-1; sdist:=-1; minesDest:=-1;
+            x:=0; y:=0; x2:=-1; y2:=-1; radius:=-1;
           end;
         end else
         if mt=mUnknown then Continue else
@@ -1834,6 +2268,7 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
           i:=GetLinePos(k,No);
           if i=0 then
             begin mt:=mUnknown; Continue end;
+          if lplusk<>0 then k:=lplusk;  {4.1.75: "9+" / "[text]+"}
           if ls=0 then Continue;        { no str specified }
           if PosInStr(s,mm.text[k])<>i then
             begin mt:=mUnknown; Continue end;
@@ -1880,6 +2315,7 @@ PROCEDURE ReadMessages (race:byte; lookmsg:boolean);
           i:=GetLinePos(k,No);
           if i=0 then
             begin Warning('Bad string position',Yes); Continue end;
+          if lplusk<>0 then k:=lplusk;  {4.1.75: "9+" / "[text]+"}
           case mfl of
             mfObject    : GetObject;
             mfData      : GetData;

@@ -26,7 +26,7 @@ procedure PortBeforeCloseGraph;   { 4.1.62: stops the refresh thread }
 
 implementation
 
-uses Windows, ptcgraph, ptc, ptcwrapper;
+uses TPCompat, Windows, ptcgraph, ptc, ptcwrapper;   {4.1.73: TPCompat for EarlyLog}
 
 procedure PortBeforeInitGraph;
   begin
@@ -299,6 +299,7 @@ procedure TeeStart;
   end;
 
 initialization
+  EarlyLog('graphics unit ready (display mode list), PortWin');   {4.1.73: also back to the working directory}
   TeeStart;
 finalization
   if TeeH<>INVALID_HANDLE_VALUE then CloseHandle(TeeH);

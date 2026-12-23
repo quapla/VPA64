@@ -26,7 +26,7 @@ Implementation
 uses	StrF,VPAData,Screen,Messages,ExtFeat
 {$IFDEF VPACC},
         PHostM
-{$ENDIF};
+{$ENDIF},PHDiplo {4.1.73};
 
 type	narr	= array [1..20] of char;
 	pnarr	= ^narr;
@@ -191,7 +191,8 @@ procedure CheckPlanetsRegistration;
 	SWPlan:=No;
 	RegWP:=Yes;
 	CloseData(f);
-	OpenData(f,'VPH35.DLL',Yes);
+	if not OpenData(f,'VPH35.DLL',No) then      {4.1.73: not needed any more - the keys are computed}
+	  Writeln('No VPH35.DLL - VPA64 computes the WinPlan turn keys (as PCC2ng).');
       end;
       CloseData(f);
     end;
@@ -256,6 +257,9 @@ procedure MakeTRN;
 	snm	: file;
 	sname	: ^snames;
 	snfirst	: boolean;
+	wk	: TWinTrailerKeys;	{4.1.73}
+	tShip	: int;		{4.1.73: first own ship - carries the THost alliance codes}
+	tFC	: fcstr;
   procedure PutI2 (i:int);
     begin
       BlockWrite(cmd,i,2);
@@ -367,6 +371,30 @@ procedure MakeTRN;
       PutI2(recv);
       BlockWrite(cmd, s[1], k);
     end;
+  { 4.1.73: THost alliances ($thost-allies in CMDn.TXT): the codes ffX/FFX/eeX as
+    friendly code changes of the first own ship, then its own code again
+    (derived from PCC2ng TurnFile::sendTHostAllies) }
+  procedure SendTAllies(const arg:string);
+    var codes : string;
+        i     : int;
+    begin
+      THostAllyFCodes(arg, codes);
+      if codes='' then Exit;
+      if tShip<=0 then begin
+        Writeln('No ship - the THost alliance codes are not sent.');
+        Exit;
+      end;
+      i := 1;
+      while i+2 <= length(codes) do begin
+        k := tShip;
+        PutCmd(1, 7);
+        BlockWrite(cmd, codes[i], 3);
+        inc(i, 3);
+      end;
+      k := tShip;
+      PutCmd(1, 7);
+      BlockWrite(cmd, tFC, 3);
+    end;
   procedure SendPHostCommands;
     var s, s1 : string;
         p, p0 : PPHostCommand;
@@ -376,6 +404,7 @@ procedure MakeTRN;
       p := phc;
       s := '';
       while p<>nil do begin
+        if (p^.Cmd=phc_TAlliance) and not PHOST then SendTAllies(p^.arg) else   {4.1.73}
         if p^.Cmd=phc_SendFile then
           SendFile(p^.arg)
         else begin
@@ -414,6 +443,7 @@ procedure MakeTRN;
       Exit;
     end;
 
+    tShip:=0;                  {4.1.73}
     OpenRW(dat,'SHIP'+plstr+'.DAT',Yes);
     OpenRW(dis,'SHIP'+plstr+'.DIS',Yes);
     BlockRead(dat,n,2);
@@ -446,6 +476,7 @@ procedure MakeTRN;
 	Move(alias,h.name,20);
       end;
       k:=h.when;	{corresponds to ID in DAT/DIS}
+      if (tShip=0) and (h.owner=player) then begin tShip:=k; Move(h.fcode,tFC,3) end;   {4.1.73}
       DiffArr(1,h.fcode,h0.fcode,3);
       DiffI2(2,h.warp,h0.warp);
       DiffArr(3,h.wx,h0.wx,4);
@@ -588,7 +619,12 @@ procedure MakeTRN;
     begin
       s:='VER3.500';
       BlockWrite(trn,s[1],8);
-      OpenData(dat,'VPH35.DLL',Yes);
+      if not OpenData(dat,'VPH35.DLL',No) then
+      begin                     {4.1.73: no VPH35.DLL - vphKey and garbled reg strings as PCC2ng}
+        WinTrailerKeys(today,player,PlanetsRegInfo,wk);
+        BlockWrite(trn,wk,SizeOf(wk));
+      end
+      else begin
       Seek(dat,(today-2)*4+347);
       BlockRead(dat,c,4);
       c:=c and $7FFFFFFF;
@@ -604,6 +640,7 @@ procedure MakeTRN;
       BlockWrite(trn,s[1],50);	{1..25 xored, 26-50 not yet}
       for i:=1 to 25 do byte(s[i+25]):=byte(s[i+25]) xor byte(PlanetsRegInfo[2,i]);
       BlockWrite(trn,s[26],25);
+      end;                      {4.1.73}
       s[0]:=#0;
       if OpenData(dat,'REG.KEY',No) then
       begin
@@ -695,6 +732,7 @@ procedure UnpackRST (race:int);
 	stamp,stamp1	: TimeStamp;
 	tail1,tail2	: array [1..10] of byte;
 	turnN		: int;
+	zpad		: array [1..16] of byte;	{4.1.80: unused bytes of KOREx.DAT}
 	xt		: xtype;
 	xsum    	: array [xtype] of long;
 	xptr		: array [xtype] of long;
@@ -875,7 +913,9 @@ procedure UnpackRST (race:int);
     begin
 
       OpenW(dat,'KORE'+plstr+'.DAT',Yes);
-      BlockWrite(dat,turnN,9);		{ skip +7 bytes }
+      FillChar(zpad,SizeOf(zpad),0);	{4.1.80: was random memory}
+      BlockWrite(dat,turnN,2);
+      BlockWrite(dat,zpad,7);		{ skip +7 bytes }
       BlockWrite(dat,tail2,10);
       Seek(dat,$66);
       l:=content.kore-1;
@@ -915,7 +955,8 @@ procedure UnpackRST (race:int);
       CheckOffs(l+4-1);
       BlockRead(rst,nn,4);
       inc(l,4);
-      BlockWrite(dat,nn,20);	{ skip +16 bytes }
+      BlockWrite(dat,nn,4);
+      BlockWrite(dat,zpad,16);	{ skip +16 bytes }
       if sig=ExtraTargetSig then
       begin
 	CheckOffs(l+4-1);
@@ -952,6 +993,37 @@ procedure UnpackRST (race:int);
 	end;
 	Truncate(dat);
 	CloseData(dat);
+      end;
+
+      {4.1.73: A3 - SKORE: Ufos 101 and up -> SKOREn.DAT (file layout as written by PCC2ng
+       game/v3/unpacker.cpp unpackSkore, (C) Stefan Reuther & contributors, PCC II License)}
+      l:=content.xufo-1;
+      n:=0;
+      if (l>=0) and (l+2<=fs) then
+      begin
+	Seek(rst,l);
+	BlockRead(rst,n,2);
+      end;
+      if (n>100) and (n<=1000) and (l+2+long(n-100)*URecordSize<=fs) then
+      begin
+	OpenW(dat,'SKORE'+plstr+'.DAT',Yes);
+	FillChar(buf^,105,0);
+	buf^[97]:=ord('y'); buf^[98]:=ord('A'); buf^[99]:=ord('m'); buf^[100]:=ord('s'); buf^[101]:=ord('z');
+	Move(n,buf^[102],2);
+	k:=1; Move(k,buf^[104],2);		{ result version >= 1 }
+	BlockWrite(dat,buf^,105);
+	for i:=101 to n do
+	begin
+	  BlockRead(rst,buf^,URecordSize);
+	  BlockWrite(dat,buf^,URecordSize);
+	end;
+	Truncate(dat);
+	CloseData(dat);
+      end
+      else begin
+	Assign(dat,addir+'SKORE'+plstr+'.DAT');
+	Erase(dat);
+	if IOResult<>0 then ;
       end;
 
     end	{ VER3.5 data }

@@ -69,7 +69,7 @@ Implementation
 
 uses	StrF,ptcgraph,Screen,Mouse,Keyboard,TCombat,DOS,ConfigIO,nugame,PVCRALG {4.1.71}
 {$IFDEF VPACC},
-        PHostM
+        PHostM,PHDiplo   {4.1.73}
 {$ENDIF}{,PVCR};
 
 type	
@@ -95,7 +95,7 @@ const	IOMX	= 0;
 	CRChar	: array [MsgType] of char = 'mevm';
 	MHStr	: array [MsgType] of str8 = ('INCOMING','OUTGOING','VCR','HOST');
 	MVStr	: array [MsgType] of string[7] = ('MESSAGE','MESSAGE','RECORD','REPORT');	{4.1.71}
-	CRStr	: array [1..2] of str8 = ('write','forward');
+	CRStr	: array [1..4] of str8 = ('write','forward','reply','load');	{4.1.80: 'l' (load) read behind the table}
 	SSMStr	: array [1..17] of char = 'Sub Space Message';
 	ClStr	: string[10] = 'client VPA';
 	PVCR_EXE= 'PVCR.EXE';
@@ -395,7 +395,7 @@ function PackMessage (var m:Msg; var buf:MsgBuf) : int;
   begin
     j:=0;
     with m do
-      for k:=1 to 20 do
+      for k:=1 to IIF(Addon.NU,20,Max(lines,1)) do   {4.1.73: THost/PHost - only the lines used, each ends with 26 (as PCC2ng)}
       begin
 	if k<=lines then
 	  for i:=1 to byte(text[k,0]) do
@@ -679,6 +679,7 @@ procedure DrawMessage (var m:Msg);
 	if (msgt=m_In) and (m_to>0) then WriteKey('Reply');
 	if msgt=m_Out then begin WriteKey('Edit'); WriteKey('Delete') end;
 	WriteKey('Forward');
+	if PHOST and not Addon.NU then WriteKey('Cmds');   {4.1.73: PHost command messages}
       end;
       if msgt=m_In then begin
         if MessageIsKilled(m_In, msgn[m_In]) then WriteKey('Unkill')
@@ -765,6 +766,12 @@ function EditMessage (var m:Msg) : boolean;
 	    inc(msize,RLen(text[i])+2);
 	    dec(i);
 	  end;
+	end;
+	if WPMess and not Addon.NU then      {4.1.73: WinPlan takes at most 600 characters a message}
+	begin
+	  Clear((MsgX+26)*8,KeyY+8,(MsgX+47)*8,KeyY+15);
+	  if msize>WPMax then SetColor(LightRed) else SetColor(cMsg);
+	  OutTextXY((MsgX+26)*8,KeyY+8,'WinPlan '+NStr(Max(msize,0))+'/'+NStr(WPMax));
 	end;
 	while not KeyPressed do
 	  if Timer>t0+1 then begin DrawCursor; t0:=Timer end;
@@ -1775,6 +1782,14 @@ procedure ViewMessages;
 		  begin
 		    DeleteMessage(msgn[m_Out]);
 		    WriteMsgLine(m_Out);
+		    ii:=succ(msgt);
+		  end;
+	ord('c'): if PHOST and not Addon.NU then   {4.1.73: the PHost command messages (CMDn.TXT)}
+		  begin
+		    PHostCommandList;
+		    helpscr:=6;
+		    DrawMsgScreen;
+		    WriteMsgLine(m_In);
 		    ii:=succ(msgt);
 		  end;
 	ord('s'): if msgn[msgt]>0 then

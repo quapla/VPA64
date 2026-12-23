@@ -1,3 +1,8 @@
+; VPA64 Suite (C) 2026 by Steffen Frey.
+; This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+; If a copy of the MPL was not distributed with this file, You can obtain one at
+; https://mozilla.org/MPL/2.0/.
+; 0.56: low_processor_mode and keep_screen_on=false - the suite does not keep Windows awake
 ; Engine configuration file.
 config_version=5
 
@@ -6,9 +11,10 @@ config_version=5
 config/name="VPA64 Suite"
 config/description="VGA Planets games with VPA64 - planets.nu, PlanetsCentral, result files"
 run/main_scene="res://main.tscn"
+run/low_processor_mode=true
 config/features=PackedStringArray("4.3", "GL Compatibility")
 config/icon="res://icon.png"
-config/windows_native_icon="res://vpa64.ico"
+config/windows_native_icon="res://suite.ico"
 
 [autoload]
 
@@ -22,6 +28,7 @@ window/size/viewport_height=800
 window/size/resizable=true
 window/stretch/mode="disabled"
 window/dpi/allow_hidpi=true
+window/energy_saving/keep_screen_on=false
 
 
 [rendering]

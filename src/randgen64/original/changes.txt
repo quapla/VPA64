@@ -1,2 +1,0 @@
-1.4.10 -> 1.4.11
-1) Corrected a small problem when comparing lMines-pPlanet->mines and lAvailStructures. Old code was with ">" and it should be with ">="

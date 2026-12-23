@@ -442,6 +442,19 @@ en:        When reading a new turn, VPA64 sets the warp of all your ships (and t
 effect.de: An: VPA64 verändert selbständig Befehle im Zug. Wer Schiffe absichtlich langsamer fliegen lässt, sollte es aus lassen.
 effect.en: On: VPA64 changes orders in the turn by itself. Leave it off if you fly ships slower on purpose.
 
+== Interface/NuCloakFuelModel
+type:      choice Client|Host
+default:   Client
+short.de:  planets.nu: Rechenweise des Tarnungs-Treibstoffs
+short.en:  planets.nu: how the cloak fuel is computed
+de:        Nur planets.nu. Client (Vorgabe): wie der planets.nu-Client – der Flug-Treibstoff eines Zuges wird aus der Masse mit dem noch an Bord befindlichen Tarnungs-Treibstoff des Zuges gerechnet. Host: der Tarnungs-Treibstoff wird zuerst verbraucht (Reihenfolge des planets.nu-Hosts: Cloak vor der Bewegung).
+de:        Wird auch aus der VPA64.INI im Spielverzeichnis gelesen.
+en:        planets.nu only. Client (default): as the planets.nu client counts it – the movement fuel of a turn comes from the mass with the cloak fuel of the turn still on board. Host: the cloak fuel is burnt first (planets.nu host order: Cloak before movement).
+en:        Also read from VPA64.INI in the game directory.
+effect.de: Host: bei längeren Flügen 1 kt weniger (z. B. D7c, Warp 9, 213,5 Lj: 44+24 = 68 statt 45+24 = 69 kt) – in Burn/ETA, Distanzmodus, Warnungen und Simulation.
+effect.en: Host: 1 kt less on longer flights (e.g. D7c, warp 9, 213.5 ly: 44+24 = 68 instead of 45+24 = 69 kt) – in Burn/ETA, distance mode, warnings and simulation.
+example:   Host
+
 # ---------------------------------------------------------------------------
 @group Planetenfenster | Planet panel
 # ---------------------------------------------------------------------------

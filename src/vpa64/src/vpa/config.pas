@@ -60,7 +60,8 @@ const ModeLine:array[1..8] of integer = (
 
 Implementation
 
-uses    Screen,ptcgraph,VPAData,Messages,VPAInit,RST_TRN,ExtFeat,PVCRALG {4.1.71}
+uses    UtilExt, {4.1.73: A3}
+        Screen,ptcgraph,VPAData,Messages,VPAInit,RST_TRN,ExtFeat,PVCRALG {4.1.71}
 {$IFDEF VPACC},
         Hullfunc
 {$ENDIF};
@@ -326,6 +327,147 @@ BEGIN
   END;
 END;
 
+{ 4.1.73 (a2): PHost options per player and further PHost keys (PHost games,
+  not planets.nu).  PHostKey73 takes one line of pconfig.src: True = done.  An
+  option that VPA had as one value is read for each player ("a,b,c,..." - fewer
+  values repeat the last one, PHost rule); its old scalar gets the value of the
+  own player.  PHostDefaults73: the PHost defaults (PCC2ng hostconfiguration.cpp)
+  before pconfig.src; PHostFinal73: the options that follow others by default. }
+const   Ph73Set : set of byte = [];     { dependant keys given in pconfig.src }
+        Ph73DSR = 1; Ph73MSR = 2; Ph73WMD = 3; Ph73CTW = 4; Ph73WTW = 5;
+
+procedure PHostDefaults73;
+  procedure F (var a:IArr11; v:int);
+    var i : byte;
+    begin for i:=1 to 11 do a[i]:=v; end;
+  begin
+    F(pDetectMineRange,200); F(pHissEffect,5); F(pSweepRate,4); F(pWebSweepRate,3);
+    F(pESBonus,0); F(pMaxIncome,5000); F(pCloakFuelBurn,5); F(pMineHitOdds,1);
+    F(pWebMineHitOdds,5); F(pMineHitOddsWhenCloakedX10,5); F(pMineDecayRate,5);
+    F(pWebMineDecayRate,5); F(pRecycleRate,75); F(pClimateDeathRate,10);
+    F(pSweepRange,10); F(pWebSweepRange,5); F(pStructureDecay,1);
+    AllowPlanetAttacks:=Yes; PlanetsAttackKlingons:=No; PlanetsAttackRebels:=No;
+    AllowESBonusAgainstPlanets:=Yes; AllowRegisteredFunctions:=Yes;
+    F(UseBaseTorpsInCombat,1); F(PlanetaryTorpsPerTube,3);
+    F(ExtraFighterBays,0); ExtraFighterBays[1]:=3;
+    F(FuelUsagePerFightFor100KT,0); F(FuelUsagePerTurnFor100KT,0);
+    F(MineOddsWarpBonusX100,0); F(CloakMineOddsWarpBonusX100,0); F(WebMineOddsWarpBonusX100,0);
+    F(MineTravelSafeWarp,0); F(CloakedMineTravelSafeWarp,0); F(WebMineTravelSafeWarp,0);
+    F(ScanRange,300); F(SensorRange,200); F(DarkSenseRange,200); F(WrmScanRange,100);
+    F(EModExtraFighterBays,0); F(EModEngineShieldBonusRate,0); F(EModPlanetaryTorpsPerTube,0);
+    DamageLevelForChunnelFail:=100; MinimumChunnelDistance:=100; AllowAlliedChunneling:=Yes;
+    AllowAlternativeTowing:=No; TowedShipsBreakFree:=No; AllowTowCloakedShips:=No;    {4.1.81}
+    TowedShipsCooperate:=255; F(TowStrengthEngineScale,1); F(TowStrengthDistanceScale,19);
+    IsESBonus:=No; ESBonus:=0;          { PHost: AllowEngineShieldBonus = No, EngineShieldBonusRate = 0 }
+    Ph73Set:=[];
+  end;
+
+procedure PHostFinal73;
+  begin
+    if not (Ph73DSR in Ph73Set) then DarkSenseRange:=SensorRange;
+    if not (Ph73MSR in Ph73Set) then pDetectMineRange:=SensorRange;
+    if not (Ph73WMD in Ph73Set) then pWebMineDecayRate:=pMineDecayRate;
+    if not (Ph73CTW in Ph73Set) then CloakedMineTravelSafeWarp:=MineTravelSafeWarp;
+    if not (Ph73WTW in Ph73Set) then WebMineTravelSafeWarp:=MineTravelSafeWarp;
+    DetectMineRange:=PlOwn(pDetectMineRange); HissEffect:=Max(0,Min(PlOwn(pHissEffect),255));
+    SweepRate:=PlOwn(pSweepRate); WebSweepRate:=PlOwn(pWebSweepRate);
+    ESBonus:=Max(0,Min(PlOwn(pESBonus),255)); MaxIncome:=PlOwn(pMaxIncome);
+    CloakFuelBurn:=PlOwn(pCloakFuelBurn); MineHitOdds:=PlOwn(pMineHitOdds);
+    WebMineHitOdds:=PlOwn(pWebMineHitOdds); MineHitOddsWhenCloakedX10:=PlOwn(pMineHitOddsWhenCloakedX10);
+    MineDecayRate:=PlOwn(pMineDecayRate); WebMineDecayRate:=PlOwn(pWebMineDecayRate);
+    RecycleRate:=PlOwn(pRecycleRate); ClimateDeathRate:=PlOwn(pClimateDeathRate);
+    SweepRange:=PlOwn(pSweepRange); WebSweepRange:=PlOwn(pWebSweepRange);
+    StructureDecay:=PlOwn(pStructureDecay);
+  end;
+
+function PHostKey73 (line:string) : boolean;
+  var   key,s,s1 : string;
+        i       : int;
+  function YN (t:string) : boolean;
+    begin
+      Trim(t); Upper(t);
+      YN:=(t='YES') or (t='ON') or (t='TRUE') or (t='1');
+    end;
+  procedure GA (var a:IArr11);          { per player, fewer values repeat the last }
+    var i : byte;
+    begin
+      for i:=1 to 11 do
+      begin
+        Parse(s,s1,',');
+        if (Length(s1)=0) and (i>1) then a[i]:=a[i-1] else a[i]:=Value(s1);
+      end;
+    end;
+  procedure GB (var a:IArr11);          { per player Yes/No -> 1/0 }
+    var i : byte;
+    begin
+      for i:=1 to 11 do
+      begin
+        Parse(s,s1,',');
+        if (Length(s1)=0) and (i>1) then a[i]:=a[i-1] else a[i]:=IIF(YN(s1),1,0);
+      end;
+    end;
+  begin
+    PHostKey73:=No;
+    i:=Pos('=',line); if i=0 then Exit;
+    key:=Copy(line,1,i-1); Trim(key); Upper(key);
+    s:=Copy(line,i+1,255);
+    i:=Pos('#',s); if i<>0 then s:=Copy(s,1,i-1);
+    Trim(s);
+    PHostKey73:=Yes;
+    if      key='MINESCANRANGE'      then begin GA(pDetectMineRange); DetectMineRange:=PlOwn(pDetectMineRange); Include(Ph73Set,Ph73MSR) end
+    else if key='HISSEFFECTRATE'     then begin GA(pHissEffect); HissEffect:=Max(0,Min(PlOwn(pHissEffect),255)) end
+    else if key='MINESWEEPRATE'      then begin GA(pSweepRate); SweepRate:=PlOwn(pSweepRate) end
+    else if key='WEBMINESWEEPRATE'   then begin GA(pWebSweepRate); WebSweepRate:=PlOwn(pWebSweepRate) end
+    else if key='ENGINESHIELDBONUSRATE' then begin GA(pESBonus); ESBonus:=Max(0,Min(PlOwn(pESBonus),255)) end
+    else if key='MAXPLANETARYINCOME' then begin GA(pMaxIncome); MaxIncome:=PlOwn(pMaxIncome) end
+    else if key='CLOAKFUELBURN'      then begin GA(pCloakFuelBurn); CloakFuelBurn:=PlOwn(pCloakFuelBurn) end
+    else if key='MINEHITODDS'        then begin GA(pMineHitOdds); MineHitOdds:=PlOwn(pMineHitOdds) end
+    else if key='WEBMINEHITODDS'     then begin GA(pWebMineHitOdds); WebMineHitOdds:=PlOwn(pWebMineHitOdds) end
+    else if key='MINEHITODDSWHENCLOAKEDX10' then begin GA(pMineHitOddsWhenCloakedX10); MineHitOddsWhenCloakedX10:=PlOwn(pMineHitOddsWhenCloakedX10) end
+    else if key='MINEDECAYRATE'      then begin GA(pMineDecayRate); MineDecayRate:=PlOwn(pMineDecayRate) end
+    else if key='WEBMINEDECAYRATE'   then begin GA(pWebMineDecayRate); WebMineDecayRate:=PlOwn(pWebMineDecayRate); Include(Ph73Set,Ph73WMD) end
+    else if key='RECYCLERATE'        then begin GA(pRecycleRate); RecycleRate:=PlOwn(pRecycleRate) end
+    else if key='CLIMATEDEATHRATE'   then begin GA(pClimateDeathRate); ClimateDeathRate:=PlOwn(pClimateDeathRate) end
+    else if key='MINESWEEPRANGE'     then begin GA(pSweepRange); SweepRange:=PlOwn(pSweepRange) end
+    else if key='WEBMINESWEEPRANGE'  then begin GA(pWebSweepRange); WebSweepRange:=PlOwn(pWebSweepRange) end
+    else if key='STRUCTUREDECAYPERTURN' then begin GA(pStructureDecay); StructureDecay:=PlOwn(pStructureDecay) end
+    else if key='ALLOWPLANETATTACKS' then AllowPlanetAttacks:=YN(s)
+    else if key='PLANETSATTACKKLINGONS' then PlanetsAttackKlingons:=YN(s)
+    else if key='PLANETSATTACKREBELS' then PlanetsAttackRebels:=YN(s)
+    else if key='ALLOWESBONUSAGAINSTPLANETS' then AllowESBonusAgainstPlanets:=YN(s)
+    else if key='ALLOWREGISTEREDFUNCTIONS' then AllowRegisteredFunctions:=YN(s)
+    else if key='USEBASETORPSINCOMBAT' then GB(UseBaseTorpsInCombat)
+    else if key='PLANETARYTORPSPERTUBE' then GA(PlanetaryTorpsPerTube)
+    else if key='EXTRAFIGHTERBAYS'   then GA(ExtraFighterBays)
+    else if key='FUELUSAGEPERFIGHTFOR100KT' then GA(FuelUsagePerFightFor100KT)
+    else if key='FUELUSAGEPERTURNFOR100KT'  then GA(FuelUsagePerTurnFor100KT)
+    else if key='MINEODDSWARPBONUSX100'      then GA(MineOddsWarpBonusX100)
+    else if key='CLOAKMINEODDSWARPBONUSX100' then GA(CloakMineOddsWarpBonusX100)
+    else if key='WEBMINEODDSWARPBONUSX100'   then GA(WebMineOddsWarpBonusX100)
+    else if key='MINETRAVELSAFEWARP'         then GA(MineTravelSafeWarp)
+    else if key='CLOAKEDMINETRAVELSAFEWARP'  then begin GA(CloakedMineTravelSafeWarp); Include(Ph73Set,Ph73CTW) end
+    else if key='WEBMINETRAVELSAFEWARP'      then begin GA(WebMineTravelSafeWarp); Include(Ph73Set,Ph73WTW) end
+    else if key='SCANRANGE'          then GA(ScanRange)
+    else if key='SENSORRANGE'        then GA(SensorRange)
+    else if key='DARKSENSERANGE'     then begin GA(DarkSenseRange); Include(Ph73Set,Ph73DSR) end
+    else if key='WRMSCANRANGE'       then GA(WrmScanRange)
+    else if key='EMODEXTRAFIGHTERBAYS'      then GA(EModExtraFighterBays)
+    else if key='EMODENGINESHIELDBONUSRATE' then GA(EModEngineShieldBonusRate)
+    else if key='EMODPLANETARYTORPSPERTUBE' then GA(EModPlanetaryTorpsPerTube)
+    else if key='ALLOWALTERNATIVETOWING'   then AllowAlternativeTowing:=YN(s)        {4.1.81: towing}
+    else if key='TOWEDSHIPSBREAKFREE'      then TowedShipsBreakFree:=YN(s)
+    else if key='ALLOWTOWCLOAKEDSHIPS'     then AllowTowCloakedShips:=YN(s)
+    else if key='TOWSTRENGTHENGINESCALE'   then GA(TowStrengthEngineScale)
+    else if key='TOWSTRENGTHDISTANCESCALE' then GA(TowStrengthDistanceScale)
+    else if key='TOWEDSHIPSCOOPERATE' then
+    begin
+      Upper(s);
+      if (s='ALLIES') or (s='2') then TowedShipsCooperate:=2
+      else TowedShipsCooperate:=IIF(YN(s),1,0);
+    end
+    else PHostKey73:=No;
+  end;
+
 function ReadConfigFile (fnm:str79; sec:cfgSec) : boolean;
   var   f       : text;
         s,s1    : string;
@@ -399,6 +541,8 @@ function ReadConfigFile (fnm:str79; sec:cfgSec) : boolean;
       end;
       Trim(s);
       if (ls=0) or (s[1] in [';','#']) then Continue;
+      if (sec=sPHOST) and PHOST and not Addon.NU and PHostKey73(s) then Continue;   {4.1.73: PHost keys per player}
+      UtilXConfigLine(s,sec=sPHOST);    {4.1.73: A3 - ExperienceLevels, EPPlanetAging ... (not consumed)}
       if ExtFeatReadConfigFileHook( s, sec ) then Continue;
       if ((s[1]='[') and (s[ls]=']')) or (s[1]='%') then
       begin
@@ -406,6 +550,7 @@ function ReadConfigFile (fnm:str79; sec:cfgSec) : boolean;
         if (s[1]<>'%') then dec(ls);
         Delete(s,1,1);
         Trim(s); Upper(s);
+        if s='PCONFIG' then s:='PHOST';   {4.1.73: PHost writes % PCONFIG too}
         sec:=cfgSec(ItemPos(s,SecNames));
         if sec=sFreeCISReg then
         begin
@@ -425,13 +570,14 @@ function ReadConfigFile (fnm:str79; sec:cfgSec) : boolean;
           if i<>0 then begin
             s[0] := chr(i-1); Trim(s);
           end;
+          if s1='CRYSTALSPREFERDESERTS' then s1:='CRYSTALSLIKEDESERT';   {4.1.73: PHost's name of the key}
           key:=cfgKey(ItemPos(s1,KeyNames));
           if key<kUnknown then
             case sec of
               sColor    : case key of
-                kcPInfo..kcMsgHL3: cColors[byte(key)]:=Value(s);
+                kcPInfo..kcMsgHL3: cColors[ord(key)]:=Value(s);
                 kcProfile        : GetColorProfile;
-                kcRace1..kcRace11: AssignRaceColors(byte(key)-byte(kcRace1)+1,s);
+                kcRace1..kcRace11: AssignRaceColors(ord(key)-ord(kcRace1)+1,s);
                           end;
               sMarkers: begin
                 mark := MarkType(Ord(key) - Ord(kgNone));
@@ -509,8 +655,8 @@ function ReadConfigFile (fnm:str79; sec:cfgSec) : boolean;
                 kAdvRef         : AdvancedRefinery:=YesNo;
                 kBioScan        : BioScanners:=YesNo;
                 kRamScoop       : RamScoop:=Value(s);
-                kTax1..kTax11   : TaxRate[byte(key)-byte(kTax1)+1]:=Value(s);
-                kMin1..kMin11   : MinRate[byte(key)-byte(kMin1)+1]:=Value(s);
+                kTax1..kTax11   : TaxRate[ord(key)-ord(kTax1)+1]:=Value(s);
+                kMin1..kMin11   : MinRate[ord(key)-ord(kMin1)+1]:=Value(s);
                 kAssimilationRate        : AssimilationRate:=Value(s);
                 kCrystalDesertAdvantage  : CrystalsLikeDesert:=YesNo;
                 kClimateLimitsPopulation : ClimateLimitsPopulation:=YesNo;
@@ -520,7 +666,7 @@ function ReadConfigFile (fnm:str79; sec:cfgSec) : boolean;
                 kMineDecay      : MineDecayRate:=Value(s);
                 kWebDecay       : WebMineDecayRate:=Value(s);
                 kVPAExtra       : VPAExtra:=YesNo;
-                kFF1..kFF11     : FreeFighters[byte(key)-byte(kFF1)+1]:=Value(s);
+                kFF1..kFF11     : FreeFighters[ord(key)-ord(kFF1)+1]:=Value(s);
                           end;
       sPHOST    : case key of
                 kpIsMines       : IsMines:=YesNo;
@@ -638,11 +784,11 @@ function ReadConfigFile (fnm:str79; sec:cfgSec) : boolean;
               sRace     : case key of
                 kRace1..kRace11 : begin
                                     i:=Value(s);
-                                    if i in [1..11] then Race[byte(key)-byte(kRace1)+1]:=i;
+                                    if i in [1..11] then Race[ord(key)-ord(kRace1)+1]:=i;
                                   end;
                           end;
               sData     : case key of
-                kAcceptData0..kAcceptData11     : AcceptData[byte(key)-byte(kAcceptData0)]:=YesNo;
+                kAcceptData0..kAcceptData11     : AcceptData[ord(key)-ord(kAcceptData0)]:=YesNo;
                           end;
               sMap      : case key of
                 kmSize          : MapSize:=Min(Max(Value(s),500),4000); {4.0: smallest map size, not the planet count}
@@ -705,8 +851,8 @@ procedure WriteHConfig;
         kAdvRef         : s:=YNStr[AdvancedRefinery];
         kBioScan        : s:=YNStr[BioScanners];
         kRamScoop       : Str(RamScoop,s);
-        kTax1..kTax11   : Str(TaxRate[byte(key)-byte(kTax1)+1],s);
-        kMin1..kMin11   : Str(MinRate[byte(key)-byte(kMin1)+1],s);
+        kTax1..kTax11   : Str(TaxRate[ord(key)-ord(kTax1)+1],s);
+        kMin1..kMin11   : Str(MinRate[ord(key)-ord(kMin1)+1],s);
         kAssimilationRate         : Str(AssimilationRate,s);
         kCrystalDesertAdvantage   : s:=YNStr[CrystalsLikeDesert];
         kClimateLimitsPopulation  : s:=YNStr[ClimateLimitsPopulation];
@@ -716,7 +862,7 @@ procedure WriteHConfig;
         kMineDecay      : Str(MineDecayRate,s);
         kWebDecay       : Str(WebMineDecayRate,s);
         kVPAExtra       : s:=YNStr[VPAExtra];
-        kFF1..kFF11     : Str(FreeFighters[byte(key)-byte(kFF1)+1],s);
+        kFF1..kFF11     : Str(FreeFighters[ord(key)-ord(kFF1)+1],s);
       end;
       if (length(s)>0) then
       begin
@@ -744,7 +890,7 @@ procedure WriteDConfig;
     for key:=DataKey1 to DataKey2 do
     begin
       case key of
-        kAcceptData0..kAcceptData11     : s:=YNStr[AcceptData[byte(key)-byte(kAcceptData0)]];
+        kAcceptData0..kAcceptData11     : s:=YNStr[AcceptData[ord(key)-ord(kAcceptData0)]];
       end;
       ItemStr(KeyNames,word(key),s1);
       RPad(s1,MaxKLen);
@@ -952,11 +1098,13 @@ procedure ReadConfig1;
 procedure ReadConfig2 (RWMode:boolean);
   begin
     InitCombatCfgDefaults;              {4.1.71: PHost combat defaults, pconfig.src overrides them}
+    if PHOST and not Addon.NU then PHostDefaults73;   {4.1.73: PHost defaults, pconfig.src overrides them}
     if PHOST then PHOSTget:=PHOSTget or byte(not ReadConfigFile(addir+PCONFIG_SRC,sPHOST))
     else begin
       if (not ReadConfigFile(addir+HCONFIG_INI,sConfig)) and RWMode then WriteHConfig;
       if (not ReadConfigFile(addir+RACES_INI,sRace)) and RWMode then WriteRConfig;
     end;
+    if PHOST and not Addon.NU then PHostFinal73;      {4.1.73: dependant defaults, own player's values}
     if not IsESBonus then ESBonus:=0;
     if GravityRange<=0 then Gravity:=No;
   end;

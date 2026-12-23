@@ -70,9 +70,9 @@ default:   /FI
 short.de:  Wie VPA64 startet: Fenster oder Vollbild
 short.en:  How VPA64 starts: window or full screen
 de:        Leer = großes Fenster, /W = kleines Fenster 640×480, /FF = Vollbild ohne Ränder (Bild in die Breite gezogen), /FS = Vollbild 4:3 mit schwarzen Rändern, /FI = Vollbild 4:3, ganzzahlig vergrößert (schärfstes Bild). Mehrere Schalter mit Leerzeichen trennen.
-de:        Im Spiel wechselt Alt+Enter jederzeit zwischen Fenster und Vollbild.
+de:        Im Spiel wechselt Alt+Enter (oder F11) jederzeit zwischen Fenster und Vollbild.
 en:        Empty = large window, /W = small window 640×480, /FF = full screen without borders (picture stretched to the width), /FS = full screen 4:3 with black borders, /FI = full screen 4:3, scaled by whole numbers (sharpest picture). Separate several switches with spaces.
-en:        In the game Alt+Enter switches between window and full screen at any time.
+en:        In the game Alt+Enter (or F11) switches between window and full screen at any time.
 effect.de: Gilt beim nächsten Start von VPA64 aus der Suite.
 effect.en: Applies the next time the suite starts VPA64.
 example:   /FI
@@ -126,18 +126,18 @@ en:        Path of vpa64.exe. Change it only if VPA64 lives somewhere else.
 == Global/Randmax64
 type:      path
 default:   randmax64\randmax64.exe
-short.de:  Randmax64 (setzt Steuern und Gebäude)
-short.en:  Randmax64 (sets taxes and structures)
-de:        Pfad zu randmax64.exe. Randmax64 läuft vor dem Spielen, wenn es beim Spiel eingeschaltet ist (Randmax=1).
-en:        Path of randmax64.exe. Randmax64 runs before playing when it is switched on for the game (Randmax=1).
+short.de:  Wird nicht mehr benutzt (Planetenverwaltung in VPA64: Alt+R)
+short.en:  Not used any more (planet manager in VPA64: Alt-R)
+de:        Seit Suite 0.46 / 0.60 ohne Wirkung. Die Zeile kann stehen bleiben oder gelöscht werden.
+en:        Without effect since suite 0.46 / 0.60. The line may stay or be deleted.
 
 == Global/Randgen64
 type:      path
 default:   randgen64\randgen64.exe
-short.de:  Randgen64 (schreibt die Planetenzeilen für Randmax64)
-short.en:  Randgen64 (writes the planet lines for Randmax64)
-de:        Pfad zu randgen64.exe. Randgen64 läuft vor jedem Randmax64, wenn es beim Spiel eingeschaltet ist (Randgen=1).
-en:        Path of randgen64.exe. Randgen64 runs before every Randmax64 when it is switched on for the game (Randgen=1).
+short.de:  Wird nicht mehr benutzt (Planetenverwaltung in VPA64: Alt+R)
+short.en:  Not used any more (planet manager in VPA64: Alt-R)
+de:        Seit Suite 0.46 / 0.60 ohne Wirkung. Die Zeile kann stehen bleiben oder gelöscht werden.
+en:        Without effect since suite 0.46 / 0.60. The line may stay or be deleted.
 
 == Global/Perl
 type:      path
@@ -188,9 +188,9 @@ type:      path
 default:
 short.de:  Programm für die Hilfen (leer = Windows-Standardprogramm)
 short.en:  Program for the help files (empty = Windows default program)
-de:        Mit diesem Programm öffnet die Suite die Hilfen ([F] in der Spieleliste, „Hilfen …“ in der Fenster-Suite); die Datei wird ihm als Argument übergeben. Leer = jede Datei öffnet sich mit dem Programm, das Windows für ihre Art vorsieht (Browser für .htm, Editor für .txt …).
+de:        Mit diesem Programm öffnet die Suite die Hilfen ([F] in der Spieleliste, „Hilfen …“ in der Fenster-Suite); die Datei wird ihm als Argument übergeben. Leer = jede Datei öffnet sich mit dem Programm, das Windows für ihre Art vorsieht (Browser für .htm, Editor für .txt …). Internetadressen öffnen sich immer im Browser.
 de:        Ein Name ohne Laufwerk gilt relativ zum Ordner der Suite oder wird im Suchpfad gesucht.
-en:        The suite opens the help files with this program ([F] in the game list, “Help files …” in the window suite); the file is passed to it as an argument. Empty = every file opens with the program Windows has for its kind (browser for .htm, editor for .txt …).
+en:        The suite opens the help files with this program ([F] in the game list, “Help files …” in the window suite); the file is passed to it as an argument. Empty = every file opens with the program Windows has for its kind (browser for .htm, editor for .txt …). Web addresses always open in the browser.
 en:        A name without a drive is relative to the suite's folder or looked for on the search path.
 example:   notepad++.exe
 
@@ -199,18 +199,25 @@ type:      int 0 99
 default:   0
 short.de:  Anzahl der Hilfen (Help1 bis Help<Count>)
 short.en:  Number of help files (Help1 to Help<Count>)
-de:        Es gelten die Zeilen Help1 bis Help<Count>. „Hilfe hinzufügen“ zählt selbst hoch.
-de:        Die Sammlung war früher Alt-F1 in VPA (VPAHELP.INI). Fehlt der Abschnitt [Helps], übernimmt die Suite beim ersten Aufruf die belegten Einträge aus VPA64HELP.INI oder VPAHELP.INI im Ordner von VPA64.
-en:        The lines Help1 to Help<Count> are used. “Add a help file” counts up by itself.
-en:        The collection used to be Alt-F1 in VPA (VPAHELP.INI). If the section [Helps] is missing, the suite takes over the used entries of VPA64HELP.INI or VPAHELP.INI in the VPA64 folder on first use.
+de:        Es gelten die Zeilen Help1 bis Help<Count>. „Hilfe hinzufügen“ und „Hilfen bearbeiten“ zählen selbst.
+de:        Die Sammlung war früher Alt-F1 in VPA (VPAHELP.INI). Fehlt der Abschnitt [Helps], zeigt die Suite ihre sechs Vorgaben und die eigenen Einträge aus VPA64HELP.INI oder VPAHELP.INI im Ordner von VPA64; geschrieben wird erst, wenn du die Liste änderst.
+en:        The lines Help1 to Help<Count> are used. “Add a help file” and “Edit help files” count by themselves.
+en:        The collection used to be Alt-F1 in VPA (VPAHELP.INI). If the section [Helps] is missing, the suite shows its six defaults and your own entries of VPA64HELP.INI or VPAHELP.INI in the VPA64 folder; it only writes when you change the list.
+
+== Helps/Defaults
+type:      readonly
+short.de:  1 = die Liste gilt so, wie sie hier steht
+short.en:  1 = the list applies as it stands here
+de:        Setzt die Suite, wenn du die Hilfen änderst. Fehlt die Zeile, ergänzt die Suite ihre sechs Vorgaben und lässt die Vorgaben älterer Versionen weg.
+en:        Set by the suite when you change the help files. Without this line the suite adds its six defaults and leaves out the defaults of older versions.
 
 == Helps/Help*
 type:      text
-short.de:  Eine Hilfe: Titel|Pfad
-short.en:  One help file: title|path
-de:        Titel, wie er in der Liste steht, dann „|“ und die Datei. Der Pfad gilt relativ zum Ordner der Suite oder ist voll (D:\VGAP\Hilfe\regeln.htm); auch eine Internetadresse (https://…) geht. Ohne Titel zeigt die Liste den Dateinamen. Leerer Wert = Eintrag unbenutzt.
-en:        The title as it appears in the list, then “|” and the file. The path is relative to the suite's folder or full (D:\VGAP\Help\rules.htm); a web address (https://…) works too. Without a title the list shows the file name. Empty value = entry unused.
-example:   Teleport|vpa64\Help\Teleport.txt
+short.de:  Eine Hilfe: Name|Ziel
+short.en:  One help file: name|target
+de:        Bequemer mit zwei Feldern: „Hilfen …“ > „Hilfen bearbeiten“ (Konsolen-Suite: [F], dann [E]). In der Datei: Name, wie er in der Liste steht, dann „|“ und die Datei. Der Pfad gilt relativ zum Ordner der Suite oder ist voll (D:\VGAP\Hilfe\regeln.htm); auch eine Internetadresse (https://…) geht. Ohne Namen zeigt die Liste den Dateinamen. Leerer Wert = Eintrag unbenutzt.
+en:        Easier with two fields: “Help files …” > “Edit help files” (console suite: [F], then [E]). In the file: the name as it appears in the list, then “|” and the file. The path is relative to the suite's folder or full (D:\VGAP\Help\rules.htm); a web address (https://…) works too. Without a name the list shows the file name. Empty value = entry unused.
+example:   Friendly-Codes|https://www.donovansvgap.com/help/friendlycodes.htm
 
 # ----------------------------------------------------------------- games
 
@@ -254,36 +261,33 @@ en:        Name of the folder holding this game's files.
 == Game*/Randmax
 type:      yesno
 default:   0
-short.de:  Randmax64 vor dem Spielen laufen lassen
-short.en:  Run Randmax64 before playing
-de:        1 = vor jedem Spielen setzt Randmax64 Steuern, Gebäude und Friendly Codes nach den Regeln in randmax.ini (im Spielmenü mit [E] bearbeiten).
-en:        1 = before every game session Randmax64 sets taxes, structures and friendly codes by the rules in randmax.ini (edit with [E] in the game menu).
-effect.de: Die Routinearbeit auf allen Planeten ist erledigt, wenn VPA64 startet.
-effect.en: The routine work on all planets is done when VPA64 starts.
+short.de:  Wird nicht mehr benutzt (Planetenverwaltung in VPA64: Alt+R)
+short.en:  Not used any more (planet manager in VPA64: Alt-R)
+de:        Seit Suite 0.46 / 0.60 ohne Wirkung. Die Zeile kann stehen bleiben oder gelöscht werden.
+en:        Without effect since suite 0.46 / 0.60. The line may stay or be deleted.
 
 == Game*/RandmaxOptions
 type:      text
-short.de:  Zusätzliche Schalter für Randmax64 (meist leer)
-short.en:  Extra switches for Randmax64 (mostly empty)
-de:        Siehe randmax64\randmax.htm.
-en:        See randmax64\randmax.htm.
+short.de:  Wird nicht mehr benutzt (Planetenverwaltung in VPA64: Alt+R)
+short.en:  Not used any more (planet manager in VPA64: Alt-R)
+de:        Seit Suite 0.46 / 0.60 ohne Wirkung. Die Zeile kann stehen bleiben oder gelöscht werden.
+en:        Without effect since suite 0.46 / 0.60. The line may stay or be deleted.
 
 == Game*/Randgen
 type:      yesno
 default:   1
-short.de:  Randgen64 vor jedem Randmax64 laufen lassen
-short.en:  Run Randgen64 before every Randmax64
-de:        Randgen64 schreibt für jeden Planeten eine Zeile in randmax.ini (was gebaut und wie besteuert wird).
-en:        Randgen64 writes a line per planet into randmax.ini (what to build and how to tax).
+short.de:  Wird nicht mehr benutzt (Planetenverwaltung in VPA64: Alt+R)
+short.en:  Not used any more (planet manager in VPA64: Alt-R)
+de:        Seit Suite 0.46 / 0.60 ohne Wirkung. Die Zeile kann stehen bleiben oder gelöscht werden.
+en:        Without effect since suite 0.46 / 0.60. The line may stay or be deleted.
 
 == Game*/RandgenOptions
 type:      text
 default:   -d21
-short.de:  Schalter für Randgen64
-short.en:  Switches for Randgen64
-de:        Siehe randgen64\LIESMICH.txt. Die Suite setzt -p<Spieler> selbst davor und hängt -s5 an, wenn hier kein -s steht.
-en:        See randgen64\README.txt. The suite puts -p<player> in front itself and adds -s5 if there is no -s here.
-example:   -d21 -o15 -s1
+short.de:  Wird nicht mehr benutzt (Planetenverwaltung in VPA64: Alt+R)
+short.en:  Not used any more (planet manager in VPA64: Alt-R)
+de:        Seit Suite 0.46 / 0.60 ohne Wirkung. Die Zeile kann stehen bleiben oder gelöscht werden.
+en:        Without effect since suite 0.46 / 0.60. The line may stay or be deleted.
 
 == Game*/HostDays
 type:      days7

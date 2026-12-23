@@ -16,6 +16,8 @@ function HullFnText (const name:string) : string;
 
 implementation
 
+uses NuGame;   { 4.1.78 }
+
 function Key (const s:string) : string;
   var i : integer;
       r : string;
@@ -120,6 +122,14 @@ function HullFnText (const name:string) : string;
     HullFnText:='';
     k:=Key(name);
     if k='' then Exit;
+    if (k='webmineimmunity') and NuSetOn('sapphirenowebimmunity') then          { 4.1.78 }
+      begin HullFnText:='Switched off in this game: web mines stop and drain it like any other ship.'; Exit end;
+    if (k='stealtharmor') and (NuSetInt('simplestealtharmordist')>0) then       { 4.1.78 }
+    begin
+      Str(NuSetInt('simplestealtharmordist'),k);
+      HullFnText:='Enemy ships see it only within '+k+' ly. Not while it is damaged, out of fuel or irradiated.';
+      Exit;
+    end;
     for i:=1 to N do
       if k=T[i,1] then begin HullFnText:=T[i,2]; Exit end;
     for i:=1 to N do                            { "Chunnel Initiator ..." and the like }

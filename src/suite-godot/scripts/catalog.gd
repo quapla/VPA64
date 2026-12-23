@@ -52,14 +52,19 @@ func load_file(fn: String) -> bool:
 	var raw := fa.get_buffer(fa.get_length())
 	fa.close()
 	var text := raw.get_string_from_utf8()
-	if text.begins_with("\ufeff"):
+	# 0.57: a BOM is U+FEFF.  Never as a literal "\ufeff": the export stores the
+	# scripts as binary tokens and that literal comes back as "" - so in the .exe
+	# every line lost its first character, no catalogue was read, and
+	# randmax.ini was not shown at all.
+	var bom := String.chr(0xFEFF)
+	if text.begins_with(bom):
 		text = text.substr(1)
 	var g_de := ""
 	var g_en := ""
 	var cur: Dictionary = {}
 	for line0 in text.split("\n"):
 		var line: String = line0.trim_suffix("\r")
-		if line.begins_with("\ufeff"):
+		if line.begins_with(bom):
 			line = line.substr(1)
 		var tl := line.strip_edges()
 		if tl == "" or tl.begins_with("#"):

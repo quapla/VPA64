@@ -103,7 +103,7 @@ procedure NoSound;
 
 function Timer : long;
   begin
-    Timer:=BiosTicks;
+    Timer:=RunTicks;    {4.1.80: was BiosTicks - jumped back at midnight, cursor and screen saver stood still}
   end;
 
 End.

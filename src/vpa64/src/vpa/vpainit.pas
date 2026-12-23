@@ -34,7 +34,7 @@ uses
 {$IFDEF VPACC}
         PHostM,Hullfunc,
 {$ENDIF}
-        RST_TRN,
+        RST_TRN,Manager, {4.1.82}
 {$IFDEF Tasks}
         Tasks,
 {$ENDIF}
@@ -82,7 +82,7 @@ procedure Parameters;
 
   begin
     if (length(ParamStr(1))>2) then { jump out here as plstr is only string[2] }
-      begin Writeln('Race = 1..11'); Halt end;
+      begin Writeln('Race = 1..12'); Halt end;   {4.1.80: was 11}
     plstr:=ParamStr(1);
     passwn:=0;
     frm[0]:=#0; rep[0]:=#0;
@@ -96,7 +96,6 @@ procedure Parameters;
   Write(#13#10'Where    race          is  a number in 1..12'+
         #13#10'         dir           is  current game directory'+
         #13#10'Use      /B            to  run VPA in batch mode'+
-        #13#10'         /F            to  run VPA without Forecast'+
         #13#10'         /K            for keyboard-only mode (no mouse)'+
         #13#10'         /M            to  enforce incoming message processing'+
         #13#10'         /O            to  read the specified race data only'+
@@ -349,17 +348,18 @@ procedure LoadPlanetsData;
     CloseData(f);
 
     OpenData(f,'TRUEHULL.DAT',Yes);
-    FillChar(RaceHull,SizeOf(RaceHull),0);
-    BlockRead(f,RaceHull,11*20*2); {4.0: the file has eleven rows}
+    ReadTrueHull(f);           {4.1.74: 20 places per row in the file, up to MAX_RH for planets.nu}
     CloseData(f);
 
     OpenData(f,'HULLSPEC.DAT',Yes);
     FillChar(Hulls,SizeOf(Hulls),0);
     for i:=1 to NUM_HULLS do FillChar(Hulls[i].name,SizeOf(Hulls[i].name),' ');
+    for i:=1 to NUM_HULLS do HullName30[i]:='';   {4.1.75}
     for i:=1 to Min(FileSize(f) div 60,NUM_HULLS) do   {4.0: c2nu writes 221 records so far}
     begin
       BlockRead(f,s[1],30); s[0]:=#30;
       ProcessName(s[1],30);
+      HullName30[i]:=Copy(s,1,RLen(s));    {4.1.75: the full name for the build screen}
       CutShipNames(s); {moved to VPA Data}
       with Hulls[i] do
       begin
@@ -371,6 +371,7 @@ procedure LoadPlanetsData;
       end;
     end;
     Hulls[0].name:='LAMER DAVE FRIGATE';
+    HullName30[0]:='LAMER DAVE FRIGATE';       {4.1.75}
     CloseData(f);
   end;
 
@@ -494,12 +495,13 @@ procedure LoadMap;
     end;
   procedure MergeMaps;
     const Xsum  = 998681;
-    var   pxy1  : array [1..NUM_PLANETS] of xypair;
+          XYN   = 500;   {4.1.74: classic XYPLAN.DAT has 500 records (XYN is 2047 now)}
+    var   pxy1  : array [1..XYN] of xypair;   {4.1.74: XYN}
     xs  : long;
     i,n : int;
     begin
       xs:=Xsum; n:=0;
-      for i:=1 to NUM_PLANETS do
+      for i:=1 to XYN do
       begin
   pxy1[i]:=pxy[i];
   if pxy1[i,1]=-1 then
@@ -512,11 +514,11 @@ procedure LoadMap;
       end;
       if n<>0 then
       begin
-  while (xs>=20000) and (i<=NUM_PLANETS) do
+  while (xs>=20000) and (i<=XYN) do
   begin
     i:=1;
-    while (i<=NUM_PLANETS) and (pxy1[i,1]<>0) do inc(i);
-    if i<=NUM_PLANETS then
+    while (i<=XYN) and (pxy1[i,1]<>0) do inc(i);
+    if i<=XYN then
     begin
       pxy1[i,1]:=10000;
       dec(xs,10000);
@@ -529,7 +531,7 @@ procedure LoadMap;
       else begin
   Writeln('Merging multiple maps into a single file '+addir+XYPLAN1+XYPLAN2+'...');
   n:=0;
-  for i:=1 to NUM_PLANETS do
+  for i:=1 to XYN do
   begin
     BlockWrite(f,pxy1[i],4);
     BlockWrite(f,n,2);
@@ -594,7 +596,7 @@ procedure ReadData;
   sig : array [1..4] of char;
   web_unk : boolean;
   web_race: int;
-  kore_r  : array [1..11] of boolean;
+  kore_r  : array [1..12] of boolean;   {4.1.80: race 12, owner 12 = not known}
   kore_m  : array [1..500] of int;
   LargeSXY: boolean;
         CanDelete:Boolean;
@@ -624,6 +626,7 @@ procedure ReadData;
     LoadTurnData(TTurn);  { load last turn from db }
 
     NewTurn:=ReadMsg or (TTurn=nil) or (TTurn<>TEnd) or (TurnVer<>VerNum);
+    MgrFresh:=(TTurn=nil) or (TTurn<>TEnd);        {4.1.83: for the automatic mode of the planet manager}
 
     CheckPHOST;
     ReadConfig2(RWMode);
@@ -770,6 +773,7 @@ procedure ReadData;
             BlockRead(f,k,2);
             ReadBaseDat(f,b);           {4.1.0}
             if racenr=player then Base11Get(No,k,b.LL[11],b.TT[11]);
+            if racenr=player then Hull48Get(No,k,b);   {4.1.74}
             if (base[k]=nil) or Diff(b,base[k]^,SizeOf(BRec)) then
             begin
               if base[k]=nil then
@@ -1071,7 +1075,7 @@ procedure ReadData;
         if OpenRW(f,'KORE'+NStr(k)+'.DAT',No) then
         begin
           BlockRead(f,n,2);
-          if n<>today then Continue;
+          if n<>today then begin CloseData(f); Continue end;   {4.1.80: stayed open}
           kore_r[k]:=Yes;
           Seek(f,$66);
           for i:=1 to 500 do {4.0: the file has 500 minefield records}
@@ -1259,9 +1263,10 @@ procedure ReadData;
     end;
 
     ExtFeatReadDataHook;
+    if RWMode then MgrTurnStart;        {4.1.82: the taxes at the start of the turn}
   end;
 
-{$I litt_vpa.inc}   {PORT: LITT_VPA.CHR as a byte table, was linked as litt_vpa.obj}
+{$I little_vpa.inc}   {4.1.82: the free font Little Character (SIL OFL 1.1), was litt_vpa}
 { 4.0a20: planets.nu sends every game setting with every turn (c2nu.pl writes
   them to VPA64NU.INI).  Those that have a counterpart in VPA's host
   configuration are taken over; a changed value is reported and saved to
@@ -1352,8 +1357,13 @@ procedure OpenGraph;
     bgiDir:='';
     gd:=VGA;
     gm:=VGAHi;
-    if UseSmallFont then GrErr(RegisterBGIFont(@LittVpaFont));
+    if UseSmallFont then
+      if CyrillicFont then GrErr(RegisterBGIFont(@LittVpaFontRus))      {4.1.82}
+      else GrErr(RegisterBGIFont(@LittVpaFont));
     if ADDON.NU then NuLoad(addir+'VPA64NU.INI'); {4.0a12}
+    {$IFDEF VPACC}
+    if ADDON.NU then Hullfunc.LoadHullfuncFile;  {4.1.75: HULLFUNC.TXT has planets.nu hull ids, the places are known now}
+    {$ENDIF}
     if ADDON.NU and NuInfo and not NuHasStellar then {4.1.2}
       Writeln('planets.nu: VPA64NU.INI has no star map yet (needs c2nu.pl 0.4.15+): fetch again or run "c2nu.pl nuini"');
     if ADDON.NU then NuApplyConfig; {4.0a20}

@@ -126,6 +126,11 @@ func open(p_file: String, p_cat: String, section_filter: String = "") -> void:
 	cat.load_file(p_cat)
 	sf = _File.new()
 	sf.load_file(p_file)
+	var note := new_file_note(p_file.get_file())		# 0.56
+	if not sf.exists:
+		var tl := vpa_template(p_file.get_file(), cat)
+		if tl.size() > 0:
+			sf.use_template(tl)
 	build_items()
 	_snapshot()
 	sel = -1
@@ -134,7 +139,72 @@ func open(p_file: String, p_cat: String, section_filter: String = "") -> void:
 	_update_title()
 	if sel < 0:
 		_show_about()
-	_message("")
+	_message(note if not sf.exists else "", C_YELLOW)		# 0.56
+
+
+# ---------------------------------------------------------------- 0.56: new files
+
+## 0.56: the keys VPA64 itself writes when the file is saved in VPA64
+## (vpa/ini.pas ini_save: "[SECTION]" in capitals, then "Key = Value" in the
+## order of vpa/vpa4.pas Ini_Init_CMistakes / Ini_Init_Addon).  VPA64 never
+## writes these files on its own: VPA64CM<n>.INI only when the user saves in
+## Shift-F11 / Configure, VPA64ADDON.INI only from the add-on lines there
+## (and c2nu.pl for planets.nu games).
+const CM_KEYS := [["PLANETS", ["P-Bovis", "P-Detect", "P-Unhappy70", "P-LowNTax", "P-NoNTax", "P-DA_Max",
+		"P-BldBase", "P-OneClan", "P-Planetoid", "P-Sweep"]],
+	["BASE", ["B-RMT_TMx", "B-No_Bld", "B-Teleport"]],
+	["SHIPS", ["S-btm0mc", "S-Stellar", "S-Radiation", "S-Wormhole", "S-TowWarn", "S-InWarp", "S-TooSlow",
+		"S-HypWarn", "S-AHPWarn", "S-LowFuel", "S-ChkChun", "S-ChkMines", "S-Clone", "S-Glorypop",
+		"S-Glorytrg", "S-IonStorm", "S-Seen", "S-HypWell", "S-Interd"]],
+	["SETUP", ["Accurate Pill/RGA"]]]
+const ADDON_KEYS := [["ADDON", ["Unity", "Starbase+", "Teleport", "Orbiter"]],
+	["STARBASE+", ["MaxMoney"]],
+	["HOST", ["NU", "NU-UnlimitedFuel", "NU-UnlimitedAmmo", "NU-NoSupplies", "NU-DirectTransferAmmo",
+		"NU-DirectTransferMC", "NU-NuIonStorms"]]]
+
+
+## 0.56: the lines of a new VPA64CM<n>.INI / VPA64ADDON.INI as VPA64 writes
+## them, the values = defaults of the catalogue (On -> Yes, Off -> No, a
+## number 0 -> "0000" like VPA's NStr00).  Empty for other files.
+static func vpa_template(fname: String, c) -> PackedStringArray:
+	var u := fname.to_upper()
+	var spec: Array = []
+	if u.begins_with("VPA64CM") and u.ends_with(".INI"):
+		spec = CM_KEYS
+	elif u == "VPA64ADDON.INI":
+		spec = ADDON_KEYS
+	var out := PackedStringArray()
+	for sk in spec:
+		out.append("[" + str(sk[0]) + "]")
+		for k in sk[1]:
+			var d := ""
+			var e: int = c.find_entry(str(sk[0]), str(k)) if c != null else -1
+			if e >= 0:
+				d = str(c.entries[e].def).strip_edges()
+			var lo := d.to_lower()
+			if lo in ["on", "yes", "true"]:
+				d = "Yes"
+			elif lo in ["off", "no", "false", ""] and not d.is_valid_int():
+				d = "No"
+			elif d.is_valid_int() and int(d) == 0:
+				d = "0000"
+			out.append(str(k) + " = " + d)
+	return out
+
+
+## 0.56: what the editor says about a file that does not exist yet
+static func new_file_note(fname: String) -> String:
+	var u := fname.to_upper()
+	if u.begins_with("VPA64CM") and u.ends_with(".INI"):
+		return L.t("%s gibt es noch nicht (VPA64 schreibt sie erst, wenn man in Umschalt-F11 / Configure speichert). Angezeigt sind die Vorgaben von VPA64 (alle Prüfungen an); Speichern legt die Datei an.",
+			"%s does not exist yet (VPA64 only writes it when you save in Shift-F11 / Configure). Shown are VPA64's defaults (all checks on); saving creates the file.") % fname
+	if u == "VPA64ADDON.INI":
+		return L.t("%s gibt es noch nicht (VPA64 schreibt sie nur beim Speichern der Zusätze in Umschalt-F11, bei planets.nu die Suite beim Holen). Angezeigt sind die Vorgaben (alles aus); Speichern legt die Datei an.",
+			"%s does not exist yet (VPA64 only writes it when the add-ons are saved in Shift-F11; for planets.nu the suite writes it when fetching). Shown are the defaults (all off); saving creates the file.") % fname
+	if u == "VPA64.INI":
+		return L.t("%s gibt es noch nicht – VPA64 legt sie nicht selbst an, es gelten die Vorgaben. Speichern legt die Datei mit den geänderten Einträgen an.",
+			"%s does not exist yet – VPA64 does not create it itself, the defaults apply. Saving creates the file with the changed entries.") % fname
+	return L.t("%s gibt es noch nicht – Speichern legt die Datei an.", "%s does not exist yet – saving creates it.") % fname
 
 
 ## Saves the file (only the changed lines).  Returns false on an error.
@@ -144,7 +214,15 @@ func save() -> bool:
 	if not sf.dirty:
 		_message(L.t("Nichts geändert.", "Nothing changed."), C_DIM)
 		return true
+	var was_new: bool = not sf.exists		# 0.56
 	if sf.save():
+		if was_new:
+			saved_once = true
+			_snapshot()
+			_refresh_values()
+			_update_title()
+			_message(L.t("Gespeichert – Datei angelegt.", "Saved – file created."), C_GREEN)
+			return true
 		saved_once = true
 		_snapshot()
 		_refresh_values()

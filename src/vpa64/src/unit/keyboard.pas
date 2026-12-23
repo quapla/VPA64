@@ -26,7 +26,7 @@ procedure StuffKey (k:word);    { put a key into the buffer (BIOS int 16h/05h) }
 
 Implementation
 
-uses ptccrt, Mouse, PortWin, SysUtils {$IFDEF WINDOWS}, Windows{$ENDIF};
+uses TPCompat, ptccrt, Mouse, PortWin, SysUtils {$IFDEF WINDOWS}, Windows{$ENDIF};   {4.1.73: TPCompat for EarlyLog}
 
 const BufSize = 64;
 var   LastRefresh : QWord = 0;
@@ -51,7 +51,7 @@ procedure Pump;
       if c=#0 then
       begin
         c:=ptccrt.ReadKey;
-        if c=#28 then
+        if (c=#28) or (c=#133) then           {4.1.75: F11 (#0#133) as well; Shift/Ctrl/Alt-F11 stay keys}
         begin                                  { 4.0a15: Alt+Enter = window / full screen }
           PortToggleFullScreen;
           Sleep(200);                          { the window reports the pointer at a new place: }
@@ -126,6 +126,7 @@ function KbdFlags : byte;
   end;
 
 Begin
+  EarlyLog('Keyboard');                  {4.1.73}
   Head:=0; Tail:=0;
   ptccrt.KeyMode:=kmGO32;
 End.

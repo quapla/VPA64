@@ -190,6 +190,19 @@ func put(section: String, key: String, val: String) -> bool:
 	return save()
 
 
+## 0.57: takes one line "key=..." out of a section
+func remove_key(section: String, key: String) -> bool:
+	var sec := ""
+	for i in lines.size():
+		var t := lines[i].strip_edges()
+		if _is_section(t):
+			sec = _section_name(t)
+		elif sec.to_lower() == section.to_lower() and _key_of(t).to_lower() == key.to_lower():
+			lines.remove_at(i)
+			return save()
+	return true
+
+
 ## takes a section out (its header and its keys; remarks above it stay)
 func remove_section(section: String) -> void:
 	var out := PackedStringArray()

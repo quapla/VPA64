@@ -88,7 +88,8 @@ uses    NuGame, {4.0a12}
 
 {$IFDEF VPACC}
      ,Hullfunc
-{$ENDIF};
+{$ENDIF}
+     ,PHDiplo {4.1.73};
 
 procedure CalcTaxes;
   var   p       : pptr;
@@ -510,7 +511,7 @@ begin
       _X0 := 640-10*8;
       i   := 999;
 
-      p := units * (100.0 - IIF(web and 1=0,MineDecayRate,WebMineDecayRate))/100.0;
+      p := units * (100.0 - IIF(web and 1=0,PlCfg(pMineDecayRate,MineDecayRate,owner),PlCfg(pWebMineDecayRate,WebMineDecayRate,owner)))/100.0;   {4.1.73: per player}
       decay_units := Trunc(p);
       target_units := longint(n) * longint(n);
       OutTextXY(MX0,128,'Decay : '+NStr0(units-decay_units));
@@ -817,6 +818,17 @@ procedure SetWarp;
     {MouseOn;}
   end;
 
+{4.1.78: own starbase at the planet shown; 4.1.79: every host}
+function NuBaseHere : boolean;
+  var b : bptr;
+  begin
+    NuBaseHere:=No;
+    if ltype<>LockP then Exit;
+    if ((lock and LockLo)<1) or ((lock and LockLo)>NUM_PLANETS) then Exit;
+    b:=TTurn^.data^.base[lock and LockLo];
+    if b<>nil then NuBaseHere:=(b^.owner=player);
+  end;
+
 procedure SetFCode (p_s:xtype; rnd:boolean);
   var   s,s0    : string[3];
         ls      : byte absolute s;
@@ -838,6 +850,8 @@ procedure SetFCode (p_s:xtype; rnd:boolean);
       MouseDisabled:=True;
       {Clear(MX0+7*8,l0,639,l0+7);}
       s:=GetStr(MX0+7*8,l0,3);
+      if (s='?') and (GetStrKey=13) then     {4.1.73: list of the special codes}
+        s:=FCPick(p_s=Sh,(p_s=Pl) and ((lbase<>nil) or NuBaseHere),s0);
       MouseDisabled:=False;
       {MouseOn;}
     end
@@ -873,6 +887,7 @@ procedure SetFCode (p_s:xtype; rnd:boolean);
       end;
     end
     else s:=s0;
+    if (not rnd) and (s<>s0) then FCRegWarning(s);   {4.1.73: registered-only code, player not registered}
     Move(s[1],rs,3);
     Clear(MX0+7*8,l0,639,l0+7);
     WriteFCode(MX0+7*8,l0,IIF(p_s=Sh,cSInfo,cPInfo),rs);
@@ -2369,6 +2384,8 @@ procedure Shipment (var a : SArray; x1,x2,xa,y:int; c2,lr:byte; xt:xtype; chgbur
         cargo0  : int;
         s       : string[5];
         allowss : boolean;
+        own     : boolean;                       {4.1.81}
+        un      : array [2..7] of int;
   procedure PutNum (x,y:int; c:byte; n:int);
     var s       : string[5];
     begin
@@ -2472,13 +2489,18 @@ procedure Shipment (var a : SArray; x1,x2,xa,y:int; c2,lr:byte; xt:xtype; chgbur
 	end;
 
     repeat
-      if ((i=6) and showpop) then begin
-        if (lr=2) then
-          WriteMaxPop(CY0+72,a[2,6])
-        else
-          WriteMaxPop(CY0+72,-a[3,6]);
-      end else
-        Clear(MX0,CY0+72,639,CY0+72+7);
+      Clear(MX0,CY0+72,639,CY0+72+15);                       {4.1.81}
+      if showpop and (lplan<>nil) then
+      begin
+        own:=(lplan^.owner=player) and (lplan^.when=today);
+        for k:=2 to 7 do if own then un[k]:=-a[3,k] else un[k]:=a[2,k];   { what comes down to the planet }
+        if (i=6) or ((i=5) and (own or (lplan^.owner=0))) then
+        begin
+          WriteMaxPop(CY0+72,un[6],un[5],un[7]);
+          WriteDiskFood(CY0+78,un[6],un[5],un[7]);
+        end
+        else if i in [2,3,4,7] then WriteBaseNeed(CY0+76,un[2],un[3],un[4],long(un[5])+un[7]);
+      end;
       PutNum(xx,yy,IIF(lr=1,cSInfo,c2),a[lr,i]);
       SetColor(Yellow);
       Line(xx,yy+7,xx+39,yy+7);
@@ -2858,7 +2880,7 @@ procedure UpgradeBaseTech;                                      { M.O.T.}
     Move(b.El,lvl0,SizeOf(TLArr));
     if TrueHullByRace then myrace:=Race[lbase^.owner]
                       else myrace:=lbase^.owner;
-    for x:=1 to 20 do
+    for x:=1 to MAX_RH do                {4.1.74: was 20}
       if lbase^.HH[x]-b.HH[x]>0 then lvl0[_Hl]:=Max(lvl0[_Hl],Hulls[RaceHull[myrace,x]].tech);
     for x:=1 to 10 do
       if lbase^.EE[x]-b.EE[x]>0 then lvl0[_El]:=Max(lvl0[_El],Engines[x].tech);
@@ -3256,6 +3278,8 @@ var   n,n0,i,l1,l2,x,y : int;
    d,mind              : longint;
 begin
    n:=lock and LockLo;
+   if ((lock and LockHi)=LockS) and (lship=nil) then Exit;   {4.1.80: no data of the object}
+   if ((lock and LockHi)=LockP) and (lplan=nil) then Exit;
    if (lock and LockS)=LockS then begin
       l1:=LockSkipS;
       l2:=LockS;

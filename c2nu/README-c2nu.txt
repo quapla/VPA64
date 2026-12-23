@@ -1,8 +1,82 @@
 German version: LIESMICH-c2nu.txt
 
-c2nu.pl 0.4.39 and c2connect.pl 0.3.7-vpa64.3 for VPA64
+c2nu.pl 0.4.44 and c2connect.pl 0.3.7-vpa64.3 for VPA64
 =======================================================
-As of: 20.12.2026
+As of: 23.12.2026
+
+New in c2nu.pl 0.4.44
+---------------------
+- Tow mission with megacredits for a planet (or jettisoned), set in the web
+  client: the MC went out as 0. Now they stay in the order, also when cargo,
+  towed ship or mission are changed in VPA64. VPA64 cannot show them while
+  towing; maketurn says "Ship N: X megacredits set for transfer in the web
+  client are kept". If the ship gets another transfer target in VPA64, the MC
+  stay on board (WARNING).
+- All fields of the web client which VPA64 does not know are sent now, with the
+  value of the fetched turn: ship PodHullId, PodCargo; planet PodHullId,
+  PodCargo, PodSpeed, NativeClans, TargetX, TargetY, DevelopmentLevel; starbase
+  Mission1Target. A field missing in the fetched turn is left out, as before.
+  If the starbase mission 12 (send fighters) is newly set, target 0 (all
+  receivers) goes out, as in the web client.
+
+New in c2nu.pl 0.4.43
+---------------------
+- Everything goes to planets.nu encrypted (https, port 443); the certificate and
+  the server name are checked. "--api=NAME" and the stored "api=api.planets.nu"
+  now mean https. Not encrypted only on request: --api=http://NAME or
+  --api=NAME:PORT (own tests, "serve"). This needs the Perl modules
+  IO::Socket::SSL, Net::SSLeay and Mozilla::CA; the Perl of the suite has them.
+  Without them there is an error message - c2nu never falls back to http.
+- Time limits: 15 s for the connection, 30 s without data from the server
+  (before, c2nu waited forever).
+- Without a valid answer (HTTP error, no JSON, success=false) info, activity,
+  list, query, login, players and fetching end with one line "ERROR: ..." and
+  an exit code that is not 0. An existing c2rst.txt then stays as it is.
+- Transfer ship -> ship: the ship's order was incomplete (receiver, target,
+  warp, mission, fcode were missing), the supplies were wrong. Megacredits for
+  a ship set in the web client went out as jettison. Both fixed.
+- If a value for an order is missing, maketurn stops with "ERROR: ..." and
+  sends nothing (before, a shortened order was sent).
+- Umlauts in ship names and fcodes as well as + and % arrive correctly; "=" and
+  "&" in ship names as in the web client.
+- --backups=0/1 (as in the help) now works like --backup=0/1.
+
+New in c2nu.pl 0.4.42
+---------------------
+- VPA64NU.INI [RACEHULLS]: only the hulls each race can build in this game
+  (basehulls + ship list settings, as the planets.nu client; own race:
+  rst.racehulls). Campaign/preset lists: for the other races all hulls of the
+  race, as before. NuIniFormat stays 32.
+
+New in c2nu.pl 0.4.41
+---------------------
+- For VPA64 4.1.75: hullspec.dat has 255 records (was 232) - room for new
+  planets.nu hull types; a hull that would need a slot above 255 gets
+  "WARNING: no free hull slot for hull N (...); VPA64 handles 255 hull
+  types" and cannot be shown or built in VPA64.
+- Up to 255 buildable hulls of your race (0.4.40: 48): [TRUEHULL], the
+  storage in VPA64BASEn.INI [HULLNOW]/[HULLOLD] (places 21..255) and the
+  build orders. More than 255: WARNING, the rest is cut off (HullsCut).
+  NuIniFormat stays 32.
+- VPA64 4.1.74 reads only the first 48 places of these files; with more than
+  48 hulls use VPA64 4.1.75.
+
+New in c2nu.pl 0.4.40
+---------------------
+- planets.nu races may build more than 20 hulls (e.g. campaign games).
+  For VPA64 4.1.74 c2nu now handles up to 48 (0.4.41: 255) buildable hulls of your race:
+  VPA64NU.INI gets the section [TRUEHULL] ("race = place,place,...", the
+  places in HULLSPEC.DAT, up to 48) and in [GAME] HullSlots and HullsCut.
+  TRUEHULL.DAT and BDATA keep their 20 places (classic format).
+- The storage of the hull places 21..48 of every starbase goes to
+  VPA64BASEn.INI, [HULLNOW] (as ordered) and [HULLOLD] (at the beginning of
+  the turn), "planet=hulls of the places 21,22,...". When sending, stored
+  hulls and build orders of the places 21..48 go to planets.nu as well.
+- More than 48 (0.4.41: 255) hulls: "WARNING: planets.nu lists N hulls your race can
+  build - VPA64 handles only the first 48"; the rest is cut off (build those
+  in the planets.nu client). VPA64 4.1.74 warns at the start as well.
+- Do not play a planets.nu game with more than 20 hulls with a VPA64 older
+  than 4.1.74 after using 4.1.74.
 
 New in c2connect.pl 0.3.7-vpa64.3
 ---------------------------------

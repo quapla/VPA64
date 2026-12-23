@@ -1,11 +1,11 @@
 German version: LIESMICH.txt
 
-VPA64 Suite - window suite 0.43 (Godot 4.3)
+VPA64 Suite - window suite 0.60 (Godot 4.3)
 ===========================================
 
 The same suite as vpa64suite.exe, as a window program. It reads and writes
 the same VPA64SUITE.INI (single lines only) and calls the same programs
-(perl + c2nu.pl/c2connect.pl, VPA64, Randgen64, Randmax64).
+(perl + c2nu.pl/c2connect.pl, VPA64).
 
 Building
 --------
@@ -22,7 +22,7 @@ Layout
 ------
 scripts/lang.gd            autoload L: L.t("german","english")
 scripts/suite.gd           autoload Suite: INI, games, paths, status, host time,
-                           backup (ZIP), randmax.ini template
+                           backup (ZIP), 
 scripts/ini_doc.gd         INI read/changed line by line (like PutStr)
 scripts/runner.gd          starts a program in a folder, in a thread of its own:
                            Perl scripts through run_in.pl (in the user folder),

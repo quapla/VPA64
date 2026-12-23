@@ -78,7 +78,7 @@ procedure ResumeScreenLock (n:longint);
 
 Implementation
 
-uses SysUtils, ptcgraph, ptc, ptcwrapper, Keyboard;
+uses TPCompat, SysUtils, ptcgraph, ptc, ptcwrapper, Keyboard;   {4.1.73: TPCompat for EarlyLog}
 
 type  TProc = procedure;
 
@@ -319,6 +319,7 @@ procedure SaveMouseStatus;      begin end;
 procedure RestoreMouseStatus;   begin end;
 
 Begin
+  EarlyLog('Mouse');                     {4.1.73}
   FillChar(HandlerTable,SizeOf(HandlerTable),0);
   HandlerBusy:=False;
   LastButtons:=0;

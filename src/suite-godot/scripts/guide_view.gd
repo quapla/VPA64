@@ -378,9 +378,9 @@ func _update_texts() -> void:
 
 func _guide_is_german() -> bool:
 	var f: String = _path.get_file().to_upper()
-	if f.begins_with("LIESMICH") or f.ends_with("_DE.MD") or f.ends_with(".DE.MD"):
+	if f.begins_with("LIESMICH") or f.begins_with("TIPPS") or f.ends_with("_DE.MD") or f.ends_with(".DE.MD"):
 		return true
-	if f.begins_with("README") or f.ends_with("_EN.MD") or f.ends_with(".EN.MD"):
+	if f.begins_with("README") or f.begins_with("TIPS") or f.ends_with("_EN.MD") or f.ends_with(".EN.MD"):
 		return false
 	return not _is_en()
 

@@ -1,11 +1,11 @@
 English version: README.txt
 
-VPA64 Suite - Fenster-Suite 0.43 (Godot 4.3)
+VPA64 Suite - Fenster-Suite 0.60 (Godot 4.3)
 ============================================
 
 Dieselbe Suite wie vpa64suite.exe, als Fenster-Programm. Sie liest und
 schreibt dieselbe VPA64SUITE.INI (nur einzelne Zeilen) und ruft dieselben
-Programme auf (perl + c2nu.pl/c2connect.pl, VPA64, Randgen64, Randmax64).
+Programme auf (perl + c2nu.pl/c2connect.pl, VPA64).
 
 Bauen
 -----
@@ -21,7 +21,7 @@ Aufbau
 ------
 scripts/lang.gd            Autoload L: L.t("deutsch","english")
 scripts/suite.gd           Autoload Suite: INI, Spiele, Pfade, Status, Hostzeit,
-                           Sicherung (ZIP), randmax.ini-Vorlage
+                           Sicherung (ZIP), 
 scripts/ini_doc.gd         INI zeilenweise lesen/aendern (wie PutStr)
 scripts/runner.gd          Programm in einem Ordner starten, in eigenem Thread:
                            Perl-Skripte ueber run_in.pl (im Benutzerordner),

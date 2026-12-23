@@ -24,14 +24,14 @@ uses TPCompat,	NuGame,AuxF,StrF,Mouse,Keyboard,ptcgraph,Screen,VPAData,Messages,
 
 const	CreatedNewBase	: boolean = No;
 
-const   KnownTagN	= 24;   {4.1.71: REPR}
+const   KnownTagN	= 25;   {4.1.71: REPR; 4.1.74: HULX}
 	KnownTag	: array [-3..KnownTagN] of long =
 			( T_TAG,V_TAG,IM_TAG,MO_TAG, { -3..0 are not rewritten }
 			  P_TAG,B_TAG,S_TAG,M_TAG,
 			  I_TAG,U_TAG,W_TAG,E_TAG,N_TAG,XY_TAG,
 			  A_TAG,OM_TAG,PP_TAG,VE_TAG,
 			  PH_TAG,PW_TAG,SC_TAG,RE_TAG,
-        SEXP_TAG,PEXP_TAG,BQ_TAG,NS_TAG,FL_TAG,RP_TAG );   {4.1.66: NUSC, FILE; 4.1.71: REPR}
+        SEXP_TAG,PEXP_TAG,BQ_TAG,NS_TAG,FL_TAG,RP_TAG,HX_TAG );   {4.1.74: HULX}   {4.1.66: NUSC, FILE; 4.1.71: REPR}
 
 procedure SaveData;
   var	tb		: TBlock;
@@ -42,6 +42,9 @@ procedure SaveData;
 	m		: Msg;
 	fnm		: string;       {4.1.66}
 	a		: array [1..2,1..10] of byte absolute m;
+	ob		: OldBRec;	{4.1.74}
+	hn		: int;
+	hm,hk		: int;		{4.1.75: highest hull place in use}
   begin
     if ResMem=nil then RunError(251);
     if TEnd^.fpos=0 then
@@ -151,16 +154,39 @@ procedure SaveData;
       if bn>0 then
       begin
 	b.tag:=B_TAG;
-	b.size:=long(bn)*(SizeOf(BRec)+2);
+	b.size:=long(bn)*(OldBRecSize+2);	{4.1.74: the layout of 4.1.73 (20 hull places), readable by older versions}
 	b.number:=bn;
 	BlockWrite(f,b,SizeOf(b));
 	for i:=1 to NUM_PLANETS do
 	  if base[i]<>nil then
 	  begin
 	    BlockWrite(f,i,2);
-	    BlockWrite(f,base[i]^,SizeOf(BRec));
+	    BaseToOld(base[i]^,ob);
+	    BlockWrite(f,ob,OldBRecSize);
 	  end;
 	if IOResult<>0 then RunError(252);
+	hn:=0; hm:=20;				{4.1.74: hull places 21..MAX_RH in a block of their own}
+	for i:=1 to NUM_PLANETS do
+	  if (base[i]<>nil) and BaseHas48(base[i]^) then
+	  begin
+	    inc(hn);
+	    for hk:=MAX_RH downto 21 do		{4.1.75: only the places 21..hm, hm = highest place in use}
+	      if base[i]^.HH[hk]<>0 then begin if hk>hm then hm:=hk; Break end;
+	  end;
+	if hn>0 then
+	begin
+	  b.tag:=HX_TAG;
+	  b.size:=long(hn)*(2+(hm-20)*2);	{4.1.75: was MAX_RH-20 (28) places; 4.1.74 reads 21..48 of any size}
+	  b.number:=hn;
+	  BlockWrite(f,b,SizeOf(b));
+	  for i:=1 to NUM_PLANETS do
+	    if (base[i]<>nil) and BaseHas48(base[i]^) then
+	    begin
+	      BlockWrite(f,i,2);
+	      BlockWrite(f,base[i]^.HH[21],(hm-20)*2);	{4.1.75}
+	    end;
+	  if IOResult<>0 then RunError(252);
+	end;
       end;
 
       if sn>0 then
@@ -655,8 +681,10 @@ procedure SaveAll;
       or TaskChg
 {$ENDIF}
       ) then begin
+        MassSwap;                 {4.1.84}
         if DataChg then SaveGameData;
         SaveData;
+        MassSwap;
         StoreWinPlanMess;
 {$IFDEF TASKS}
         if TaskChg then SaveTasks;

@@ -16,12 +16,14 @@ extends RefCounted
 
 signal finished(code: int, output: String)
 
+const TIMED_OUT := 253   ## 0.58: ended because of limit_s
 const QUICK_END := 254   ## interactive program ended within 6 s (Windows)
 
 var _thread: Thread
 var running: bool = false
 var started_ms: int = 0
 var shown_line: String = ""        ## the command line as shown in the log
+var limit_s: int = 0               ## 0.58: Perl scripts only: end the program after so many seconds (0 = never)
 var _flag: String = ""             ## interactive: written after 6 s (see _work)
 
 
@@ -62,8 +64,8 @@ func _work(workdir: String, exe: String, args: PackedStringArray, interactive: b
 	var code := -1
 	var is_perl := exe.get_file().to_lower().begins_with("perl") and args.size() > 0 and args[0].to_lower().ends_with(".pl")
 	if is_perl:
-		var helper := _helper("run_in.pl", "# VPA64 Suite: run a Perl script in a folder\nchdir(shift) or die(\"no folder\\n\");\nmy $r = system($^X, @ARGV);\nexit($r == -1 ? 255 : $? >> 8);\n")
-		var pargs := PackedStringArray([helper, workdir])
+		var helper := _helper("run_in.pl", "# VPA64 Suite: run a Perl script in a folder\nchdir(shift) or die(\"no folder\\n\");\nmy $lim = shift;\nif (!$lim) { my $r = system($^X, @ARGV); exit($r == -1 ? 255 : $? >> 8); }\n# 0.58: with a time limit (1 = WNOHANG)\nmy $pid;\nif ($^O eq 'MSWin32') { $pid = system(1, $^X, @ARGV); }\nelse { $pid = fork(); if (defined $pid && !$pid) { exec($^X, @ARGV); exit 255; } }\nexit 255 unless $pid && $pid > 0;\nmy $end = time + $lim;\nwhile (1) {\n  my $w = waitpid($pid, 1);\n  exit($? >> 8) if $w == $pid;\n  exit 255 if $w == -1;\n  if (time > $end) { kill 9, $pid; waitpid($pid, 0); print \"ERROR: no answer within $lim s\\n\"; exit 253; }\n  select(undef, undef, undef, 0.05);\n}\n")
+		var pargs := PackedStringArray([helper, workdir, str(limit_s)])
 		pargs.append_array(args)
 		code = OS.execute(exe, pargs, output, true, false)
 	elif OS.get_name() == "Windows":

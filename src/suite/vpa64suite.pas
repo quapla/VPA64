@@ -9,7 +9,7 @@ program VPA64Suite;
     planets.nu        (through c2nu.pl)
     PlanetsCentral    (through c2connect.pl)
     result files      (RST from an inbox folder, TRN to an outbox folder)
-  with VPA64 as the client and Randmax64 as an optional step before playing.
+  with VPA64 as the client.
 
   Everything is configured in VPA64SUITE.INI next to the program.
   Start with /DRY to see the commands without running them. }
@@ -19,21 +19,17 @@ program VPA64Suite;
 uses {$ifdef windows}Windows, ShellApi,{$endif} SysUtils, StrUtils, Classes, IniFiles, DateUtils, zipper, Process, SuiteLang, SuiteView, SuiteEdit, SuiteCon;
 
 const
-  SuiteVersion = '0.41';
+  SuiteVersion = '0.46';            { 0.46: without Randmax64/Randgen64 - VPA64 sets the planets itself (Alt-R) }
   IniName      = 'VPA64SUITE.INI';
 
 type
   TGame = record
     Dir, Title, Host, HostId : string;
     Player  : integer;
-    Randmax : boolean;
-    RandmaxOptions : string;
     HostDays, HostTime : string;
     Status  : string;
     Inbox, RstFile, Outbox : string;
     NextHostAt : string;
-    Randgen : boolean;        { 0.7: Randgen64 runs before every Randmax64 }
-    RandgenOptions : string;      { 0.6: next host run as the server reported it at the last fetch }
   end;
 
 var
@@ -43,7 +39,7 @@ var
   LastPlayOk : boolean = False;  { 0.11: VPA64 ended without an error }
   QuitAll : boolean = False;     { 0.8: [Q] in a game menu ends the program }
   { [Global] }
-  Perl, C2nu, C2connect, Vpa64, Randmax64, Randgen64, Editor, GamesDir, VpaOptions : string;
+  Perl, C2nu, C2connect, Vpa64, Editor, GamesDir, VpaOptions : string;
   OldGamesDir : string;                 { 0.39: where [A] puts the final ZIP, '' = <GamesDir>\old games }
   BackupBeforeFetch, BackupKeyFiles : boolean;
   Count   : integer;
@@ -55,6 +51,7 @@ var
   SrvMsgNoted  : array [1..200] of int64;
   SrvNoted     : array [1..200] of integer;    { turn the user has been told about }
   SrvText      : array [1..200] of string;     { e.g. "On Ready" }
+  SrvErr       : array [1..200] of string;     { 0.44: why the last question got no answer; empty = fine }
 
 { ------------------------------------------------------------------ helpers }
 
@@ -153,22 +150,28 @@ procedure RestoreConsole;
 
 { 0.15: like Ask, but gives up after "secs" seconds without a key (timedOut).
   Only on a real console; with redirected input it simply waits like Ask. }
+{ 0.42: energy saving - the wait is measured by the wall clock and done in
+  steps of at most 5 s.  A relative wait of Windows does not run on while the
+  PC sleeps, so after waking up the due check would come late; now it comes
+  within 5 s.  Nothing here wakes Windows up (no waitable/wake timers). }
 function AskTimed (const prompt:string; secs:integer; out timedOut:boolean) : string;
 {$ifdef windows}
   var h    : THandle;
       mode, n : DWORD;
       rec  : TInputRecord;
-      stop : QWord;
+      stop : TDateTime;
       left : Int64;
   begin
     timedOut:=False;
     h:=GetStdHandle(STD_INPUT_HANDLE);
     if (secs<=0) or not GetConsoleMode(h,mode) then begin AskTimed:=Ask(prompt); Exit end;
     Write(prompt);
-    stop:=GetTickCount64+QWord(secs)*1000;
+    stop:=IncSecond(Now,secs);
     repeat
-      left:=Int64(stop)-Int64(GetTickCount64);
+      left:=MilliSecondsBetween(stop,Now);
+      if Now>=stop then left:=0;
       if left<=0 then begin timedOut:=True; AskTimed:=''; WriteLn; Exit end;
+      if left>5000 then left:=5000;
       if WaitForSingleObject(h,DWORD(left))=WAIT_OBJECT_0 then
       begin
         n:=0;
@@ -341,8 +344,6 @@ procedure LoadGlobal;
     C2nu      :=Ini.ReadString('Global','C2nu','c2nu\c2nu.pl');
     C2connect :=Ini.ReadString('Global','C2connect','c2nu\c2connect.pl');
     Vpa64     :=Ini.ReadString('Global','Vpa64','vpa64\vpa64.exe');
-    Randmax64 :=Ini.ReadString('Global','Randmax64','randmax64\randmax64.exe');
-    Randgen64 :=Ini.ReadString('Global','Randgen64','randgen64\randgen64.exe');
     Editor    :=Ini.ReadString('Global','Editor','notepad.exe');
     GamesDir  :=Ini.ReadString('Global','GamesDir','games');
     OldGamesDir:=Ini.ReadString('Global','OldGamesDir','');
@@ -363,8 +364,6 @@ procedure SaveGlobalDefaults;
     PutStr('Global','C2nu',C2nu);
     PutStr('Global','C2connect',C2connect);
     PutStr('Global','Vpa64',Vpa64);
-    PutStr('Global','Randmax64',Randmax64);
-    PutStr('Global','Randgen64',Randgen64);
     PutStr('Global','Editor',Editor);
     PutStr('Global','GamesDir',GamesDir);
     PutStr('Global','VpaOptions',VpaOptions);
@@ -382,8 +381,6 @@ procedure LoadGame (n:integer; out g:TGame);
     g.Host    :=UpperCase(Ini.ReadString(s,'Host','NU'));
     g.HostId  :=Ini.ReadString(s,'HostId','');
     g.Player  :=Ini.ReadInteger(s,'Player',1);
-    g.Randmax :=Ini.ReadBool(s,'Randmax',False);
-    g.RandmaxOptions:=Ini.ReadString(s,'RandmaxOptions','');
     g.HostDays:=Ini.ReadString(s,'HostDays','');
     g.HostTime:=Ini.ReadString(s,'HostTime','');
     g.Status  :=Ini.ReadString(s,'Status','neu');
@@ -391,8 +388,6 @@ procedure LoadGame (n:integer; out g:TGame);
     g.RstFile :=Ini.ReadString(s,'RstFile','');
     g.Outbox  :=Ini.ReadString(s,'Outbox','');
     g.NextHostAt:=Ini.ReadString(s,'NextHost','');
-    g.Randgen :=Ini.ReadBool(s,'Randgen',True);
-    g.RandgenOptions:=Ini.ReadString(s,'RandgenOptions','-d21');
   end;
 
 procedure SaveGame (n:integer; const g:TGame);
@@ -404,10 +399,6 @@ procedure SaveGame (n:integer; const g:TGame);
     PutStr(s,'Host',g.Host);
     PutStr(s,'HostId',g.HostId);
     PutInt(s,'Player',g.Player);
-    PutBool(s,'Randmax',g.Randmax);
-    PutStr(s,'RandmaxOptions',g.RandmaxOptions);
-    PutBool(s,'Randgen',g.Randgen);
-    PutStr(s,'RandgenOptions',g.RandgenOptions);
     PutStr(s,'HostDays',g.HostDays);
     PutStr(s,'HostTime',g.HostTime);
     PutStr(s,'Status',g.Status);
@@ -612,6 +603,83 @@ function Run (const workdir, exe:string; const args:array of string) : integer;
     end;
   end;
 
+{ 0.42: VPA64 is started like Run (same console, the suite waits), but the
+  suite watches meanwhile how long VPA64 needs for a sign of life (start
+  delay): VPA64CON.LOG is created by VPA64 at once (empty); its first line or
+  VPA64START.LOG (VPA64's first start phase) counts as the first output.
+  After 10 s without output a note is written into the console; the time is
+  told after VPA64 ended when it was more than 5 s.  Nothing here waits for
+  the program to become idle - the suite only polls two files. }
+function FileSizeOf (const fn:string) : Int64;
+  var sr : TSearchRec;
+  begin
+    FileSizeOf:=-1;
+    if FindFirst(fn,faAnyFile,sr)=0 then begin FileSizeOf:=sr.Size; FindClose(sr) end;
+  end;
+
+function RunVpa (const workdir, exe:string; const args:array of string) : integer;
+  var pr : TProcess;
+      line, con, slog : string;
+      i : integer;
+      t0 : QWord;
+      el, created, first : Int64;
+      warned : boolean;
+  begin
+    line:=exe;
+    for i:=0 to High(args) do line:=line+' '+args[i];
+    WriteLn('> [',workdir,'] ',line);
+    RunVpa:=0;
+    if DryRun then Exit;
+    con:=IncludeTrailingPathDelimiter(workdir)+'VPA64CON.LOG';
+    slog:=IncludeTrailingPathDelimiter(workdir)+'VPA64START.LOG';
+    DeleteFile(con);
+    DeleteFile(slog);
+    WriteLn(T('VPA64 wird gestartet ...','starting VPA64 ...'));
+    created:=-1; first:=-1; warned:=False;
+    pr:=TProcess.Create(nil);
+    try
+      try
+        pr.Executable:=exe;
+        for i:=0 to High(args) do pr.Parameters.Add(args[i]);
+        pr.CurrentDirectory:=workdir;
+        pr.Options:=[];                  { same console, no pipes: VPA64 owns the window }
+        t0:=GetTickCount64;
+        pr.Execute;
+        while pr.Running do
+        begin
+          Sleep(250);
+          if first>=0 then Continue;
+          el:=Int64(GetTickCount64-t0) div 1000;
+          if (created<0) and FileExists(con) then created:=el;
+          if FileExists(slog) or (FileSizeOf(con)>0) then first:=el
+          else if (el>=10) and not warned then
+          begin
+            warned:=True;
+            WriteLn(T('Windows/Virenscanner prueft das Programm noch ... (Klick ins Fenster kann helfen)',
+                      'Windows/virus scanner is still checking the program ... (clicking into the window may help)'));
+          end;
+        end;
+        RunVpa:=pr.ExitStatus;
+        if first>5 then
+        begin
+          Write(T('VPA64 brauchte ','VPA64 took '),first,T(' s bis zur ersten Ausgabe',' s until first output'));
+          if (created>=0) and (first-created>5) then
+            Write(T(' (das Programm lief schon nach ',' (the program was already running after '),created,' s)');
+          WriteLn('.');
+        end;
+      except
+        on e:Exception do
+        begin
+          WriteLn(T('FEHLER: ','ERROR: '),exe,T(' laesst sich nicht starten (',' cannot be started ('),e.Message,')');
+          RunVpa:=-1;
+        end;
+      end;
+    finally
+      pr.Free;
+      RestoreConsole;
+    end;
+  end;
+
 { ------------------------------------------------------------------ actions }
 
 { zip of the game directory (without ARCH) into <game>\ARCH }
@@ -777,111 +845,6 @@ function Fetch (n:integer; var g:TGame) : boolean;
     Fetch:=True;
   end;
 
-{ 0.17: a game without randmax.ini gets the template of the distribution
-  (randmax.ini.beispiel next to randmax64.exe) before Randgen64 runs for the
-  first time - Randgen64 then keeps its first and third section.  The lines
-  for the Federation and the Cyborg are switched on by the race of the game.
-  An existing randmax.ini is never touched. }
-procedure InitRandmaxIni (const g:TGame);
-  var dst, src : string;
-      L : TStringList;
-      f : TIniFile;
-      race, i : integer;
-      t : string;
-  begin
-    dst:=IncludeTrailingPathDelimiter(GamePath(g))+'randmax.ini';
-    if FileExists(dst) then Exit;
-    src:=ExtractFilePath(AbsPath(Randmax64))+'randmax.ini.beispiel';
-    if IsEN and FileExists(ExtractFilePath(AbsPath(Randmax64))+'randmax.ini.example') then
-      src:=ExtractFilePath(AbsPath(Randmax64))+'randmax.ini.example';       { 0.31 }
-    if not FileExists(src) then Exit;
-    WriteLn(SuiteLang.T('Lege randmax.ini aus der Vorlage an (','Creating randmax.ini from the template ('),src,').');
-    if DryRun then Exit;
-    race:=0;
-    if FileExists(IncludeTrailingPathDelimiter(GamePath(g))+'VPA64NU.INI') then
-    begin
-      f:=TIniFile.Create(IncludeTrailingPathDelimiter(GamePath(g))+'VPA64NU.INI');
-      try race:=f.ReadInteger('GAME','Race',0); finally f.Free end;
-    end;
-    L:=TStringList.Create;
-    try
-      try
-        L.LoadFromFile(src);
-        for i:=0 to L.Count-1 do
-        begin
-          t:=L[i];
-          if (race=1) and ((Copy(t,1,9)='# ctr 200') or (Copy(t,1,9)='# ntr 200')) then L[i]:=Copy(t,3,Length(t));
-          if (race=6) and (Copy(t,1,5)='# bag') then L[i]:=Copy(t,3,Length(t));
-          if (race=6) and (Copy(t,1,7)='mnt 100') then L[i]:='mnt 20     # Cyborg: Hoechststeuer Eingeborene 20 %';
-        end;
-        L.SaveToFile(dst);
-        if race=1 then WriteLn(SuiteLang.T('  Foederation: ctr 200 und ntr 200 eingeschaltet.','  Federation: ctr 200 and ntr 200 switched on.'));
-        if race=6 then WriteLn(SuiteLang.T('  Cyborg: mnt 20 und bag eingeschaltet.','  Cyborg: mnt 20 and bag switched on.'));
-      except
-        on e:Exception do WriteLn(SuiteLang.T('  FEHLER: ','  ERROR: '),e.Message);
-      end;
-    finally
-      L.Free;
-    end;
-  end;
-
-procedure RunRandmax (const g:TGame);
-  var args : array of string;
-      opt  : TStringList;
-      i, rc : integer;
-      hasS : boolean;
-  begin
-    opt:=TStringList.Create;
-    try
-      opt.Delimiter:=' ';
-      { 0.7: Randgen64 first - it brings the planet lines of randmax.ini up to date }
-      if g.Randgen then
-      begin
-        if not FileExists(ExePath(Randgen64)) and not DryRun then
-          WriteLn(T('Randgen64 nicht gefunden (','Randgen64 not found ('),ExePath(Randgen64),T(') - Randmax64 laeuft ohne.',') - Randmax64 runs without it.'))
-        else begin
-          InitRandmaxIni(g);                 { 0.17 }
-          opt.DelimitedText:=g.RandgenOptions;
-          { 0.17: the computed value for the safetax limit unless the game names its own }
-          hasS:=False;
-          for i:=0 to opt.Count-1 do
-            if (Length(opt[i])>=2) and (opt[i][1] in ['-','/']) and (opt[i][2] in ['s','S']) then hasS:=True;
-          if not hasS then opt.Add('-s5');
-          SetLength(args,opt.Count+2);
-          args[0]:=GamePath(g);
-          args[1]:='-p'+IntToStr(g.Player);
-          for i:=0 to opt.Count-1 do args[i+2]:=opt[i];
-          rc:=Run(ExtractFilePath(AbsPath(Randgen64)),AbsPath(Randgen64),args);
-          if rc<>0 then
-          begin
-            WriteLn(T('Randgen64 fehlgeschlagen (Code ','Randgen64 failed (code '),rc,T(') - Randmax64 wird nicht gestartet.',') - Randmax64 is not started.'));
-            Exit;
-          end;
-        end;
-      end;
-      opt.Clear;
-      opt.DelimitedText:=g.RandmaxOptions;
-      { 0.18: always for the own player only.  The planet file of a planets.nu
-        game also holds planets of others that were merely seen; without -p
-        Randmax worked on those too and ended with runtime error 207. }
-      hasS:=False;
-      for i:=0 to opt.Count-1 do
-        if (Length(opt[i])>=2) and (opt[i][1] in ['-','/']) and (opt[i][2] in ['p','P']) then hasS:=True;
-      if not hasS then opt.Insert(0,'-p'+IntToStr(g.Player));
-      SetLength(args,opt.Count+1);
-      for i:=0 to opt.Count-1 do args[i]:=opt[i];
-      args[opt.Count]:=GamePath(g);
-      rc:=Run(ExtractFilePath(AbsPath(Randmax64)),AbsPath(Randmax64),args);
-      if rc<>0 then
-      begin
-        WriteLn;
-        WriteLn(T('FEHLER: Randmax64 ist mit Code ','ERROR: Randmax64 stopped with code '),rc,T(' abgebrochen - die Planeten wurden NICHT bearbeitet.',' - the planets were NOT changed.'));
-      end;
-    finally
-      opt.Free;
-    end;
-  end;
-
 { 0.13: VPA64NU.INI of a planets.nu game is written by c2nu.pl when the turn is
   fetched.  After an update of VPA64 and c2nu.pl an older file lacks what the
   new version needs (the star map since VPA64 4.1.1).  c2nu.pl 0.4.16 can write
@@ -926,6 +889,52 @@ function WasReady (const g:TGame) : boolean;
     WasReady:=(g.Status='fertig') or (g.Status='hostlauf') or (g.Status='geaendert-fertig');
   end;
 
+function LocalTurn (const g:TGame) : integer; forward;
+
+{ 0.45: "info --brief" also says which players are marked done.  When the own
+  turn lies on planets.nu as done, it counts as done here too - also when it
+  was marked in the browser or fetched again since.  Never the other way round.
+  True = the server has the turn of this folder as done. }
+function SyncReady (n:integer; var g:TGame; const info:string) : boolean;
+  var L    : TStringList;
+      i, turn : integer;
+      line, mine : string;
+      ready : boolean;
+  begin
+    SyncReady:=False;
+    turn:=0; ready:=False;
+    mine:='info.ready.'+IntToStr(g.Player)+'=';
+    L:=TStringList.Create;
+    try
+      L.Text:=info;
+      for i:=0 to L.Count-1 do
+      begin
+        line:=Trim(L[i]);
+        if Copy(line,1,10)='info.turn=' then turn:=StrToIntDef(Copy(line,11,20),0)
+        else if Copy(line,1,Length(mine))=mine then ready:=Copy(line,Length(mine)+1,5)='1';
+      end;
+    finally
+      L.Free;
+    end;
+    if not ready or (turn<=0) or (turn<>LocalTurn(g)) then Exit;
+    if not WasReady(g) then
+      if g.Status='geaendert' then SetStatus(n,g,'geaendert-fertig') else SetStatus(n,g,'fertig');
+    SyncReady:=True;
+  end;
+
+{ 0.45: before an upload: does planets.nu have this turn as done already? }
+procedure AskReady (n:integer; var g:TGame);
+  var txt : string;
+  begin
+    if g.HostId='' then Exit;
+    RunCapture(GamePath(g),ExePath(Perl),[AbsPath(C2nu),'info',g.HostId,'--brief'],txt);
+    WriteLn;
+    if Pos('info.turn=',txt)=0 then
+      WriteLn(T('Ob der Zug schon fertig gemeldet war, liess sich nicht fragen.','Could not ask whether the turn was marked done already.'))
+    else if SyncReady(n,g,txt) then
+      WriteLn(T('Der Zug war auf planets.nu schon fertig gemeldet und bleibt es.','The turn was marked done on planets.nu already and stays so.'));
+  end;
+
 { 0.20: say what is still to do after VPA64 ran on its own ([V]) }
 procedure PlayHint (const g:TGame);
   begin
@@ -958,7 +967,7 @@ function Play (n:integer; var g:TGame) : boolean;
       args[0]:=IntToStr(g.Player);
       args[1]:=gd;
       for i:=0 to opt.Count-1 do args[i+2]:=opt[i];
-      rc:=Run(vdir,AbsPath(Vpa64),args);
+      rc:=RunVpa(ExcludeTrailingPathDelimiter(vdir),AbsPath(Vpa64),args);     { 0.42 }
     finally
       opt.Free;
     end;
@@ -980,11 +989,52 @@ procedure CopyFileSimple (const src,dst:string);
     finally a.Free; end;
   end;
 
+{ 0.42: the turn checker of PCC2ng (c2check, PCC II licence) before a
+  THost/PHost/PlanetsCentral turn goes out: tools\c2check.exe -r <player>
+  <game folder> <tools\specs>.  Only when the checker is there and the game
+  folder has the TRN and its RST (planets.nu turns are no TRN files).
+  Returns False only when errors were found and the player says no. }
+function CheckTurn (const g:TGame) : boolean;
+  var exe, gd, specs, text, ans : string;
+      ok : boolean;
+  begin
+    CheckTurn:=True;
+    exe:=BaseDir+'tools'+PathDelim+'c2check.exe';
+    gd:=IncludeTrailingPathDelimiter(GamePath(g));
+    if DryRun or not FileExists(exe) then Exit;
+    if not FileExists(gd+'PLAYER'+IntToStr(g.Player)+'.TRN') or not FileExists(gd+'player'+IntToStr(g.Player)+'.rst') then
+    begin
+      WriteLn(T('Zugpruefung uebersprungen (keine RST/TRN im Spielordner).','Turn check skipped (no RST/TRN in the game folder).'));
+      Exit;
+    end;
+    specs:=BaseDir+'tools'+PathDelim+'specs';
+    Write(T('Pruefe den Zug (c2check) ','Checking the turn (c2check) '));
+    if DirectoryExists(specs) then ok:=RunCapture(gd,exe,['-r',IntToStr(g.Player),ExcludeTrailingPathDelimiter(gd),specs],text)
+    else ok:=RunCapture(gd,exe,['-r',IntToStr(g.Player),ExcludeTrailingPathDelimiter(gd)],text);
+    WriteLn;
+    Write(text);
+    if (text<>'') and (text[Length(text)]<>#10) then WriteLn;
+    if ok then begin WriteLn(T('Zugpruefung: keine Fehler gefunden.','Turn check: no errors found.')); Exit end;
+    if (Pos('Check aborted',text)>0) or (Pos('cannot handle',text)>0) then
+    begin
+      WriteLn(T('Zugpruefung: c2check kann dieses Spiel nicht pruefen (z. B. erweiterte Schiffsliste) - der Zug wird ungeprueft hochgeladen.',
+                'Turn check: c2check cannot check this game (e.g. an extended ship list) - the turn is uploaded unchecked.'));
+      Exit;
+    end;
+    WriteLn(T('Zugpruefung: c2check meldet Fehler - Einzelheiten oben und in ','Turn check: c2check reports errors - details above and in '),gd,'check.log');
+    ans:=UpperCase(Trim(Ask(T('Trotzdem hochladen? [J/N] ','Upload anyway? [Y/N] '))));
+    CheckTurn:=(ans='J') or (ans='Y');
+    if not CheckTurn then WriteLn(T('Nicht hochgeladen - erst in VPA64 nachsehen.','Not uploaded - have a look in VPA64 first.'));
+  end;
+
 function Upload (n:integer; var g:TGame) : boolean;
   var gd, trn, dst : string;
       rc : integer;
   begin
     gd:=GamePath(g);
+    if (g.Host<>'NU') and not CheckTurn(g) then begin Upload:=False; Exit end;     { 0.42 }
+    { 0.45: was the turn marked done before (also in the browser)?  Then it stays done }
+    if (g.Host='NU') and not DryRun and not WasReady(g) then AskReady(n,g);
     if g.Host='NU' then rc:=Run(gd,ExePath(Perl),[AbsPath(C2nu),'maketurn'])
     else if g.Host='PCC' then rc:=Run(gd,ExePath(Perl),[AbsPath(C2connect),'trn',IntToStr(g.Player)])
     else begin
@@ -1063,7 +1113,7 @@ function RunCapture (const workdir, exe:string; const args:array of string; out 
           end
           else begin
             Sleep(50);
-            if GetTickCount64-t0>30000 then begin pr.Terminate(1); Break end;   { the server does not answer }
+            if GetTickCount64-t0>60000 then begin pr.Terminate(1); Break end;   { the server does not answer }
           end;
           { 0.32: a dot every half second while the server is asked }
           if GetTickCount64-t0>=QWord(500*(dots+1)) then begin inc(dots); Write('.'); Flush(Output) end;
@@ -1119,7 +1169,7 @@ procedure MarkSeen (n:integer; const g:TGame);
     Close(t);
   end;
 
-procedure CheckGame (n:integer; const g:TGame);
+procedure CheckGame (n:integer; var g:TGame);
   var txt, line : string;
       L : TStringList;
       i : integer;
@@ -1127,7 +1177,21 @@ procedure CheckGame (n:integer; const g:TGame);
     if (n<1) or (n>200) or (g.Host<>'NU') or (g.HostId='') then Exit;
     if not DirectoryExists(GamePath(g)) then Exit;
     if not FileExists(IncludeTrailingPathDelimiter(GamePath(g))+'c2nu.ini') then Exit;   { never logged in here }
-    if not RunCapture(GamePath(g),ExePath(Perl),[AbsPath(C2nu),'info',g.HostId,'--brief'],txt) then Exit;
+    RunCapture(GamePath(g),ExePath(Perl),[AbsPath(C2nu),'info',g.HostId,'--brief'],txt);
+    if Pos('info.turn=',txt)=0 then          { 0.44: say it instead of leaving silently }
+    begin
+      SrvErr[n]:=T('keine Antwort','no answer');
+      L:=TStringList.Create;
+      try
+        L.Text:=txt;
+        for i:=0 to L.Count-1 do if Trim(L[i])<>'' then SrvErr[n]:=Trim(L[i]);
+      finally
+        L.Free;
+      end;
+      Exit;
+    end;
+    SrvErr[n]:='';
+    SyncReady(n,g,txt);                      { 0.45 }
     L:=TStringList.Create;
     try
       L.Text:=txt;
@@ -1213,12 +1277,13 @@ procedure EditVpaIni (const g:TGame);
     else if c='2' then f:=d+'VPA64ADDON.INI'
     else if c='3' then f:=d+'VPA64CM'+IntToStr(g.Player)+'.INI'
     else Exit;
+    { 0.42: a missing file is no longer refused with "VPA64 creates it on its
+      first start" (wrong: VPA64 writes VPA64CM<n>.INI and VPA64ADDON.INI only
+      when they are saved in VPA64 itself, VPA64.INI never).  The editor shows
+      the defaults and creates the file when it is saved. }
     if not FileExists(f) then
-    begin
-      WriteLn(f,T(' gibt es noch nicht - VPA64 legt die Datei beim ersten Start an.',' does not exist yet - VPA64 creates it when it first starts.'));
-      Pause;
-      Exit;
-    end;
+      WriteLn(f,T(' gibt es noch nicht - der Editor zeigt die Vorgaben, Speichern (S) legt die Datei an.',
+                  ' does not exist yet - the editor shows the defaults, saving (S) creates the file.'));
     if c='1' then EditFile(f,'VPA64.INI.cat','')                       { 0.31 }
     else if c='2' then EditFile(f,'VPA64ADDON.INI.cat','')
     else EditFile(f,'VPA64CM.INI.cat','');
@@ -1687,7 +1752,7 @@ function TakeAccess (const g:TGame) : boolean;
 
 { 0.40: [L] log in / switch account - at any time, for NU and PCC.
   As in the batch files: perl <script> login USER PASS in the game folder.
-  The answer of the script counts (c2nu.pl ends with code 0 even when the
+  The answer of the script counts (c2nu.pl before 0.4.43 ended with code 0 even when the
   login failed).  The password is not shown, not stored and not echoed. }
 procedure Login (const g:TGame);
   var user, pw, script, cur, text : string;
@@ -1748,9 +1813,7 @@ procedure NewGame;
     else if g.Host='PCC' then g.HostId:=Ask(T('Pfad auf dem Server (u/benutzer/...): ','Path on the server (u/user/...): '))
     else g.HostId:='';
     g.Player:=StrToIntDef(Ask(T('Spielernummer (1-11): ','Player number (1-11): ')),1);
-    g.Randmax:=IsYes(Ask(T('Randmax64 vor dem Spielen laufen lassen? [J/N]: ','Run Randmax64 before playing? [Y/N]: ')));
-    g.RandmaxOptions:='';
-    g.Randgen:=g.Randmax; g.RandgenOptions:='-d21'; g.NextHostAt:='';
+    g.NextHostAt:='';
     g.HostDays:='SMTWTFS'; g.HostTime:='00:00';
     g.Status:='neu';
     g.Inbox:=''; g.RstFile:=''; g.Outbox:='';
@@ -1785,8 +1848,6 @@ procedure CheckSetup;
   begin
     WriteLn(T('Pruefung der Einstellungen in ','Checking the settings in '),IniName,':');
     Chk('VPA64',Vpa64,True);
-    Chk('Randmax64',Randmax64,False);
-    Chk('Randgen64',Randgen64,False);
     Chk('Perl',Perl,False);
     Chk('c2nu.pl (planets.nu)',C2nu,False);
     Chk('c2connect.pl (PlanetsCentral)',C2connect,False);
@@ -2294,20 +2355,19 @@ procedure GameMenu (n:integer);
       if not HasAccess(g) then WriteLn(T('Noch kein Zugang zum Server - mit [L] anmelden.','No access to the server yet - log in with [L].'));   { 0.40 }
       WriteLn;
       if IsEN then
-        WriteLn('[G] Go: fetch',IfThen(g.Randmax,IfThen(g.Randgen,', Randgen64, Randmax64',', Randmax64'),''),', play, upload (all in a row)')
+        WriteLn('[G] Go: fetch, play, upload (all in a row)')
       else
-        WriteLn('[G] Holen',IfThen(g.Randmax,IfThen(g.Randgen,', Randgen64, Randmax64',', Randmax64'),''),', spielen, hochladen (alles nacheinander)');
+        WriteLn('[G] Holen, spielen, hochladen (alles nacheinander)');
       WriteLn(T('[T] Zug fertig melden (planets.nu; startet den Host, wo man das darf)',
                 '[T] Turn done (planets.nu; starts the host where allowed)'));
       WriteLn;
-      WriteLn(T('[H] Zug holen               [R] ','[H] Fetch turn (holen)      [R] '),IfThen(g.Randgen,'Randgen64 + Randmax64',T('Randmax64 laufen lassen','Run Randmax64')));
+      WriteLn(T('[H] Zug holen','[H] Fetch turn (holen)'));
       WriteLn(T('[V] VPA64 + hochladen       [U] Zug hochladen',
                 '[V] VPA64 + upload          [U] Upload turn'));
       WriteLn;
       WriteLn(T('[L] An-/Ummelden            [S] Spieleliste vom Server',
                 '[L] Log in / switch account [S] Server game list'));     { 0.40 }
-      WriteLn(T('[B] Sicherung jetzt         [E] randmax.ini bearbeiten',
-                '[B] Backup now              [E] Edit randmax.ini'));
+      WriteLn(T('[B] Sicherung jetzt','[B] Backup now'));
       WriteLn(T('[M] Nachrichten lesen','[M] Read messages    '),IfThen(NewMsgThere(n,g),T(' (NEU) ',' (NEW) '),'       '),
               IfThen(FileExists(VcrSim),T('[K] Kampfsimulator (Kaempfe des Zugs)','[K] Combat simulator (battles of the turn)'),''));
       WriteLn(T('[P] Spielparameter in ','[P] Edit game parameters in '),IniName,T(' bearbeiten',''));
@@ -2327,11 +2387,10 @@ procedure GameMenu (n:integer);
       if c='' then Continue;                     { 0.9: empty input just shows the menu again }
       if c='G' then
       begin
-        { 0.9: fetch, Randgen64/Randmax64, play, upload; every step only if the one before worked }
+        { 0.9: fetch, play, upload; every step only if the one before worked }
         if Fetch(n,g) then
         begin
-          if g.Randmax then RunRandmax(g);
-          Pause;                         { 0.18: read what fetch, Randgen64 and Randmax64 said before VPA64 covers it }
+          Pause;                         { 0.18: read what fetch said before VPA64 covers it }
           if Play(n,g) then
           begin
             Upload(n,g);                 { 0.20: says itself what comes next }
@@ -2341,7 +2400,6 @@ procedure GameMenu (n:integer);
       end
       else if c='H' then Fetch(n,g)
       else if c='V' then begin if Play(n,g) then Upload(n,g) end   { 0.37: after VPA64 always upload }
-      else if c='R' then RunRandmax(g)
       else if c='U' then Upload(n,g)
       else if c='L' then Login(g)
       else if c='S' then ServerList(g)
@@ -2349,11 +2407,6 @@ procedure GameMenu (n:integer);
       else if c='T' then RunHost(n,g)
       else if c='M' then ShowMessages(n,g)          { 0.20 }
       else if (c='K') and FileExists(VcrSim) then StartVcrSim(g)   { 0.20 }
-      else if c='E' then
-      begin                                       { 0.31: the settings editor }
-        InitRandmaxIni(g);
-        EditFile(IncludeTrailingPathDelimiter(GamePath(g))+'randmax.ini','randmax.ini.cat','');
-      end
       else if c='?' then ShowGuide                { 0.31 }
       else if c='O' then EditVpaIni(g)            { 0.21 }
       else if c='I' then FetchPlayers(g,True)     { 0.24 }
@@ -2372,8 +2425,28 @@ procedure GameMenu (n:integer);
 { ---------------------------------------------- 0.40: the help files
   The collection of help files was Alt-F1 in VPA (VPAHELP.INI).  Now the
   suite keeps it in VPA64SUITE.INI:
-    [Helps]  Count=n  Help1=Title|path  ...   (path relative to the suite)
-    [Global] HelpViewer=   ('' = the program Windows opens the file with) }
+    [Helps]  Count=n  Help1=Title|Target  ...   (path relative to the suite)
+             Defaults=1   the list was saved by 0.43 or later: taken as it is
+    [Global] HelpViewer=   ('' = the program Windows opens the file with)
+  0.43: without Defaults= the list is put together when it is read: the
+  defaults of 0.43, then the entries of the user, without the defaults of
+  older versions.  Nothing is written before the user changes the list.
+  Same rules as in the window suite (suite.gd). }
+
+const
+  HelpDefaults : array [1..6,1..2] of string = (
+    ('Introduction to Planets.nu','https://planets.nu/#/howtoplay'),
+    ('Donovan''s VGA Planets Super Site','https://www.donovansvgap.com'),
+    ('Friendly-Codes','https://www.donovansvgap.com/help/friendlycodes.htm'),
+    ('PHost V4.1h englisch','https://planetscentral.com/doc.cgi/phost-current'),
+    ('PHost V4.1h deutsch','https://planetscentral.com/doc.cgi/phost-4.1h-de'),
+    ('planets.nu Host Order','https://planets.nu/#/howtoplay/host-order'));
+  { the entries of VPAHELP.INI as VPA writes it (vpa4.pas Ini_Init_Help) }
+  HelpOldVpa : array [1..5] of string = ('help\help\index.htm','help\teleport.txt','help\starbase.txt',
+    'help\unity.txt','help\hostor~1.txt');
+  { the examples of VPA64SUITE.INI.beispiel/.example up to 0.42 }
+  HelpOldExamples : array [1..3] of string = ('teleport|vpa64\help\teleport.txt','regeln|d:\vgap\hilfe\regeln.htm',
+    'rules|d:\vgap\help\rules.htm');
 
 procedure ReloadIni;
   begin
@@ -2385,25 +2458,41 @@ function IsAbsPath (const p:string) : boolean;
     IsAbsPath:=(Length(p)>1) and ((p[2]=':') or (p[1]='\') or (p[1]='/'));
   end;
 
-{ first use: no [Helps] yet, but VPA64HELP.INI / VPAHELP.INI next to VPA64 -
-  its entries that are not "Empty" (title = file name) and the viewer }
-function ImportVpaHelps : string;
-  var a, e : TStringList;
-      vrel, src, sec, k, viewer : string;
+{ 0.43: an entry an older version put there by itself - not one the user changed }
+function IsOldDefaultHelp (const title, path:string) : boolean;
+  var pl, vrel : string;
+      i : integer;
+  begin
+    IsOldDefaultHelp:=True;
+    pl:=LowerCase(StringReplace(path,'/','\',[rfReplaceAll]));
+    for i:=1 to High(HelpOldExamples) do if LowerCase(title)+'|'+pl=HelpOldExamples[i] then Exit;
+    if (title='') or SameText(title,ExtractFileName(pl)) then
+    begin
+      vrel:=LowerCase(ExtractFilePath(Vpa64));          { e.g. vpa64\ }
+      for i:=1 to High(HelpOldVpa) do if pl=vrel+HelpOldVpa[i] then Exit;
+    end;
+    IsOldDefaultHelp:=False;
+  end;
+
+{ no [Helps] yet, but VPA64HELP.INI / VPAHELP.INI next to VPA64: its entries
+  that are not "Empty" (title = file name) and the viewer.  0.43: only read,
+  written with the list when the user changes it }
+procedure VpaHelps (e:TStringList; out viewer:string);
+  var a : TStringList;
+      vrel, src, sec, k : string;
       i, p : integer;
       taken : boolean;
   begin
-    ImportVpaHelps:='';
-    if Ini.SectionExists('Helps') then Exit;
+    viewer:='';
     vrel:=ExtractFilePath(Vpa64);                       { e.g. vpa64\ }
     src:=AbsPath(vrel)+'VPA64HELP.INI';
     if vrel='' then src:=BaseDir+'VPA64HELP.INI';
     if not FileExists(src) then src:=ExtractFilePath(src)+'VPAHELP.INI';
     if not FileExists(src) then Exit;
-    a:=TStringList.Create; e:=TStringList.Create;
+    a:=TStringList.Create;
     try
       try a.LoadFromFile(src) except Exit end;
-      sec:=''; taken:=False; viewer:='';
+      sec:=''; taken:=False;
       for i:=0 to a.Count-1 do
       begin
         k:=Trim(a[i]);
@@ -2430,16 +2519,96 @@ function ImportVpaHelps : string;
           else e.Add(ExtractFileName(k)+'|'+vrel+k);
         end;
       end;
-      PutInt('Helps','Count',e.Count);
-      for i:=0 to e.Count-1 do PutStr('Helps','Help'+IntToStr(i+1),e[i]);
-      if (viewer<>'') and (Trim(Ini.ReadString('Global','HelpViewer',''))='') then PutStr('Global','HelpViewer',viewer);
-      ImportVpaHelps:=ExtractFileName(src);
     finally
-      a.Free; e.Free;
+      a.Free;
     end;
   end;
 
-procedure OpenHelp (const title, path:string);
+{ 0.43: titles and targets of the list; reading never writes }
+procedure LoadHelps (titles, paths:TStringList; out viewer:string);
+  var own : TStringList;
+      i, b : integer;
+      v, ttl, p, vv : string;
+      defs : boolean;
+  begin
+    titles.Clear; paths.Clear;
+    viewer:=Trim(Ini.ReadString('Global','HelpViewer',''));
+    own:=TStringList.Create;
+    try
+      if Ini.SectionExists('Helps') then
+        for i:=1 to Ini.ReadInteger('Helps','Count',0) do own.Add(Trim(Ini.ReadString('Helps','Help'+IntToStr(i),'')))
+      else begin
+        VpaHelps(own,vv);
+        if viewer='' then viewer:=vv;
+      end;
+      defs:=Ini.ReadInteger('Helps','Defaults',0)<1;
+      if defs then
+        for i:=1 to High(HelpDefaults) do begin titles.Add(HelpDefaults[i,1]); paths.Add(HelpDefaults[i,2]) end;
+      for i:=0 to own.Count-1 do
+      begin
+        v:=own[i];
+        b:=Pos('|',v);
+        if b>0 then begin ttl:=Trim(Copy(v,1,b-1)); p:=Trim(Copy(v,b+1,MaxInt)) end
+        else begin ttl:=''; p:=v end;
+        if p='' then Continue;
+        if defs and ((paths.IndexOf(p)>=0) or IsOldDefaultHelp(ttl,p)) then Continue;
+        if ttl='' then ttl:=ExtractFileName(p);
+        titles.Add(ttl); paths.Add(p);
+      end;
+    finally
+      own.Free;
+    end;
+  end;
+
+{ 0.43: takes the lines Help<n> with n>count out of [Helps] }
+procedure DropHelpLines (count:integer);
+  var L : TStringList;
+      i, n, p : integer;
+      t : string;
+      inHelps, changed : boolean;
+  begin
+    L:=TStringList.Create;
+    try
+      try
+        L.LoadFromFile(BaseDir+IniName);
+        inHelps:=False; changed:=False; i:=0;
+        while i<L.Count do
+        begin
+          t:=Trim(L[i]);
+          if Copy(t,1,1)='[' then inHelps:=SameText(t,'[Helps]')
+          else if inHelps then
+          begin
+            p:=Pos('=',t);
+            if (p>5) and SameText(Copy(t,1,4),'Help') and TryStrToInt(Trim(Copy(t,5,p-5)),n) and (n>count) then
+            begin
+              L.Delete(i); changed:=True; Continue;
+            end;
+          end;
+          inc(i);
+        end;
+        if changed then L.SaveToFile(BaseDir+IniName);
+      except
+        on e:Exception do WriteLn(SuiteLang.T('FEHLER: ','ERROR: '),IniName,SuiteLang.T(' kann nicht geschrieben werden: ',' cannot be written: '),e.Message);
+      end;
+    finally
+      L.Free;
+    end;
+    ReloadIni;
+  end;
+
+{ 0.43: writes the list; Defaults=1 = take it as it is from now on }
+procedure SaveHelps (titles, paths:TStringList; const viewer:string);
+  var i : integer;
+  begin
+    if not Ini.SectionExists('Helps') then PutStr('Global','HelpViewer',viewer);   { taken over from VPAHELP.INI }
+    PutStr('Helps','Defaults','1');
+    PutInt('Helps','Count',titles.Count);
+    for i:=0 to titles.Count-1 do                      { "|" separates title and target in the file }
+      PutStr('Helps','Help'+IntToStr(i+1),StringReplace(titles[i],'|','/',[rfReplaceAll])+'|'+paths[i]);
+    DropHelpLines(titles.Count);
+  end;
+
+procedure OpenHelp (const title, path, HelpView:string);
   var target, viewer : string;
 {$ifdef windows}
       r : PtrUInt;
@@ -2451,7 +2620,8 @@ procedure OpenHelp (const title, path:string);
       WriteLn(T('Hilfe "','Help "'),title,'": ',target,T(' nicht gefunden.',' not found.'));
       Pause; Exit;
     end;
-    viewer:=Trim(Ini.ReadString('Global','HelpViewer',''));
+    viewer:=HelpView;
+    if Pos('://',target)>0 then viewer:='';            { 0.43: a web address always in the browser }
     if DryRun then begin WriteLn('> ',IfThen(viewer<>'',ExePath(viewer)+' ',''),target); Pause; Exit end;
 {$ifdef windows}
     if viewer='' then r:=PtrUInt(ShellExecute(0,'open',PChar(target),nil,nil,SW_SHOWNORMAL))
@@ -2467,58 +2637,87 @@ procedure OpenHelp (const title, path:string);
 {$endif}
   end;
 
+{ 0.43: name and target of an entry in two questions; False = nothing entered }
+function AskHelp (var ttl, p:string) : boolean;
+  var s : string;
+      isNew : boolean;
+  begin
+    AskHelp:=False;
+    isNew:=p='';
+    if not isNew then WriteLn(T('Enter = unveraendert','Enter = unchanged'));
+    if not isNew then WriteLn('   ',ttl);
+    s:=Trim(Ask('1. Name: '));
+    if s<>'' then ttl:=s;
+    if not isNew then WriteLn('   ',p);
+    s:=Trim(StringReplace(Ask(T('2. Ziel (Datei oder Internetadresse https://...): ','2. Target (file or web address https://...): ')),'"','',[rfReplaceAll]));
+    if s<>'' then
+    begin
+      if (Pos('://',s)=0) and AnsiStartsText(BaseDir,s) then s:=Copy(s,Length(BaseDir)+1,MaxInt);
+      p:=s;
+    end;
+    if p='' then Exit;
+    if ttl='' then ttl:=ExtractFileName(p);
+    AskHelp:=True;
+  end;
+
 procedure HelpsMenu;
   var titles, paths : TStringList;
-      i, n, b : integer;
-      c, v, ttl, p, imp : string;
+      i : integer;
+      c, ttl, p, viewer : string;
   begin
     titles:=TStringList.Create; paths:=TStringList.Create;
     try
       repeat
         ReloadIni;                       { it may have been changed in a text editor }
-        imp:=ImportVpaHelps;
+        LoadHelps(titles,paths,viewer);
         ClearScreen;
         WriteLn('VPA64 Suite ',SuiteVersion,T(' - Hilfen',' - help files'));
         WriteLn;
-        if imp<>'' then begin WriteLn(T('Hilfen aus ','Help files taken over from '),imp,T(' uebernommen.','.')); WriteLn end;
-        titles.Clear; paths.Clear;
-        n:=Ini.ReadInteger('Helps','Count',0);
-        for i:=1 to n do
-        begin
-          v:=Trim(Ini.ReadString('Helps','Help'+IntToStr(i),''));
-          b:=Pos('|',v);
-          if b>0 then begin ttl:=Trim(Copy(v,1,b-1)); p:=Trim(Copy(v,b+1,MaxInt)) end
-          else begin ttl:=''; p:=v end;
-          if p='' then Continue;
-          if ttl='' then ttl:=ExtractFileName(p);
-          titles.Add(ttl); paths.Add(p);
-          WriteLn('  [',titles.Count,'] ',ttl);
-        end;
+        WriteLn(T('  [T] Tipps und Tricks','  [T] Tips and tricks'));                 { 0.43: always there }
+        for i:=1 to titles.Count do WriteLn('  [',i,'] ',titles[i-1]);
         if titles.Count=0 then WriteLn(T('  (noch keine Hilfen eingetragen)','  (no help files yet)'));
         WriteLn;
-        v:=Trim(Ini.ReadString('Global','HelpViewer',''));
-        WriteLn(T('Geoeffnet mit: ','Opened with: '),IfThen(v='',T('dem Windows-Standardprogramm','the Windows default program'),v),
+        WriteLn(T('Dateien geoeffnet mit: ','Files opened with: '),IfThen(viewer='',T('dem Windows-Standardprogramm','the Windows default program'),viewer),
                 T('   (HelpViewer in [Global])','   (HelpViewer in [Global])'));
         WriteLn;
-        WriteLn(T('[Nr] oeffnen   [+] Hilfe hinzufuegen   [E] Hilfen bearbeiten   [Enter] zurueck',
-                  '[No.] open   [+] Add a help file   [E] Edit help files   [Enter] back'));
+        WriteLn(T('[Nr] oeffnen  [+] hinzufuegen  [E] bearbeiten  [-] loeschen  [Enter] zurueck',
+                  '[No.] open  [+] Add  [E] Edit  [-] Delete  [Enter] back'));
         c:=UpperCase(Ask('? '));
         i:=StrToIntDef(c,0);
-        if (i>=1) and (i<=titles.Count) then OpenHelp(titles[i-1],paths[i-1])
+        if (i>=1) and (i<=titles.Count) then OpenHelp(titles[i-1],paths[i-1],viewer)
+        else if c='T' then
+        begin
+          if IsEN then ViewMarkdown(BaseDir+'TIPS.md',BaseDir+'TIPPS.md','VPA64 Suite '+SuiteVersion+' - Tips and tricks')
+          else ViewMarkdown(BaseDir+'TIPPS.md',BaseDir+'TIPS.md','VPA64 Suite '+SuiteVersion+' - Tipps und Tricks');
+          KeepFontSize;
+        end
         else if c='+' then
         begin
-          p:=StringReplace(Ask(T('Datei (relativ zur Suite oder voller Pfad, auch http://...): ','File (relative to the suite or full path, also http://...): ')),'"','',[rfReplaceAll]);
-          if p<>'' then
+          ttl:=''; p:='';
+          if AskHelp(ttl,p) then
           begin
-            if AnsiStartsText(BaseDir,p) then p:=Copy(p,Length(BaseDir)+1,MaxInt);
-            ttl:=Ask(T('Titel (Enter = Dateiname): ','Title (Enter = file name): '));
-            if ttl='' then ttl:=ExtractFileName(p);
-            n:=Ini.ReadInteger('Helps','Count',0)+1;
-            PutInt('Helps','Count',n);
-            PutStr('Helps','Help'+IntToStr(n),ttl+'|'+p);
+            titles.Add(ttl); paths.Add(p);
+            SaveHelps(titles,paths,viewer);
           end;
         end
-        else if c='E' then EditFile(BaseDir+IniName,'VPA64SUITE.INI.cat','Helps')
+        else if ((c='E') or (c='-')) and (titles.Count>0) then
+        begin
+          i:=StrToIntDef(Ask(T('Welche Nummer? ','Which number? ')),0);
+          if (i<1) or (i>titles.Count) then Continue;
+          if c='-' then
+          begin
+            titles.Delete(i-1); paths.Delete(i-1);
+            SaveHelps(titles,paths,viewer);
+          end
+          else begin
+            ttl:=titles[i-1]; p:=paths[i-1];
+            if AskHelp(ttl,p) and ((ttl<>titles[i-1]) or (p<>paths[i-1])) then
+            begin
+              titles[i-1]:=ttl; paths[i-1]:=p;
+              SaveHelps(titles,paths,viewer);
+            end;
+          end;
+        end
         else if (c<>'') and (c<>'Z') and (c<>'Q') then begin WriteLn(T('Unbekannte Eingabe: ','Unknown input: '),c); Pause end;
       until (c='') or (c='Z') or (c='Q');
     finally
@@ -2527,15 +2726,18 @@ procedure HelpsMenu;
   end;
 
 procedure MainMenu;
-  var c : string;
+  var ge : TGame;
+      c : string;
       n, wait : integer;
       timedOut : boolean;
   begin
     repeat
       { 0.15: ask the server when the time has come (and once at the start) }
-      if (AutoCheckMin>0) and ((LastCheck=0) or (SecondsBetween(Now,LastCheck)>=AutoCheckMin*60)) then
+      if (AutoCheckMin>0) and ((LastCheck=0) or (SecondsBetween(Now,LastCheck)>=AutoCheckMin*60) or (Now<LastCheck)) then
       begin
-        if LastCheck=0 then Write(T('Frage planets.nu nach neuen Zuegen ','Asking planets.nu for new turns '));
+        if LastCheck=0 then Write(T('Frage planets.nu nach neuen Zuegen ','Asking planets.nu for new turns '))
+        else if SecondsBetween(Now,LastCheck)>=AutoCheckMin*60+120 then       { 0.42: the PC slept }
+          Write(T('Zurueck aus dem Ruhezustand - frage planets.nu ','Back from sleep - asking planets.nu '));
         CheckAllGames(False);
       end;
       ClearScreen;
@@ -2550,6 +2752,12 @@ procedure MainMenu;
         Write(T('planets.nu zuletzt gefragt um ','planets.nu last asked at '),FormatDateTime('hh:nn',LastCheck));
         if AutoCheckMin>0 then Write(T(', wieder in ',', again in '),AutoCheckMin,' min.');
         WriteLn(T('   [A] jetzt fragen','   [A] ask now'));
+        for n:=1 to Count do                 { 0.44 }
+          if (n<=200) and (SrvErr[n]<>'') then
+          begin
+            LoadGame(n,ge);
+            WriteLn(T('  Keine Antwort fuer ','  No answer for '),ge.Title,': ',Copy(SrvErr[n],1,100));
+          end;
         WriteLn;
       end;
       WriteLn(T('[Nr] Spiel waehlen   [N] Neues Spiel   [D] Spiel loeschen',

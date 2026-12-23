@@ -1,10 +1,10 @@
-VPA64 4.1.72 - Quellcode und Entwicklungsumgebung
+VPA64 4.1.84 - Quellcode und Entwicklungsumgebung
 ================================================
-Stand: 12.12.2026
+Stand: 23.12.2026
 
 Inhalt
 ------
-src/               Der aktuelle Quellcode von VPA64 4.1.72 (Free Pascal, Turbo-Pascal-
+src/               Der aktuelle Quellcode von VPA64 4.1.84 (Free Pascal, Turbo-Pascal-
                    Modus). Das ist ab jetzt der Arbeitsstand: hier weiterentwickeln.
                    Jede Aenderung gegenueber 3.83a ist mit {PORT} (Windows-Port) oder
                    {4.0} (neue Grenzen, zwoelf Rassen) markiert.
@@ -65,7 +65,7 @@ Wichtige Regeln im Code
   Zeiger sind 64 Bit; Zeiger duerfen nicht in Dateien geschrieben werden.
 - Grenzen: NUM_SHIPS = 2047, NUM_PLANETS = 2047, NUM_MINES = 2047 (nur die
   Tabellengroesse; verarbeitet werden Minenfelder bis 500), NUM_RACES = 12,
-  RACE_UNKNOWN = 13, NUM_HULLS = 232 (alle in src/vpa/vpadata.pas).
+  RACE_UNKNOWN = 13, NUM_HULLS = 255 (alle in src/vpa/vpadata.pas).
 - Datenbank: Format 7. Eine VPAn.DB im Format 6 wird beim ersten Start einmalig
   umgewandelt (ConvertDatabase6 in vpadata.pas), die alte Datei bleibt als
   VPAn.DB6 liegen. Spezialdateien werden nach ihrer tatsaechlichen Laenge gelesen.
@@ -463,3 +463,153 @@ Nachtrag 4.1.72
 zeigt nur noch den Hinweis auf die Suite; scores Chat lbot (Liste ueber dem
 Editor), Write1 EY=312, 15 Zeilen; extfeat EscapeShip: ClickKeys/WheelZoom,
 Tab/Shift-Tab/Rad/Klick. 98_copyright setzt den Dateikopf.
+
+Nachtrag 4.1.73
+---------------
+Neue Abschnitte in werkzeuge/port/sec (mk40.py fuehrt sie in dieser
+Reihenfolge aus):
+70_fix2: msgread IsSafeTransferName/TransferWildMatch (Dateiuebertragung in
+util.dat 27/34/59: Pfade, Laufwerke, Nicht-ASCII, laenger als 8.3,
+Programme, Spiel- und VPA64-Dateien werden abgelehnt; Liste nach PCC2ng
+attachmentunpacker.cpp), util.dat "Planet besucht" loescht den Planeten
+nicht mehr, kurze Saetze aelterer PHost; config CrystalsPreferDeserts (alter
+Name bleibt); PHost-Bewegung rundet von null weg (shippredictor.cpp);
+Chunnel-Regeln je Host (chunnelmission.cpp, hostversion.cpp). Start:
+QuickEdit aus, solange VPA64 laeuft, TPCompat.EarlyLog (VPA64START.LOG
+zaehlt ab Prozessstart, StartLogT0), ptcgraph baut eine reine GDI-Liste der
+Bildschirmmodi (Arbeitsverzeichnis solange %TEMP%\VPA64PTC, das erste
+EarlyLog nach PortWin stellt es zurueck); Umgebungsvariable
+VPA64_PTCDIRECTX=1 = alte DirectDraw-Suche (nur zur Diagnose).
+80_psim: vcs PHost-Aufstellung fuer F5-Simulator, Statistik und Prognose
+(packPlanet/applyShipModificators/unpackPlanet aus PCC2ng game/sim/run.cpp),
+PhSimLvl je Einheit; config liest Optionen je Spieler "a,b,c" (weniger
+Werte wiederholen den letzten) und weitere PHost-Schluessel mit den
+PCC2ng-Vorgaben; vpadata pXxx-Felder + PlCfg(Option,Spieler),
+Kampfreihenfolge (battleorderrule.cpp). THost: AllowEngineShieldBonus=No,
+negative Codes nicht numerisch.
+86_util: neue Unit utilext.pas (UtilExt): util.dat 1/2/14/15/31/33/38/43/47/
+48/51/53/58/59, Ufos 101+ aus SKOREn.DAT (auch aus dem RST entpackt),
+Erfahrung (ExperienceLevels, EP*-Schluessel, GetShipExpLevel/
+GetPlanetExpLevel), Wurmloch-Erklaerung (Ctrl-F1), Punktetabellen (U). Nur
+im Speicher, bei jedem Start neu aus UTIL.DAT gelesen; keine Aenderung der
+Datenbank.
+88_diplo: neue Unit phdiplo.pas (PHDiplo): Alt-D fuer PHost/THost (util.dat
+22/54, phostm PEnemies/PAllyValid), PHost-Befehlsliste (C in F3/Alt-D,
+CMDn.TXT), THost ffX/FFX/eeX ueber das erste Schiff (rst_trn), Friendly-
+Code-Auswahl und Warnung bei Codes fuer Registrierte (vpa3), Zufallscodes
+nie besonders (vpadata). phdmagic.inc: Tabellen fuer die WinPlan-
+Zugschluessel, VPH35.DLL jetzt optional. FCODES.TXT (Format von PCC2
+specs/fcodes.cc + Host-Kennung P/T) wird als phdfcode.inc eingebaut; eine
+FCODES.TXT im Spiel- oder VPA64-Ordner ersetzt sie, XTRFCODE.TXT ergaenzt
+Codes. messages: THost/PHost nur die benutzten Zeilen (kein Auffuellen auf
+20), WinPlan-Zaehler 600 Zeichen. Hilfeseite 31.
+90_merge: config byte(key) -> ord(key) (mehr als 256 Schluessel),
+"% PCONFIG" = PHost-Abschnitt, Erfahrungsstufe echter Schiffe/Planeten im
+Simulator (PhShipId/PhBaseId), AllowRegisteredFunctions fuer die
+Friendly-Code-Warnung.
+Verhalten: PHost ohne pconfig.src rechnet jetzt mit den PHost-Vorgaben
+(ESB 0 % statt 50 %, MineSweepRange 10). Aus PCC2/PCC2ng abgeleitete
+Stellen sind im Quellcode gekennzeichnet (PCC-II-Lizenz, LICENSE-PCC2.txt);
+PDK diente nur als Nachschlagewerk.
+
+Nachtrag 4.1.74
+---------------
+Neue Abschnitte in werkzeuge/port/sec (nach 90_merge):
+91_fix74: cc/vpacc.pas NUM_SHIPS/NUM_PLANETS jetzt = VPAData.NUM_SHIPS/
+NUM_PLANETS (2047); das alte NUM_PLANETS = 500 verdeckte das von VPAData in
+jeder Unit, die VPACC nach VPAData nennt, daher wurden Planeten 501+ von
+planets.nu-Spielen nicht gezeichnet, nicht waehlbar und fehlten in vielen
+Schleifen. phostm Bereichspruefung der Bauliste; vpainit MergeMaps behaelt
+500 Saetze (XYN) fuer die klassische XYPLAN.DAT. vpa2 '+': fragt jedes Mal,
+ausser bei SimActive (SimWas ueberspringt die Frage nicht mehr). scores
+Alt-D-Nachrichteneditor: Esc fragt wie F3 "Save message? Y/N" (Y/Enter
+Postausgang, N/Esc verwerfen), Strg-Enter (10) ist eine neue Zeile.
+92_hull48: MAX_RH = 48 Huellenplaetze je Rasse (planets.nu); RaceHull
+[1..NUM_RACES,1..MAX_RH] und BRec.HH haben im Speicher 48 Plaetze. Die
+Dateiformate bleiben: TRUEHULL.DAT, BDATA und TRN behalten 20 Plaetze.
+ReadTrueHull liest TRUEHULL.DAT, dann [TRUEHULL] aus VPA64NU.INI ("Rasse =
+Platz,Platz,...", Plaetze in HULLSPEC.DAT) und [GAME] HullsCut (c2nu
+schreibt auch HullSlots; NuHullSlots, NuHullsCut; mehr als 48: Warnung beim Start + StartLog, rot
+"+n" im Bauschirm). VPA64BASEn.INI [HULLNOW]/[HULLOLD] ("Planet=Huellen der
+Plaetze 21,22,...", wie beauftragt / zu Zugbeginn) wird fuer die Plaetze
+21..48 gelesen und geschrieben. Datenbank: Basissaetze im Format von 4.1.73
+(B_TAG), Plaetze 21..48 im Zusatzblock HULX (HX_TAG, N * (Planet, 28
+Ints), KnownTagN 25) - 4.1.73 kann die Datenbank weiter lesen.
+Simulationsdateien SimVer 2 (Version 1 wird weiter gelesen). building:
+eigene Kennung AltBView fuer den Alt-B-Rassenkatalog (bisher player>20, was
+"n"/PretendHost fuer "nur ansehen" ebenfalls setzt); die Huellenliste
+blaettert in Seiten zu 20 ("Hulls: 21-40 of 48"). Noetig ist c2nu.pl 0.4.40
+(schreibt [TRUEHULL], HullSlots/HullsCut, [HULLNOW]/[HULLOLD] und sendet
+Lager und Bauauftraege der Plaetze 21..48).
+Warnung: Ein planets.nu-Spiel mit mehr als 20 Huellen nach 4.1.74 nicht mit
+einer aelteren VPA64-Version (< 4.1.74) spielen; sie kennt die Plaetze
+21..48 nicht.
+
+Nachtrag 4.1.75
+---------------
+Neue Abschnitte in werkzeuge/port/sec (nach 92_hull48):
+93_hull255: NUM_HULLS 232 -> 255, MAX_RH = NUM_HULLS (255; THost/PHost
+weiter 20 Plaetze). [TRUEHULL] (ReadTrueHull) und [HULLNOW]/[HULLOLD]
+(Hull48Get) werden als AnsiString gelesen (Zeilen > 255 Zeichen).
+BaseFromN wandelt einen Basissatz einer Datei mit n Huellenplaetzen
+(OldBRecSize+(n-20)*2 Bytes). Datenbank: B_TAG unveraendert (Format 4.1.73);
+HULX-Eintraege sind (Planet, Plaetze 21..hm), hm = hoechster belegter Platz
+aller Basen (4.1.74 liest 21..48 bei jeder Eintragsgroesse, 4.1.73
+ueberspringt den Block); B_TAG-Saetze anderer Groesse liest BaseFromN.
+SimVer 3 (BRec 628 Bytes); Version 1 (20) und 2 (48) werden gelesen
+(SimBPl). building: hoch/runter/Bild hoch/runter in int gerechnet (bldN ist
+ein Byte). vpa2 Huellen-Vermutungsliste endet am Feldrand. nugame:
+NuMaxHull 255, NuRaceHull [1..12,1..NuMaxHull] (Alt-B), MaxRH = NuMaxHull,
+INI-Werte nicht mehr bei 255 Zeichen abgeschnitten. Noetig ist c2nu.pl 0.4.41.
+94_msg: msgread GetLinePos kennt neue Zeilenformen in VPA64.MSG (alte
+Dateien unveraendert): "9+,[str]" = die erste Zeile ab Zeile 9, die str
+enthaelt, "[text]+,[str]" = die erste Zeile ab der Zeile mit "text", die str
+enthaelt, "[text]+n" = die n-te Zeile nach der Zeile mit "text" (ohne
+Suche). Der Suchzustand (lplus/lplusk) wird fuer jede Regel zurueckgesetzt.
+Die planets.nu-Regeln fuer Dark Sense, Sensor Sweep, Exploration und
+colonists massacred nutzen diese Formen, umbrochene lange Namen geben kein
+"Bad string position" mehr.
+95_ui75: cc/hullfunc IncludeHullNum: bei planets.nu sind die Nummern in
+HULLFUNC.TXT planets.nu-Huellennummern, abgebildet auf die Plaetze ueber
+[HULLS] von VPA64NU.INI (NuHullOf); vpainit liest die Huellenfunktionen
+nach NuLoad noch einmal. AdvancedCloak fuer die planets.nu-Huellen 3033 und
+1047 (kein Tarnungs-Treibstoff); planets.nu-Treibstoff =
+floor(xv*floor(Masse/10)*dist/warp^2/10000); die Bird Men verbrauchen
+Tarnungs-Treibstoff auch bei Cloak und Intercept. CloakBurnSum: der
+Tarnungsanteil des Verbrauchs, angezeigt als "Burn: 45+24=69kt". keyboard:
+F11 wird in Pump wie Alt-Enter (Fenster/Vollbild) in jedem Schirm
+behandelt; zu einem Zug geht es nur noch mit Alt-F2. HullName30: der volle
+Huellenname im Bau- und Schiffsschirm (kleine Schrift, wenn er nicht passt).
+
+Nachtrag 4.1.76
+---------------
+Neuer Abschnitt in werkzeuge/port/sec (nach 95_ui75):
+96_cloak76: CalcMove rechnet den planets.nu-Tarnungs-Treibstoff wie der
+planets.nu-Client (Flug-Treibstoff aus der Masse mit dem noch an Bord
+befindlichen Tarnungs-Treibstoff des Zuges); NuCloakFuelHost (vpadata,
+VPA64.INI [Interface] NuCloakFuelModel = Client (Vorgabe) / Host, extfeat)
+schaltet auf die Host-Reihenfolge (Tarnung zuerst). vpa2 LockDistTarget:
+der "C"-Hinweis rechts der Tabelle nur bei dlc=1 (Schiff tarnt). F'cast
+zeigt "?" fuer unbekannte Werte (bisher -1/ZERO). CalcMovePHOST verbraucht
+nur den vorhandenen Treibstoff (kein negativer Treibstoff in der Vorschau).
+Distanzmodus C: nil-Pruefung von lplan (Planet ohne Daten).
+
+Nachtrag 4.1.77: 95_ui75 zeigt den vollen Huellennamen nicht mehr auf dem Schiffsschirm (nur Bauschirm); 97_burn77: screen.pas SayFuel schreibt "Burn: a+b=c kt" mit Summe, wenn Tarn-Treibstoff anfaellt.
+
+Nachtrag 4.1.78: 97a_hulls: screen.pas HullChoice (Wahl nach Huellennummer), EnterHullSim fuer F5
+(NuRaceHull aller Mitspieler). 97b_rules: CalcMove mit supertransportfuelmod und Vorteil 88; Web-, Sapphire-,
+Planet-Immunity- und Chained-Intercept-Regeln; FCODES.TXT mit den Kennungen R, B, E (Spieleinstellungen).
+Nachtrag 4.1.79: 97c_cancel: building.pas CancelBuild (Auftrag loeschen, dann Teile verkaufen).
+97d_dev: Merlin/Refinery/Aries und Reichweite nach dem planets.nu-Client, SimIntercept (Abfangen nach
+der Bewegung des Ziels; Reihenfolge nach c2ng, PCC II licence), normale Minen bei Safe Passage, NuBaseHere fuer alle Hosts.
+Nachtrag 4.1.80: Uebersicht aller Aenderungen fuer Portierungen: src/PORTIERUNG.md.
+97e_disk80 (NuPlanetoidMaxFor, NuOverpop), 98a_dipl80 (NuWebColor, WebColor), 98b_bugs80 (Fehlerliste),
+98c_phcmd80 (phostcommand_Fixed1 bei 8-Byte-Zeigern).
+Nachtrag 4.1.81: 98d_tow81 (TowPhase in RunHost, PHost-Optionen zum Schleppen), 98e_view81 (Anzeigen: WriteBaseNeed, WriteDiskFood,
+NamePut, FieldSpared; Statistik per Nachricht in 108 Byte). PlName: StrF.Trim, SysUtils verdeckte die Prozedur.
+Nachtrag 4.1.82: Unit manager.pas (Planetenverwaltung, Alt-R, Ebene R), 98h_manager (Einbau und Tasten), 98f_tow82 (Hinweise zum
+Schleppen am Schiff, kleine Schrift little_vpa.inc: SIL OFL 1.1, siehe OFL-LittleCharacter.txt; litt_vpa.chr/.inc entfallen).
+Nachtrag 4.1.83: manager.pas - Automatik (MgrAuto, Aufruf in vpa.pas nach dem Planabgleich), Steuerarten, Startphase,
+Assimilation (KTab), RichRoom, BuildBase; Datei VPA64MGR<p>.DB in Fassung 2 (Fassung 1 wird gelesen und ergaenzt).
+Nachtrag 4.1.84: 98i_list84.py - EscSpecial (vpadata.pas), EscapeShip(special), ForeignLoad und MassSwap, EndShow
+(tcombat.pas) und ShowEnd (vcs.pas); ptccrt.pas meldet Alt-Umschalt-E als Scancode 240 ($F000).

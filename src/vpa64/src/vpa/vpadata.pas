@@ -29,14 +29,15 @@ const   NUM_SHIPS    = 2047;  {4.0: was 999; 2047 is the most the lock word (Loc
           Version = '3.83*';
        {$ELSE}
           NUM_PLANETS = 2047;      {4.0: was 500}
-          Version = '4.1.72';
+          Version = '4.1.84';
        {$ENDIF}
 
 
         NUM_MINES    = NUM_PLANETS; {4.0: table size only, was 500}
         NUM_MAX      = NUM_SHIPS; {4.0: was 999}
 		{ need at least 162 - better 220 (planets.nu) - Can handle even 255 limit because auf 8bit}
-        NUM_HULLS	 = 232;   {4.0: was 220; planets.nu has 232 hull types}		
+        NUM_HULLS	 = 255;   {4.0: was 220; planets.nu has 232 hull types; 4.1.75: 255 (room for new planets.nu hulls, a hull id fits a byte)}
+        MAX_RH       = NUM_HULLS;   {4.1.74: hull places of a race (planets.nu); THost/PHost use 1..20; 4.1.75: was 48 - a race list is never cut}		
         
 type    IArr11  = array [1..11] of int;
         fcstr   = array [1..3] of char;
@@ -77,7 +78,7 @@ type    pptr    = ^PRec;
                     damage      : int;
                     El,Hl,Wl,Tl : int;
                     EE          : array [1..9] of int;
-                    HH          : array [1..20] of int;
+                    HH          : array [1..MAX_RH] of int; {4.1.74: was 1..20; 21..MAX_RH planets.nu only, see BaseToOld; 4.1.75: MAX_RH = 255}
                     WW          : array [1..10] of int;
                     LL,TT       : array [1..11] of int; {4.1.0: 11 = Quantum (planets.nu); not in BDATAn.DAT}
                     fighters    : int;
@@ -498,6 +499,7 @@ const
         NS_TAG  = $4353554E;    { NUSC  4.1.66: NuScore and NuBonus of the turn }
         FL_TAG  = $454C4946;    { FILE  4.1.66: a working file of the turn - name, then the bytes }
         RP_TAG  = $52504552;    { REPR  4.1.71: PHost repair reports, N*10 bytes (as in VPA-Linux 56d6239) }
+        HX_TAG  = $584C5548;    { HULX  4.1.74: base hull places 21..MAX_RH, N * (planet, 28 ints); 4.1.75: N * (planet, places 21..hm) }
         DBFileN = 6;            { 4.1.66: the working files kept with every turn }
 
         TurnVer : int = 0;
@@ -611,7 +613,7 @@ var
         Beams   : array [1..10] of BeamType;
         Torps   : array [1..11] of TorpType;
         wmm,tmm : int;          { weap and torp max mass }
-        RaceHull: array [1..NUM_RACES,1..20] of word; {4.0: row 12 stays empty, TRUEHULL.DAT has eleven}
+        RaceHull: array [1..NUM_RACES,1..MAX_RH] of word; {4.0: row 12 stays empty, TRUEHULL.DAT has eleven; 4.1.74: was 1..20}
         RaceName: array [0..RACE_UNKNOWN,1..12] of char;
         RaceFull: array [1..RACE_UNKNOWN,1..30] of char;
         MsgRaceFull: array [1..12,1..30] of char; {4.0: names for the message screens, where 12 is still the game host}
@@ -686,6 +688,7 @@ const
         RoundWells      : boolean = Yes;
         HYPGravity      : boolean = Yes;
         AccurateFuelModel : boolean = No;
+        NuCloakFuelHost : boolean = No;  {4.1.76: planets.nu cloak fuel: No = client order (default), Yes = host order}
         MaxIncome       : long = 5000;
         CloakFuelBurn   : int = 5;
         CloakPreventDamage : byte = 1;
@@ -956,6 +959,18 @@ procedure BaseToDat (var b:BRec; var d:BDatRec);
 procedure ReadBaseDat (var f:file; var b:BRec);
 function  Base11Get (old:boolean; id:int; var l,t:int) : boolean;
 procedure Base11Save;
+{ 4.1.74: base records of 4.1.73 and older (20 hull places): database (B_TAG), simulation files }
+const   OldBRecSize = 158;
+type    OldBRec = array [1..OldBRecSize] of byte;
+        TH48    = array [21..MAX_RH] of int;
+procedure BaseFromOld (var o:OldBRec; var b:BRec);
+procedure BaseToOld (var b:BRec; var o:OldBRec);
+procedure BaseFromN (var o; places:int; var b:BRec);  {4.1.75: a file record with 20..n hull places}
+function  BaseHas48 (var b:BRec) : boolean;          { a hull place 21..MAX_RH is not 0 }
+function  Hull48Get (old:boolean; id:int; var b:BRec) : boolean;
+procedure ReadTrueHull (var f:file);                 { TRUEHULL.DAT, then [TRUEHULL] of VPA64NU.INI }
+var     NuHullSlots : int;      {4.1.74: hull places of the own race (planets.nu up to MAX_RH)}
+        NuHullsCut  : int;      {4.1.74: hulls planets.nu lists beyond MAX_RH (not buildable here)}
 function  ShipIsHere (i,x,y:int) : boolean;
 function  ShipIsCloaking (player, mission:int) : boolean;
 function  MSearchXY (x,y:int) : int;
@@ -1001,8 +1016,10 @@ function StdTowPtr(h: SRec): sptr;
 function StdTowPtrID(id: int): sptr;
 FUNCTION CalcMassMove (var _sh:SPtr) : int;
 function  BaseOrdName (o:int) : str20;
+function  NuExtraAlchemy (const fc:fcstr) : boolean;   {4.1.78: nad, nat, nam with the planets.nu setting on}
 procedure CalcMove (var sh:SRec; tow_sh:sptr; limit_fuel:boolean);
 procedure CalcMovement (h,tow_h:sptr; var burn,time:int);
+var       CloakBurnSum : int;   {4.1.75: cloak fuel in the last CalcMovement (part of burn)}
 procedure SetShipMass (var h:SRec);
 procedure RandomFCode (var s:fcstr);
 procedure ChangeData (xt:xtype; n:int);
@@ -1033,6 +1050,10 @@ const     EscMax = 400;                                          {4.1.46}
 var       EscN : int;
           EscX,EscY,EscWX,EscWY : array [1..EscMax] of int;
 procedure EscCompute (n,w:int);                                  {4.1.46}
+var       EscPl : array [1..EscMax] of int;                      {4.1.84: planet for the next turn}
+procedure EscSpecial (n:int);                                    {4.1.84}
+var       MassWas : array [1..NUM_SHIPS] of int;                 {4.1.84: seen mass + 2 of a foreign ship with a load set by the player, 0 = as seen}
+procedure MassSwap;                                              {4.1.84: seen <-> set, twice = as before}
 function  EscAngle (x,y:int) : double;                           {4.1.46}
 function  NuHypWellMiss (n:int) : int;                           {4.1.46}
 function  HardenedMines (mineowner:int) : boolean;
@@ -1044,6 +1065,10 @@ function  IsShipFunc (const sh:SRec; f:HullFuncs):boolean;
 function  IsShipFunc3 (const sh:SRec; a,b,c:int):boolean;
 function  RealShipOwner(sid:int):int;
 function  IsAllied(bit:int;r1,r2:int):boolean;
+{4.1.73: chunnel rules per host (derived from PCC2ng chunnelmission.cpp / hostversion.cpp)}
+function  ChunnelMinFuel : int;                 { fuel of the initiator: PHost 51, THost/planets.nu 50 }
+function  ChunnelDistOK (d2:long) : boolean;    { squared distance initiator - mate }
+function  ChunnelOwnerOK (o1,o2:int) : boolean; { owner of initiator o1 and of mate o2 }
 {$IFOPT N-}
 function  Round(n : real):long;
 {$ENDIF}
@@ -1079,6 +1104,8 @@ function  NuQuantumShown (b:bptr) : boolean;                 {4.1.11}
 function  NuAdvOn (n:int) : boolean;                           {4.1.11: planets.nu advantage active for the player}
 function  NuPlanetoid (id:int) : boolean;                    {4.1.1: planets.nu, planet in a debris disk}
 function  NuPlanetoidMaxClans (id:int) : long;               {4.1.1: clans a planetoid supports}
+function  NuPlanetoidMaxFor (id,r:int) : long;               {4.1.80: the same for race r}
+procedure NuOverpop (clans,limit,suppl:long; var die,eaten:long);  {4.1.80}
 procedure PlanetoidBaseCost (p:pptr; var c:TFullPrice);      {4.1.1: mining station instead of a starbase}
 function  RmxGet (pid:int; var orders:string; var fest:boolean) : boolean;   {4.1.16: Randmax line of a planet}
 procedure RmxPut (pid:int; const orders:string; fest:boolean);
@@ -1098,6 +1125,7 @@ function  GetSafeWarp(engineLevel: integer): integer;
 function  GetOptimalWarp(pShip: sptr): integer; 
 function Unity_Disassemble(Unity_Planet : pptr) : int;
 procedure CutShipNames(var s : string);
+var     HullName30 : array [0..NUM_HULLS] of string[30];  {4.1.75: hull names as in HULLSPEC.DAT (Hulls[].name: 18, shortened)}
 
 { 4.1.48: the future simulation (unit Simul). While a simulated turn is on
   screen, TEnd^.data holds it and today is its turn; SimBlock stops what
@@ -1116,10 +1144,75 @@ function  SimRiskOf (id:int) : int;
 procedure StartLog (const what:string);   {4.1.62: VPA64START.LOG, time of each start phase}
 const     StartShow : boolean = False;      {4.1.62: also show the phase in the graphics window}
 
+{ 4.1.73 (a2): PHost options per player.  pconfig.src "a,b,c,..." (fewer values
+  repeat the last one, PHost rule).  The old scalar of the option (MineHitOdds,
+  SweepRate, ...) keeps the value of the own player; PlCfg gives the value of
+  player pl in PHost games (not planets.nu), elsewhere the scalar.  Defaults:
+  PHost defaults of PCC2ng hostconfiguration.cpp. }
+const   pDetectMineRange  : IArr11 = (200,200,200,200,200,200,200,200,200,200,200);  { MineScanRange }
+        pHissEffect       : IArr11 = (5,5,5,5,5,5,5,5,5,5,5);                        { HissEffectRate }
+        pSweepRate        : IArr11 = (4,4,4,4,4,4,4,4,4,4,4);                        { MineSweepRate }
+        pWebSweepRate     : IArr11 = (3,3,3,3,3,3,3,3,3,3,3);                        { WebMineSweepRate }
+        pESBonus          : IArr11 = (0,0,0,0,0,0,0,0,0,0,0);                        { EngineShieldBonusRate }
+        pMaxIncome        : IArr11 = (5000,5000,5000,5000,5000,5000,5000,5000,5000,5000,5000); { MaxPlanetaryIncome }
+        pCloakFuelBurn    : IArr11 = (5,5,5,5,5,5,5,5,5,5,5);
+        pMineHitOdds      : IArr11 = (1,1,1,1,1,1,1,1,1,1,1);
+        pWebMineHitOdds   : IArr11 = (5,5,5,5,5,5,5,5,5,5,5);
+        pMineHitOddsWhenCloakedX10 : IArr11 = (5,5,5,5,5,5,5,5,5,5,5);
+        pMineDecayRate    : IArr11 = (5,5,5,5,5,5,5,5,5,5,5);
+        pWebMineDecayRate : IArr11 = (5,5,5,5,5,5,5,5,5,5,5);
+        pRecycleRate      : IArr11 = (75,75,75,75,75,75,75,75,75,75,75);
+        pClimateDeathRate : IArr11 = (10,10,10,10,10,10,10,10,10,10,10);
+        pSweepRange       : IArr11 = (10,10,10,10,10,10,10,10,10,10,10);             { MineSweepRange }
+        pWebSweepRange    : IArr11 = (5,5,5,5,5,5,5,5,5,5,5);                        { WebMineSweepRange }
+        pStructureDecay   : IArr11 = (1,1,1,1,1,1,1,1,1,1,1);                        { StructureDecayPerTurn }
+{ 4.1.73 (a2): further PHost keys (PHost defaults; per player where PHost has arrays).
+  Yes/No arrays hold 1/0, EMod* arrays are indexed by the experience level 1..10. }
+        AllowPlanetAttacks        : boolean = Yes;
+        PlanetsAttackKlingons     : boolean = No;
+        PlanetsAttackRebels       : boolean = No;
+        AllowESBonusAgainstPlanets: boolean = Yes;
+        AllowRegisteredFunctions  : boolean = Yes;
+        UseBaseTorpsInCombat      : IArr11 = (1,1,1,1,1,1,1,1,1,1,1);
+        PlanetaryTorpsPerTube     : IArr11 = (3,3,3,3,3,3,3,3,3,3,3);
+        ExtraFighterBays          : IArr11 = (3,0,0,0,0,0,0,0,0,0,0);
+        FuelUsagePerFightFor100KT : IArr11 = (0,0,0,0,0,0,0,0,0,0,0);
+        FuelUsagePerTurnFor100KT  : IArr11 = (0,0,0,0,0,0,0,0,0,0,0);
+        MineOddsWarpBonusX100     : IArr11 = (0,0,0,0,0,0,0,0,0,0,0);
+        CloakMineOddsWarpBonusX100: IArr11 = (0,0,0,0,0,0,0,0,0,0,0);
+        WebMineOddsWarpBonusX100  : IArr11 = (0,0,0,0,0,0,0,0,0,0,0);
+        MineTravelSafeWarp        : IArr11 = (0,0,0,0,0,0,0,0,0,0,0);
+        CloakedMineTravelSafeWarp : IArr11 = (0,0,0,0,0,0,0,0,0,0,0);
+        WebMineTravelSafeWarp     : IArr11 = (0,0,0,0,0,0,0,0,0,0,0);
+        ScanRange                 : IArr11 = (300,300,300,300,300,300,300,300,300,300,300);
+        SensorRange               : IArr11 = (200,200,200,200,200,200,200,200,200,200,200);
+        DarkSenseRange            : IArr11 = (200,200,200,200,200,200,200,200,200,200,200);
+        WrmScanRange              : IArr11 = (100,100,100,100,100,100,100,100,100,100,100);
+        EModExtraFighterBays      : IArr11 = (0,0,0,0,0,0,0,0,0,0,0);
+        EModEngineShieldBonusRate : IArr11 = (0,0,0,0,0,0,0,0,0,0,0);
+        EModPlanetaryTorpsPerTube : IArr11 = (0,0,0,0,0,0,0,0,0,0,0);
+{ 4.1.81: PHost towing }
+        AllowAlternativeTowing    : boolean = No;
+        TowedShipsBreakFree       : boolean = No;
+        AllowTowCloakedShips      : boolean = No;
+        TowedShipsCooperate       : byte = 255;    { 0 No, 1 Yes, 2 Allies, 255 not given: No before 4.0e, else Yes }
+        TowStrengthEngineScale    : IArr11 = (1,1,1,1,1,1,1,1,1,1,1);
+        TowStrengthDistanceScale  : IArr11 = (19,19,19,19,19,19,19,19,19,19,19);
+function  PlCfg (const a:IArr11; sc:longint; pl:int) : longint;   {4.1.73}
+function  PlOwn (const a:IArr11) : longint;                       {4.1.73: value of the own player}
+
+{ 4.1.73 (a2): battle order (PCC2ng game/battleorderrule.cpp, derived from PCC2ng
+  (C) Stefan Reuther & contributors, PCC II License Terms) }
+function  FCodeNumeric (const fc:fcstr; var n:int) : boolean;     { numeric friendly code of this host }
+function  ShipBattleOrder (const fc:fcstr; kill,armed,enemy,fuel:boolean) : int;
+function  PlanetBattleOrder (const fc:fcstr; defense:boolean) : int;   { PHost; -1 = THost (none) }
+function  PlanetBattleOrderAt (x,y:int) : int;                    { -1 = no planet or not known }
+procedure BattleOrderSortKey (s:sptr; var r:ShipSortRecord; pb:int);   { ship list, PHost and THost }
+
 Implementation
 
 uses    SysUtils, NuGame, {4.1.1}
-        Screen,ExtFeat,VPA3,Building,Keyboard
+        Screen,ExtFeat,VPA3,Building,Keyboard,PHDiplo {4.1.73}
 {$IFDEF VPACC},
         VPACC,Hullfunc
 {$ENDIF};
@@ -1266,18 +1359,200 @@ function BDSearch (id:int) : int;
 { 4.1.0: file layout: owner..WW (92 bytes), 10 launchers, 10 torpedoes, fighters..cBn (22 bytes) }
 procedure BaseFromDat (var d:BDatRec; var b:BRec);
   begin
-    Move(d[1],b,112);
-    b.LL[11]:=0;
+    FillChar(b,SizeOf(b),0);    {4.1.74: hull places 21..MAX_RH, LL[11], TT[11] = 0}
+    Move(d[1],b,72);            {4.1.74: owner..HH[20]}
+    Move(d[73],b.WW,40);        {        WW, LL[1..10]}
     Move(d[113],b.TT,20);
-    b.TT[11]:=0;
     Move(d[133],b.fighters,22);
   end;
 
 procedure BaseToDat (var b:BRec; var d:BDatRec);
   begin
-    Move(b,d[1],112);
+    Move(b,d[1],72);            {4.1.74: owner..HH[20]}
+    Move(b.WW,d[73],40);
     Move(b.TT,d[113],20);
     Move(b.fighters,d[133],22);
+  end;
+
+{ 4.1.74: BRec of 4.1.73 and older: owner..HH[20] (72 bytes), WW..cBn (86 bytes) }
+procedure BaseFromOld (var o:OldBRec; var b:BRec);
+  begin
+    FillChar(b,SizeOf(b),0);
+    Move(o[1],b,72);
+    Move(o[73],b.WW,OldBRecSize-72);
+  end;
+
+procedure BaseToOld (var b:BRec; var o:OldBRec);
+  begin
+    Move(b,o[1],72);
+    Move(b.WW,o[73],OldBRecSize-72);
+  end;
+
+{ 4.1.75: base record of a file with "places" hull places (>=20): owner..HH[20] (72 bytes),
+  HH[21..places], WW..cBn (86 bytes) - OldBRecSize+(places-20)*2 bytes.  Places beyond
+  MAX_RH are dropped. }
+procedure BaseFromN (var o; places:int; var b:BRec);
+  var n : int;
+  begin
+    FillChar(b,SizeOf(b),0);
+    if places<20 then Exit;
+    n:=places; if n>MAX_RH then n:=MAX_RH;
+    Move(o,b,72);
+    if n>20 then Move(pointer(PtrUInt(@o)+72)^,b.HH[21],(n-20)*2);
+    Move(pointer(PtrUInt(@o)+72+PtrUInt(places-20)*2)^,b.WW,OldBRecSize-72);
+  end;
+
+function BaseHas48 (var b:BRec) : boolean;
+  var i : int;
+  begin
+    BaseHas48:=Yes;
+    for i:=21 to MAX_RH do if b.HH[i]<>0 then Exit;
+    BaseHas48:=No;
+  end;
+
+{ 4.1.74: VPA64BASEn.INI, c2nu.pl 0.4.40: [HULLNOW]/[HULLOLD] planet=hulls of the places 21,22,...
+  in store (as ordered / at the beginning of the turn).  Without a line the places stay 0. }
+function Hull48Get (old:boolean; id:int; var b:BRec) : boolean;
+  var   tf      : text;
+        s,v     : AnsiString;   {4.1.75: was string - with 255 places a line is longer than 255 characters}
+        want,sec: string[12];
+        p,q,n   : int;
+        k,code  : long;
+        fm      : byte;
+  begin
+    Hull48Get:=No;
+    for n:=21 to MAX_RH do b.HH[n]:=0;
+    if not Addon.NU then Exit;
+    if old then want:='[HULLOLD]' else want:='[HULLNOW]';
+    if IOResult<>0 then ;
+    fm:=FileMode; FileMode:=0;
+    Assign(tf,addir+'VPA64BASE'+plstr+'.INI'); Reset(tf);
+    FileMode:=fm;
+    if IOResult<>0 then Exit;
+    sec:='';
+    while not Eof(tf) do
+    begin
+      ReadLn(tf,s);
+      if IOResult<>0 then Break;
+      if s='' then Continue;
+      if s[1]='[' then sec:=UpperCase(Copy(s,1,12))
+      else if sec=want then
+      begin
+        p:=Pos('=',s);
+        if p>1 then
+        begin
+          Val(Copy(s,1,p-1),k,code);
+          if (code=0) and (k=id) then
+          begin
+            v:=Copy(s,p+1,Length(s))+',';   {4.1.75: was 255}
+            n:=21;
+            while (n<=MAX_RH) and (v<>'') do
+            begin
+              q:=Pos(',',v);
+              if q=0 then Break;
+              Val(Copy(v,1,q-1),k,code);
+              if code=0 then b.HH[n]:=k;
+              Delete(v,1,q);
+              inc(n);
+            end;
+            Hull48Get:=Yes;
+            Break;
+          end;
+        end;
+      end;
+    end;
+    Close(tf);
+    if IOResult<>0 then ;
+  end;
+
+{ 4.1.74: TRUEHULL.DAT has eleven rows of 20 places; planets.nu (c2nu.pl 0.4.40) lists the
+  hulls of the own race up to MAX_RH in [TRUEHULL] of VPA64NU.INI ("race = place,place,...")
+  and in [GAME] HullsCut how many planets.nu lists beyond that }
+procedure ReadTrueHull (var f:file);
+  var   th      : array [1..11,1..20] of word;
+        i,k,r,n : int;
+        tf      : text;
+        s       : AnsiString;   {4.1.75: was string - up to 255 hulls in one line}
+        sec,key : string;
+        p       : int;
+        x,code  : long;
+        fm      : byte;
+        l       : array [1..MAX_RH] of word;
+  begin
+    FillChar(RaceHull,SizeOf(RaceHull),0);
+    FillChar(th,SizeOf(th),0);
+    BlockRead(f,th,11*20*2); {4.0: the file has eleven rows}
+    for i:=1 to 11 do for k:=1 to 20 do RaceHull[i,k]:=th[i,k];
+    NuHullSlots:=0; NuHullsCut:=0;
+    if not Addon.NU then Exit;
+    r:=Race[player];
+    if (r>=1) and (r<=NUM_RACES) then
+      while (NuHullSlots<MAX_RH) and (RaceHull[r,NuHullSlots+1]<>0) do inc(NuHullSlots);
+    if IOResult<>0 then ;
+    fm:=FileMode; FileMode:=0;
+    Assign(tf,addir+'VPA64NU.INI'); Reset(tf);
+    FileMode:=fm;
+    if IOResult<>0 then Exit;
+    sec:='';
+    while not Eof(tf) do
+    begin
+      ReadLn(tf,s);
+      if IOResult<>0 then Break;
+      while (s<>'') and (s[1] in [' ',#9]) do Delete(s,1,1);
+      if (s='') or (s[1]=';') then Continue;
+      if s[1]='[' then begin sec:=UpperCase(s); Continue end;
+      p:=Pos('=',s);
+      if p<2 then Continue;
+      key:=UpperCase(Copy(s,1,p-1));
+      while (key<>'') and (key[Length(key)] in [' ',#9]) do Delete(key,Length(key),1);
+      s:=Copy(s,p+1,Length(s));        {4.1.75: was 255}
+      if (Copy(sec,1,6)='[GAME]') and (key='HULLSCUT') then
+      begin
+        while (s<>'') and (s[1]=' ') do Delete(s,1,1);
+        Val(s,x,code);
+        if (code=0) and (x>NuHullsCut) then NuHullsCut:=x;
+      end
+      else if Copy(sec,1,10)='[TRUEHULL]' then
+      begin
+        Val(key,x,code);
+        if (code<>0) or (x<1) or (x>NUM_RACES) then Continue;
+        r:=x; n:=0; k:=0;
+        s:=s+',';
+        while s<>'' do
+        begin
+          p:=Pos(',',s);
+          if p=0 then Break;
+          key:=Copy(s,1,p-1);
+          Delete(s,1,p);
+          while (key<>'') and (key[1]=' ') do Delete(key,1,1);
+          while (key<>'') and (key[Length(key)]=' ') do Delete(key,Length(key),1);
+          if key='' then Continue;
+          Val(key,x,code);
+          if code<>0 then Continue;
+          if n<MAX_RH then begin inc(n); if (x<0) or (x>NUM_HULLS) then x:=0; l[n]:=x end
+          else inc(k);                       { more than MAX_RH: cut here }
+        end;
+        if n>0 then
+        begin
+          for i:=1 to MAX_RH do if i<=n then RaceHull[r,i]:=l[i] else RaceHull[r,i]:=0;
+          if r=Race[player] then
+          begin
+            NuHullSlots:=n;
+            if k>NuHullsCut then NuHullsCut:=k;
+          end;
+        end;
+      end;
+    end;
+    Close(tf);
+    if IOResult<>0 then ;
+    if NuHullsCut>0 then
+    begin
+      Writeln;
+      Writeln('WARNING: planets.nu lists ',NuHullSlots+NuHullsCut,' hulls your race can build, VPA64 handles');
+      Writeln('         only the first ',MAX_RH,': ',NuHullsCut,' cannot be built here (use the planets.nu client).');
+      StartLog('WARNING: '+NStr0(NuHullsCut)+' buildable hulls beyond '+NStr0(MAX_RH)+' cut off');
+      GPause:=Yes;
+    end;
   end;
 
 procedure ReadBaseDat (var f:file; var b:BRec);
@@ -1335,14 +1610,29 @@ function Base11Get (old:boolean; id:int; var l,t:int) : boolean;
     if IOResult<>0 then ;
   end;
 
+{4.1.74: entry i (1..) of a block of TH48}
+function TH48Ptr (p:pointer; i:int) : pointer;
+  begin
+    TH48Ptr:=pointer(PtrUInt(p)+PtrUInt(i-1)*SizeOf(TH48));
+  end;
+
 procedure Base11Save;
   var   tf      : text;
         i,id,pass,l,t : int;
         b       : bptr;
         ol,ot   : array [1..2] of ^IntArr;
+        oh      : ^TH48;    {4.1.74: [HULLOLD] of every base, BDisN entries}
+        bb      : BRec;
+        m       : int;
   begin
     if (not Addon.NU) or (BDis=nil) or (BDisN<=0) then Exit;
     if IOResult<>0 then ;
+    GetMem(oh,long(BDisN)*SizeOf(TH48));            {4.1.74}
+    for i:=1 to BDisN do
+    begin
+      Hull48Get(Yes,BDis^[i].id,bb);
+      Move(bb.HH[21],TH48Ptr(oh,i)^,SizeOf(TH48));
+    end;
     GetMem(ol[1],BDisN*2); GetMem(ol[2],BDisN*2);
     for i:=1 to BDisN do
     begin
@@ -1369,10 +1659,33 @@ procedure Base11Save;
           Writeln(tf,id,'=',l,',',t);
         end;
       end;
+      if NuHullSlots>20 then           {4.1.74: hull places 21..NuHullSlots}
+      begin
+        Writeln(tf,'; planet=hulls of the places 21,22,... in store   [HULLNOW] as ordered, [HULLOLD] at the beginning of the turn');
+        for pass:=1 to 2 do
+        begin
+          if pass=1 then Writeln(tf,'[HULLNOW]') else Writeln(tf,'[HULLOLD]');
+          for i:=1 to BDisN do
+          begin
+            id:=BDis^[i].id;
+            Move(TH48Ptr(oh,i)^,bb.HH[21],SizeOf(TH48));
+            b:=TEnd^.data^.base[id];
+            if (pass=1) and (b<>nil) then Move(b^.HH[21],bb.HH[21],SizeOf(TH48));
+            Write(tf,id,'=');
+            for m:=21 to Min(NuHullSlots,MAX_RH) do
+            begin
+              if m>21 then Write(tf,',');
+              Write(tf,bb.HH[m]);
+            end;
+            Writeln(tf);
+          end;
+        end;
+      end;
       Close(tf);
     end;
     if IOResult<>0 then ;
     FreeMem(ol[1],BDisN*2); FreeMem(ol[2],BDisN*2);
+    FreeMem(oh,long(BDisN)*SizeOf(TH48));            {4.1.74}
   end;
 
 procedure LoadBDis (id:int; var b:BRec);
@@ -1387,6 +1700,7 @@ procedure LoadBDis (id:int; var b:BRec);
     ReadBaseDat(f,b);           {4.1.0}
     CloseData(f);
     Base11Get(Yes,id,b.LL[11],b.TT[11]);
+    Hull48Get(Yes,id,b);        {4.1.74}
   end;
 
 function ShipIsHere (i,x,y:int) : boolean;
@@ -1399,7 +1713,8 @@ function ShipIsHere (i,x,y:int) : boolean;
 function  ShipIsCloaking (player, mission:int) : boolean;
   begin
     ShipIsCloaking := (mission in [10, ExtMissionsStartAt+10])
-                   or ((Race[player]=3) and (mission in [9, ExtMissionsStartAt+9, ExtMissionsStartAt+11]));
+                   or ((Race[player]=3) and (mission in [9, ExtMissionsStartAt+9, ExtMissionsStartAt+11]))
+                   or (Addon.NU and (Race[player]=3) and (mission=21));  {4.1.75: planets.nu Cloak and Intercept of the Bird Men (client cloakFuel)}
   end;
 
 function MSearchXY (x,y:int) : int;
@@ -1853,6 +2168,7 @@ procedure ReadTurnList;
         b       : DBlock;
         t       : tptr;
         fp      : long;
+        p,pe    : long;         {4.1.80}
         f       : file;
   procedure AddTurn;
     begin
@@ -1903,14 +2219,21 @@ procedure ReadTurnList;
         AddTurn;
         t^.turn:=tb.number;
         t^.score:=tb.score;
-        if tb.size>=SizeOf(b) then
+        {4.1.80: the build points are not always the first block of the turn (saved a second time:
+         behind the blocks that were kept), so all blocks are looked at}
+        p:=fp+SizeOf(tb); pe:=p+tb.size;
+        while (pe-p>=SizeOf(b)) and not t^.IsPBP do
         begin
+          Seek(f,p);
           BlockRead(f,b,SizeOf(b));
-          if b.tag=PP_TAG then
+          inc(p,SizeOf(b));
+          if (IOResult<>0) or (b.size<0) or (b.size>pe-p) then Break;
+          if (b.tag=PP_TAG) and (b.size>=SizeOf(PBPList)) then
           begin
-            t^.IsPBP:=Yes;
             BlockRead(f,t^.PBP,SizeOf(PBPList));
+            t^.IsPBP:=(IOResult=0);
           end;
+          inc(p,b.size);
         end;
         Seek(f,fp+SizeOf(tb)+tb.size);
         if IOResult<>0 then RunError(254);
@@ -2103,6 +2426,31 @@ function LoadTurnData (t:tptr) : boolean;
         f       : file;
         isxyplan: boolean;
         rep     : RepairRec;            {4.1.71}
+        ob      : OldBRec;              {4.1.74}
+        hxpos,hxsize : long;            {4.1.74: block HULX of the turn}
+        hxnum,es: long;
+        hx      : array [0..MAX_RH-20] of int;   {4.1.75: MAX_RH = 255}
+        bx      : array [1..1024] of byte;      {4.1.75: base record of another size}
+        bs      : long;
+  function BadNum (bad:boolean) : boolean;      {4.1.80: a wrong object number is a read error like the others}
+    begin
+      BadNum:=bad;
+      if bad then begin Close(f); if IOResult=0 then ; RunError(253) end;
+    end;
+  procedure CheckIonTrail (var r:IRec);         {4.1.80: storms of UTIL.DAT were stored with a random trail}
+    function Far (a,b:long) : boolean;
+      begin
+        a:=Abs(a-b);
+        if MapWrap and (2*a>MapSize) then a:=Abs(MapSize-a);
+        Far:=(a>250);
+      end;
+    begin
+      with r do
+      begin
+        if (px1=-1) or Far(x,px1) or Far(y,py1) then FillChar(px1,8,$FF)
+        else if (px2=-1) or Far(px1,px2) or Far(py1,py2) then begin px2:=-1; py2:=-1 end;
+      end;
+    end;
   function NoMem (m:word) : boolean;
     begin
       NoMem:=No;
@@ -2122,6 +2470,7 @@ function LoadTurnData (t:tptr) : boolean;
     Seek(f,t^.fpos+SizeOf(TBlock));
     if IOResult<>0 then RunError(253);
     NewTurnData(t);
+    hxpos:=0; hxnum:=0; hxsize:=0;     {4.1.74}
     with t^.data^ do
     begin
       repeat
@@ -2137,7 +2486,7 @@ function LoadTurnData (t:tptr) : boolean;
           for i:=1 to b.number do
           begin
             BlockRead(f,k,2);
-            if (k<1) or (k>NUM_PLANETS) or NoMem(SizeOf(PRec)) then Exit;
+            if BadNum((k<1) or (k>NUM_PLANETS)) or NoMem(SizeOf(PRec)) then Exit;   {4.1.80}
             if planet[k]=nil then New(planet[k]);
             BlockRead(f,planet[k]^,SizeOf(PRec));
           end   else
@@ -2145,20 +2494,35 @@ function LoadTurnData (t:tptr) : boolean;
           for i:=1 to b.number do
           begin
             BlockRead(f,k,2);
-            if (k<1) or (k>NUM_PLANETS) or NoMem(SizeOf(BRec)) then Exit;
+            if BadNum((k<1) or (k>NUM_PLANETS)) or NoMem(SizeOf(BRec)) then Exit;   {4.1.80}
             if base[k]=nil then New(base[k]);
             if b.size div b.number-2=BRecordSize-2 then   {4.1.0: record of database version 7}
             begin
               BlockRead(f,BaseDatBuf,BRecordSize-2);
               BaseFromDat(BaseDatBuf,base[k]^);
             end
-            else BlockRead(f,base[k]^,SizeOf(BRec));
+            else if b.size div b.number-2=OldBRecSize then   {4.1.74: the layout of the file (20 hull places)}
+            begin
+              BlockRead(f,ob,OldBRecSize);
+              BaseFromOld(ob,base[k]^);
+            end
+            else                                     {4.1.75: 20+n hull places inline (not written so far)}
+            begin
+              bs:=b.size div b.number-2;
+              FillChar(base[k]^,SizeOf(BRec),0);
+              if (bs>OldBRecSize) and (bs<=SizeOf(bx)) and ((bs-OldBRecSize) mod 2=0) then
+              begin
+                BlockRead(f,bx,bs);
+                BaseFromN(bx,20+(bs-OldBRecSize) div 2,base[k]^);
+              end
+              else if bs>0 then Seek(f,FilePos(f)+bs);
+            end;
           end   else
         if b.tag=S_TAG then
           for i:=1 to b.number do
           begin
             BlockRead(f,k,2);
-            if (k<1) or (k>NUM_SHIPS) or NoMem(SizeOf(SRec)) then Exit;
+            if BadNum((k<1) or (k>NUM_SHIPS)) or NoMem(SizeOf(SRec)) then Exit;   {4.1.80}
             if ship[k]=nil then New(ship[k]);
             BlockRead(f,ship[k]^,SizeOf(SRec) - 2);
             ship[k]^.ship_id := k;
@@ -2167,7 +2531,7 @@ function LoadTurnData (t:tptr) : boolean;
           for i:=1 to b.number do
           begin
             BlockRead(f,k,2);
-            if (k<1) or (k>NUM_MINES) or NoMem(SizeOf(MRec)) then Exit;
+            if BadNum((k<1) or (k>NUM_MINES)) or NoMem(SizeOf(MRec)) then Exit;   {4.1.80}
             if mines[k]=nil then New(mines[k]);
             BlockRead(f,mines[k]^,SizeOf(MRec));
           end   else
@@ -2175,15 +2539,16 @@ function LoadTurnData (t:tptr) : boolean;
           for i:=1 to b.number do
           begin
             BlockRead(f,k,2);
-            if (k<1) or (k>50) or NoMem(SizeOf(IRec)) then Exit;
+            if BadNum((k<1) or (k>50)) or NoMem(SizeOf(IRec)) then Exit;   {4.1.80}
             if ion[k]=nil then New(ion[k]);
             BlockRead(f,ion[k]^,SizeOf(IRec));
+            CheckIonTrail(ion[k]^);             {4.1.80}
           end   else
         if b.tag=U_TAG then
           for i:=1 to b.number do
           begin
             BlockRead(f,k,2);
-            if (k<1) or (k>100) or NoMem(SizeOf(URec)) then Exit;
+            if BadNum((k<1) or (k>100)) or NoMem(SizeOf(URec)) then Exit;   {4.1.80}
             if ufo[k]=nil then New(ufo[k]);
             BlockRead(f,ufo[k]^,SizeOf(URec));
           end   else
@@ -2191,7 +2556,7 @@ function LoadTurnData (t:tptr) : boolean;
           for i:=1 to b.number do
           begin
             BlockRead(f,k,2);
-            if (k<0) or (k>199) or NoMem(SizeOf(WRec)) then Exit;
+            if BadNum((k<0) or (k>199)) or NoMem(SizeOf(WRec)) then Exit;   {4.1.80}
             if worm[k]=nil then New(worm[k]);
             BlockRead(f,worm[k]^,SizeOf(WRec));
           end   else
@@ -2293,6 +2658,11 @@ function LoadTurnData (t:tptr) : boolean;
           end;
           Seek(f,fp+b.size);
         end else
+        if b.tag=HX_TAG then            {4.1.74: read after all blocks, the bases must be there}
+        begin
+          hxpos:=fp; hxnum:=b.number; hxsize:=b.size;
+          Seek(f,fp+b.size);
+        end else
         if b.tag<>T_TAG then
         begin
           t^.unk:=Yes;
@@ -2300,6 +2670,23 @@ function LoadTurnData (t:tptr) : boolean;
         end;
         if IOResult<>0 then RunError(253);
       until Eof(f) or (b.tag=T_TAG);
+      if (hxpos>0) and (hxnum>0) then  {4.1.74: hull places 21..MAX_RH}
+      begin
+        es:=hxsize div hxnum;
+        Seek(f,hxpos);
+        if es>=4 then
+          for i:=1 to hxnum do
+          begin
+            FillChar(hx,SizeOf(hx),0);
+            BlockRead(f,hx,MinL(es,SizeOf(hx)));
+            if es>SizeOf(hx) then Seek(f,FilePos(f)+es-SizeOf(hx));
+            if IOResult<>0 then Break;
+            k:=hx[0];
+            if (k>=1) and (k<=NUM_PLANETS) and (base[k]<>nil) then
+              Move(hx[1],base[k]^.HH[21],(MAX_RH-20)*2);
+          end;
+        if IOResult<>0 then ;
+      end;
       if (t<>TEnd) and (xyplan[1,1]=-30000) then        { XREF to LoadMap }
         Move(TEnd^.data^.xyplan,xyplan,SizeOf(xyplan));
     end;
@@ -2466,7 +2853,7 @@ function PlanetIncome (p:pptr; id:int; accurate:boolean) : long;
           else
             l:=l*TaxRate[owner] div 100+      { Thost + Phost 2}
                Round(c*Ctax/1000)*TaxRate[owner] div 100;
-          if l>MaxIncome then l:=MaxIncome;
+          if l>PlCfg(pMaxIncome,MaxIncome,owner) then l:=PlCfg(pMaxIncome,MaxIncome,owner);   {4.1.73: per player}
 		  if ADDON.NUNS then inc(l,factories);
         end;		
     PlanetIncome:=l;
@@ -2477,6 +2864,7 @@ function MiningRate (p:pptr; NTDMc:long; NTDMm:int; plimited:boolptr) : int;
         add    : int;
   begin
     l:=0;
+    if plimited<>nil then plimited^:=False;           {4.1.84}
     if p<>nil then
      with p^ do
       if (owner>0) and (owner<=11) and (Nrace<>-1) and (mines<>-1) and (NTDMc<>0) then begin
@@ -2642,6 +3030,7 @@ function NHappyChange (id:int; accurate:boolean) : int;
 
   procedure CalcMaxPop(plan:pptr;var colo,ming,maxc,grow,maxnat,grownat,GAmin,GAmax, GA,GARem:long);
   var newnat,Amin,Amax,amorph,assim,supp,ar,dr,af,df:long;
+      nudie,nueat : long; nudisk : boolean;   {4.1.80}
       tax,dp,temp,r,i:integer;
   begin
     with plan^ do begin
@@ -2688,6 +3077,8 @@ function NHappyChange (id:int; accurate:boolean) : int;
       if ((maxc<60) and (r in [4,9,10,11]) and (temp>80)) then maxc:=60; {Donovan says Temp>80, was 84)
 {!}   if (maxc<100/ClimateDeathRate-1) then maxc:=Trunc(99/ClimateDeathRate-1);
        {TODO: check above formula}
+      nudisk:=NuPlanetoid(PlanetID(plan));             {4.1.80: debris disk: 0 clans, 500 with a mining station}
+      if nudisk then maxc:=NuPlanetoidMaxFor(PlanetID(plan),r);
 
         {Make Supplies on planet}
         if (Addon.Unity) then supp := Unity_Disassemble(plan); {Adds DA? Supps Quapla}
@@ -2697,7 +3088,7 @@ function NHappyChange (id:int; accurate:boolean) : int;
         if (PHost) then supp:=Trunc(supp*ProductionRate[r]/100);
 
       {Supplies production before assimilation, before growth, after decay}
-      if (OverpopulationEatsSupplies) and (colo>maxc) then begin
+      if (OverpopulationEatsSupplies) and (colo>maxc) and not Addon.NU then begin   {4.1.80: planets.nu below}
         supp:=(supp+supplies)-1-trunc((colo-maxc)/40); {-trunc((colo-maxc)/40) added by quapla}
         maxc:=maxc+Round((supp div 40){*(100/ClimateDeathRate)}); {omitted by quapla}
       end;
@@ -2747,6 +3138,7 @@ function NHappyChange (id:int; accurate:boolean) : int;
            ming:=round(20*(ming+95-(Nstat+i*Amin))/(20+sin(3.14*(100-temp)/100)));
         end;
       end else ming:=ceil(10/sin(3.14*(100-temp)/100));
+      if nudisk then ming:=-1;                         {4.1.80: never any growth there}
       
       {population growth through borg assimilation (only if not Amorphous=5)} 
       if ((r=6) and (Nrace>0) and (Nrace<>5) and (Natives>0)) then begin
@@ -2782,7 +3174,11 @@ function NHappyChange (id:int; accurate:boolean) : int;
 					GAmax:=long(Ceil(colo*df*((1+dp/20.0)/af)));
 				end;
 				
-        if (colo<ming) then begin
+        if nudisk or (Addon.NU and (colo>maxc)) then begin   {4.1.80: planets.nu: no growth, overpopulation}
+          NuOverpop(colo,maxc,supp+MaxL(supplies,0),nudie,nueat);
+          grow:=assim-nudie-amorph;
+          if nudisk and (colonists<=0) then begin grow:=0; colo:=-1 end;
+        end else if (colo<ming) then begin
           grow:=0;
         end else if (colo<maxc) then begin
           if (ctax>=0) then tax:=ctax else tax:=0;
@@ -2825,6 +3221,7 @@ function NHappyChange (id:int; accurate:boolean) : int;
              else grow:=maxc-colo;
           grow:=grow-amorph;
         end;
+        if not (nudisk and (colonists<=0)) then       {4.1.80}
         grow := grow  - (colonists-colo);
         if colo < 0 then colo := -1;
       end;
@@ -2876,7 +3273,7 @@ function PlName (n:int; SayPlanet:boolean) : str20;
       s:=NStr0(n);
       if SayPlanet then s:='Planet '+s;
     end;
-    Trim(s);
+    StrF.Trim(s);    {4.1.81: not the function of SysUtils}
     PlName:=s;
   end;
 
@@ -2929,7 +3326,7 @@ function OwnShipDesign (owner,hull:byte) : boolean;
     OwnShipDesign:=No;
     if TrueHullByRace then myrace:=Race[owner]
                       else myrace:=owner;
-    for i:=1 to 20 do
+    for i:=1 to MAX_RH do                {4.1.74: was 20}
       if hull=RaceHull[myrace,i] then begin OwnShipDesign:=Yes; Break end;
   end;
 
@@ -3075,6 +3472,33 @@ begin
   CalcMassMove := mkt;
 END;
 
+function NuExtraAlchemy (const fc:fcstr) : boolean;
+  var c : string[3];
+  begin
+    c:=UpCase(fc);
+    NuExtraAlchemy:=Addon.NU and ((c='NAD') or (c='NAT') or (c='NAM')) and NuSetOn('fcodesextraalchemy');
+  end;
+
+{4.1.78: planets.nu client getFuelEfficiencyMods + turnFuel: the movement fuel of one
+  turn (already rounded down) times each percentage, one after the other, rounded up at
+  the end; the cloak fuel is not part of it }
+function NuFuelMods (owner,hull:int; f:long) : long;
+  var v  : double;
+      p  : int;
+      md : boolean;
+  begin
+    NuFuelMods:=f;
+    if not Addon.NU then Exit;
+    v:=f; md:=No;
+    if (owner=player) and NuAdvOn(88) then begin v:=v*70; v:=v/100; md:=Yes end;
+    if NuHullOf(hull)=18 then
+    begin
+      p:=NuSetInt('supertransportfuelmod');
+      if p>0 then begin v:=v*p; v:=v/100; md:=Yes end;
+    end;
+    if md then NuFuelMods:=Ceil(v);
+  end;
+
 PROCEDURE CalcMove (var sh:SRec; tow_sh:sptr; limit_fuel:boolean);
   VAR   _fuel,_mass,_pmass      : long;
         _mass_save              : long;
@@ -3086,6 +3510,7 @@ PROCEDURE CalcMove (var sh:SRec; tow_sh:sptr; limit_fuel:boolean);
         dist_squared            : long;
         dx,dy                   : int;
         gr0,rw0                 : boolean;
+        _cloakm                 : long;   {4.1.76: planets.nu client model: cloak fuel still in the moving mass}
         
   { This function corrects ship mass prediction due to
     alchemy, rafinery, torpedo and fighter building,
@@ -3101,9 +3526,17 @@ PROCEDURE CalcMove (var sh:SRec; tow_sh:sptr; limit_fuel:boolean);
       begin
       {Ship cannot Alchemy and Rafinery at once}
       {FIXME: in PHost 4, it can}
+      if NuExtraAlchemy(fcode) and (IsShipFunc(p^,hfAlchemy)) then    {4.1.78: 6 supplies -> 1+1}
+            _mass := _mass - (Sup div 6)*4
+      else
+      if Addon.NU and IsShipFunc(p^,hfAlchemy) then      {4.1.79: 9 supplies -> 3 minerals, NAL in any case}
+      begin
+        if UpCase(fcode)<>'NAL' then _mass := _mass - (Sup div 9)*6;
+      end
+      else
       if (IsShipFunc(p^,hfAlchemy)) and (fcode<>'NAL') then
             _mass := _mass - Sup + Sup div 3 + Sup mod 3;
-      if (IsShipFunc(p^,hfRefinery)) and (fcode<>'NAL') then
+      if (IsShipFunc(p^,hfRefinery)) and (fcode<>'NAL') and not (Addon.NU and (UpCase(fcode)='NAL')) then   {4.1.79}
             _mass := _mass - Min(Sup,Min(M+D+T,Hulls[hull].fuel-fuel)); { -2 + 1 }
       {Advanced Rafinery does not change ship mass}
 
@@ -3205,6 +3638,14 @@ PROCEDURE CalcMove (var sh:SRec; tow_sh:sptr; limit_fuel:boolean);
     Output: _fuel    fuel usage
             dx,dy    relative movement
             _dist    position }
+  {4.1.73: PHost rounds a partial move away from zero and keeps the sign (-10.3 -> -11);
+    Ceil gave -10 for ships flying west or south.  Derived from PCC2ng
+    (C) Stefan Reuther & contributors, game/map/shippredictor.cpp computeMovementStep.}
+  function RoundAway (v:double) : long;
+    begin
+      if v>=0 then RoundAway:=Ceil(v) else RoundAway:=-Ceil(-v);
+    end;
+
   procedure CalcMovePHOST;      {Also includes NU}
     var _rate   : single;
         _distf  : single;
@@ -3218,18 +3659,21 @@ PROCEDURE CalcMove (var sh:SRec; tow_sh:sptr; limit_fuel:boolean);
 
         _rate:=_fuel/(long(_travel)*100000);
         if AccurateFuelModel then _fuel:=Round((1.0-Exp(-_rate*_move))*_pmass)
+        else if Addon.NU then     {4.1.75: planets.nu turnFuel, exact in integers}
+          _fuel:=NuFuelMods(owner,hull,Int64(_fuel)*_mass*Trunc(_move) div (Int64(_travel)*10000))   {4.1.78}
                              else _fuel:=Trunc(_rate*10*_mass*Trunc(_move));
         if limit_fuel and (_fuel>fuel) then
         begin
           if fuel<1 then _move:=0 else
           if AccurateFuelModel then _move:=Ln(_pmass/(_pmass-fuel))/_rate
+          else if Addon.NU then _move:=fuel/_fuel*_move   {4.1.78: client MoveShip; 4.1.79: every ship}
           else begin
             _distf:=_mass*_rate*10;
             _dist:=Trunc(fuel/_distf);
             while Trunc(_distf*_dist)<=fuel do inc(_dist);
             _move:=_dist-0.000001;
           end;
-          fuel:=0;
+          _fuel:=Max(fuel,0);   {4.1.76: was fuel:=0 with the full _fuel taken off after (fuel < 0)}
         end;
 
         if _move=_sdist then
@@ -3238,8 +3682,8 @@ PROCEDURE CalcMove (var sh:SRec; tow_sh:sptr; limit_fuel:boolean);
           dy:=wy;
         end
         else begin
-          if wx=0 then dx:=0 else if (addon.nu) then dx:=Round(wx*_move/_sdist) else dx:=Ceil(wx*_move/_sdist);
-          if wy=0 then dy:=0 else if (addon.nu) then dy:=Round(wy*_move/_sdist) else dy:=Ceil(wy*_move/_sdist);
+          if wx=0 then dx:=0 else if (addon.nu) then dx:=Round(wx*_move/_sdist) else dx:=RoundAway(wx*_move/_sdist); {4.1.73}
+          if wy=0 then dy:=0 else if (addon.nu) then dy:=Round(wy*_move/_sdist) else dy:=RoundAway(wy*_move/_sdist);
         end;
         _dist:=Trunc(_move);    {was: for Cobol. probably no longer used -sr}
         _sdist:=Trunc(_move);   {for Cobol}
@@ -3247,17 +3691,23 @@ PROCEDURE CalcMove (var sh:SRec; tow_sh:sptr; limit_fuel:boolean);
     end;
 
   BEGIN (* CalcMove *)
+    _cloakm:=0;         {4.1.76}
     with sh do
     begin
       if (IsShipFunc3(sh,SPC_Cloak,SPC_HardenedCloak,-1)) and
          ShipIsCloaking(owner, mission) and
          (not ShipOrHullDoes(ship_id, int(SPC_AdvancedCloak), -1, -1)) then
       begin
-        _fuel:=Max(Hulls[hull].mass*CloakFuelBurn div 100,CloakFuelBurn);
+        _fuel:=Max(Hulls[hull].mass*PlCfg(pCloakFuelBurn,CloakFuelBurn,owner) div 100,PlCfg(pCloakFuelBurn,CloakFuelBurn,owner));   {4.1.73: per player}
         if (fuel>_fuel) or (not limit_fuel) then
         begin
           dec(fuel,_fuel);      {assuming that Cl.F.B. works before movement}
+          inc(CloakBurnSum,_fuel);  {4.1.75}
           dec(mass,Max(Min(_fuel,fuel),0));
+          {4.1.76: planets.nu client (fuel.js getFuelUsage): the movement fuel of the turn is
+            computed with the mass before the cloak fuel, then mass -= move + cloak fuel.
+            Host order (NuCloakFuelModel=Host): cloak fuel first, as THost/PHost.}
+          if Addon.NU and not NuCloakFuelHost then _cloakm:=Max(Min(_fuel,fuel),0);
         end
         else mission:=0;
       end;
@@ -3313,11 +3763,11 @@ PROCEDURE CalcMove (var sh:SRec; tow_sh:sptr; limit_fuel:boolean);
       if IsShipFunc(sh,hfGravitonic) then _travel:=_travel*2;
       if (El<1) or (El>9) or (warp<1) or (warp>9) then _fuel:=0 {4.0a6: unknown engine/warp}
       else _fuel:=Engines[El].burn[warp];
-      _pmass:=mass;
+      _pmass:=mass+_cloakm;     {4.1.76: was mass; _cloakm = 0 except planets.nu client model}
       CorrectShipMass( @sh, _pmass);
       _mass_save := _pmass;
       _mass:=Max(_pmass div 10,1);
-      if not AccurateFuelModel and (PHOST or Addon.NU) then _mass:=Max(ERND(_pmass/10.0),1);
+      if not AccurateFuelModel and PHOST and not Addon.NU then _mass:=Max(ERND(_pmass/10.0),1); {4.1.75: planets.nu floor(mass/10), as its client}
       i:=IIF(mission=7,tow_ship,0);
       if i>0 then               { tow }
       begin                     { what about self-towing? }
@@ -3335,7 +3785,7 @@ PROCEDURE CalcMove (var sh:SRec; tow_sh:sptr; limit_fuel:boolean);
             _mass:=0;
           end;
           inc(_mass,Max(_pmass div 10,1));
-          if not AccurateFuelModel and PHOST then _mass:=Max(ERND(_pmass/10.0),1);
+          if not AccurateFuelModel and PHOST and not Addon.NU then _mass:=Max(ERND(_pmass/10.0),1);   {4.1.78: as without a tow}
         end;
       end;
     
@@ -3372,6 +3822,7 @@ procedure CalcMovement (h,tow_h:sptr; var burn,time:int);
     end;
     sh:=h^;
     time:=0;
+    CloakBurnSum:=0;    {4.1.75}
     repeat { CalcMove must be called at least once for cloaking without moving }
       if time>=100 then
       begin
@@ -3459,10 +3910,15 @@ procedure SetShipMass (var h:SRec);
   end;
 
 procedure RandomFCode (var s:fcstr);
+  var n : int;
   begin
-    s[1]:=FCChar[Random(36)];
-    s[2]:=FCChar[36+Random(26)];
-    s[3]:=FCChar[Random(62)];
+    n:=0;
+    repeat                              {4.1.73: never a special code (FCODES.TXT, XTRFCODE.TXT), as PCC2ng}
+      s[1]:=FCChar[Random(36)];
+      s[2]:=FCChar[36+Random(26)];
+      s[3]:=FCChar[Random(62)];
+      inc(n);
+    until FCAllowedRandom(s) or (n>200);
   end;
 
 { 4.1.27: ion storm drag of a position (4.1.71: planets.nu only, THost and
@@ -4148,6 +4604,101 @@ procedure EscCompute (n,w:int);
     end;
   end;
 
+{ 4.1.84: of the escape points at warp 9 only those from which the ship reaches the warp well of a
+  planet in the next turn, again with warp 9, while the interceptor, 1 ly beside, reaches it with
+  no waypoint at all.  EscPl = this planet; one entry for each planet. }
+procedure EscSpecial (n:int);
+  const RM = 170;
+  type  TReach = array [-RM..RM,-RM..RM] of boolean;
+        TPt    = record ex,ey,wx,wy,pl : int end;
+  var   R    : ^TReach;
+        sh   : sptr;
+        tr,x,y,fx,fy,i,p,k,m : int;
+        l    : longint;
+        Pt   : array [1..EscMax] of TPt;
+  function Diff_ (a,b:int) : longint;
+    var d : longint;
+    begin
+      d:=longint(a)-b;
+      if MapWrap then
+      begin
+        if d>MapSize div 2 then d:=d-MapSize
+        else if d<-(MapSize div 2) then d:=d+MapSize;
+      end;
+      Diff_:=d;
+    end;
+  function Into (dx,dy:longint) : boolean;               { can a ship end in the well around dx,dy }
+    var a,b : int;
+        u,v : longint;
+    begin
+      Into:=Yes;
+      for a:=-GravityRange to GravityRange do
+        for b:=-GravityRange to GravityRange do
+          if not RoundWells or (longint(a)*a+longint(b)*b<=longint(GravityRange)*GravityRange) then
+          begin
+            u:=dx+a; v:=dy+b;
+            if u*u+v*v<=longint(tr)*tr then Exit;
+            if (Abs(u)<=RM) and (Abs(v)<=RM) then if R^[u,v] then Exit;
+          end;
+      Into:=No;
+    end;
+  begin
+    EscCompute(n,9);
+    sh:=TTurn^.data^.ship[n];
+    if (sh=nil) or (EscN=0) then Exit;
+    if not Gravity then begin EscN:=0; Exit end;
+    tr:=81;
+    if ADDON.NU and NuHullGravitonic(sh^.hull) then tr:=162;
+    New(R);
+    FillChar(R^,SizeOf(R^),0);
+    for x:=-(2*tr+3) to 2*tr+3 do
+      for y:=-(2*tr+3) to 2*tr+3 do
+      begin
+        l:=longint(x)*x+longint(y)*y;
+        if l<=longint(tr)*tr then Continue;
+        HostMove(x,y,tr,fx,fy);
+        if (Abs(fx)<=RM) and (Abs(fy)<=RM) then R^[fx,fy]:=Yes;
+      end;
+    k:=0; m:=0;
+    with TTurn^.data^ do
+      for i:=1 to EscN do
+      begin
+        HostMove(EscX[i],EscY[i],tr,fx,fy);              { here the interceptor ends }
+        for p:=1 to NUM_PLANETS do
+          if (xyplan[p,1]>0) and not NuPlanetoid(p) then
+          begin
+            l:=Sqr(Diff_(xyplan[p,1],sh^.x+EscX[i]))+Sqr(Diff_(xyplan[p,2],sh^.y+EscY[i]));
+            if (l<Sqr(longint(tr)-2)) or (l>Sqr(longint(tr)+8)) then Continue;
+            if not Into(Diff_(xyplan[p,1],sh^.x+EscX[i]),Diff_(xyplan[p,2],sh^.y+EscY[i])) then Continue;
+            if Into(Diff_(xyplan[p,1],sh^.x+fx),Diff_(xyplan[p,2],sh^.y+fy)) then Continue;
+            if k<EscMax then
+            begin
+              Inc(k);
+              with Pt[k] do begin ex:=EscX[i]; ey:=EscY[i]; wx:=EscWX[i]; wy:=EscWY[i]; pl:=p end;
+            end;
+          end;
+      end;
+    Dispose(R);
+    EscN:=k;
+    for i:=1 to k do
+      with Pt[i] do
+      begin EscX[i]:=ex; EscY[i]:=ey; EscWX[i]:=wx; EscWY[i]:=wy; EscPl[i]:=pl end;
+  end;
+
+{ 4.1.84: the database keeps the mass that was seen, not the one the player has set for planning }
+procedure MassSwap;
+  var i,m : int;
+  begin
+    if (TEnd=nil) or (TEnd^.data=nil) then Exit;
+    for i:=1 to NUM_SHIPS do
+      if (MassWas[i]<>0) and (TEnd^.data^.ship[i]<>nil) then
+      begin
+        m:=TEnd^.data^.ship[i]^.mass;
+        TEnd^.data^.ship[i]^.mass:=MassWas[i]-2;
+        MassWas[i]:=m+2;
+      end;
+  end;
+
 { 4.1.29: a foreign ship on the same place (it could intercept or tow) }
 function EnemyHere (n:int) : int;
   var sh,o : sptr;
@@ -4303,6 +4854,36 @@ begin
       IsAllied:=TRUE
    else
       IsAllied:=FALSE;
+end;
+
+{4.1.73: chunnel rules per host.  Derived from PCC2ng (C) Stefan Reuther & contributors
+  (PCC II License): game/map/chunnelmission.cpp, game/hostversion.cpp.
+  PHost: initiator needs 51 kt fuel, distance >= MinimumChunnelDistance, another owner only with
+  AllowAlliedChunneling and a full ship alliance both ways.  THost: 50 kt, the host compares
+  ERND(Sqrt(d2))>=100, i.e. d2>=9901, same owner only.  planets.nu: as before.}
+function ChunnelMinFuel : int;
+begin
+  if PHOST and not Addon.NU then ChunnelMinFuel:=51 else ChunnelMinFuel:=50;
+end;
+
+function ChunnelDistOK (d2:long) : boolean;
+begin
+  if (not PHOST) and (not Addon.NU) then ChunnelDistOK:=d2>=9901
+  else ChunnelDistOK:=d2>=long(MinimumChunnelDistance)*long(MinimumChunnelDistance);
+end;
+
+function ChunnelOwnerOK (o1,o2:int) : boolean;
+begin
+  if o1=o2 then ChunnelOwnerOK:=True
+  else if PHOST and not Addon.NU then
+  begin
+    if (not AllowAlliedChunneling) or (o1<1) or (o1>NUM_RACES) or (o2<1) or (o2>NUM_RACES) then
+      ChunnelOwnerOK:=False
+    else if (o1=player) or (o2=player) then     { the own alliances are known from UTIL.DAT }
+      ChunnelOwnerOK:=(alliance[0,o1,o2]>=2) and (alliance[0,o2,o1]>=2)
+    else ChunnelOwnerOK:=True;                   { two other races: not known, as before }
+  end
+  else ChunnelOwnerOK:=PHOST and AllowAlliedChunneling;   { THost: never; planets.nu: unchanged }
 end;
 
 function ControlPosition(xt:xtype; id:int):long;
@@ -4513,19 +5094,44 @@ function NuPlanetoid (id:int) : boolean;
 { planets.nu client: 0 clans, 500 with a mining station; the hot/cold world
   rules of Fury, Robots, Rebels and Colonies still apply where the planetoid
   has a temperature }
-function NuPlanetoidMaxClans (id:int) : long;
+function NuPlanetoidMaxFor (id,r:int) : long;       {4.1.80: r = race; also for a planetoid nobody owns yet}
   var m : long;
       p : pptr;
   begin
     m:=0;
     if TTurn^.data^.base[id]<>nil then m:=500;
     p:=TTurn^.data^.planet[id];
-    if (p<>nil) and (p^.owner>=1) and (p^.owner<=NUM_RACES) and (p^.climate>=0) and (p^.climate<=100) then
+    if (p<>nil) and (p^.climate>=0) and (p^.climate<=100) then
     begin                               { climate = 100 - temperature }
-      if (Race[p^.owner] in [4,9,10,11]) and (100-p^.climate>80) and (m<60) then m:=60;
-      if (Race[p^.owner]=10) and (100-p^.climate<=19) then m:=90000;
+      if (r in [4,9,10,11]) and (100-p^.climate>80) and (m<60) then m:=60;
+      if (r=10) and (100-p^.climate<=19) then m:=90000;
     end;
-    NuPlanetoidMaxClans:=m;
+    NuPlanetoidMaxFor:=m;
+  end;
+
+function NuPlanetoidMaxClans (id:int) : long;
+  var p : pptr;
+      r : int;
+  begin
+    p:=TTurn^.data^.planet[id];
+    r:=0;
+    if (p<>nil) and (p^.owner>=1) and (p^.owner<=NUM_RACES) then r:=Race[p^.owner];
+    NuPlanetoidMaxClans:=NuPlanetoidMaxFor(id,r);
+  end;
+
+{ 4.1.80: planets.nu client: every turn above the limit costs 1 supply and 1 more for
+  each 400 clans too many; each 4 supplies left feed a clan; a tenth of the rest dies }
+procedure NuOverpop (clans,limit,suppl:long; var die,eaten:long);
+  var rem : long;
+  begin
+    die:=0; eaten:=0;
+    if clans<=limit then Exit;
+    eaten:=1+((clans-limit+9) div 10) div 40;
+    rem:=suppl-eaten; if rem<0 then rem:=0;
+    if eaten>suppl then eaten:=suppl;
+    if eaten<0 then eaten:=0;
+    limit:=limit+(rem+2) div 4;
+    if clans>limit then die:=(clans-limit+9) div 10;
   end;
 
 { 4.1.14: the kind of the starbase of a planet. c2nu 0.4.17 tells it for the
@@ -4909,6 +5515,7 @@ procedure StartLog (const what:string);
     t:=SysUtils.Now*86400.0;
     Assign(f,'VPA64START.LOG');
     {$I-}
+    if StartT0=0 then StartT0:=StartLogT0;     {4.1.73: same clock as TPCompat.EarlyLog}
     if StartT0=0 then begin StartT0:=t; Rewrite(f) end
     else begin Append(f); if IOResult<>0 then Rewrite(f) end;
     if IOResult<>0 then Exit;
@@ -4923,6 +5530,146 @@ procedure StartLog (const what:string);
       SetFillStyle(SolidFill,Black); Bar(0,460,479,479);
       SetColor(LightGray); OutTextXY(4,466,'VPA64 starting: '+what+' ...');
     end;
+  end;
+
+
+{ ---- 4.1.73 (a2): PHost options per player ---- }
+function PlCfg (const a:IArr11; sc:longint; pl:int) : longint;
+  begin
+    if PHOST and not Addon.NU and (pl>=1) and (pl<=11) then PlCfg:=a[pl] else PlCfg:=sc;
+  end;
+
+function PlOwn (const a:IArr11) : longint;
+  begin
+    if (player>=1) and (player<=11) then PlOwn:=a[player] else PlOwn:=a[1];
+  end;
+
+{ ---- 4.1.73 (a2): battle order, derived from PCC2ng game/battleorderrule.cpp and
+  game/spec/friendlycodelist.cpp (isNumeric), (C) Stefan Reuther & contributors ---- }
+function FCodeNumeric (const fc:fcstr; var n:int) : boolean;
+  var   i,e,a   : int;
+        neg,ph  : boolean;
+  begin
+    FCodeNumeric:=False; n:=1000;
+    ph:=PHOST and not Addon.NU;
+    i:=1; e:=3;
+    if ph and ((PHOSTver='') or (PHOSTver>='4.0h') or ((PHOSTver<'4') and (PHOSTver>='3.4j'))) then
+    begin                                       { space padded codes (PHost 4.0h, 3.4j) }
+      while (e>=1) and (fc[e]=' ') do dec(e);
+      while (i<=e) and (fc[i]=' ') do inc(i);
+      if i>e then Exit;
+    end;
+    neg:=No;
+    if ph and ((PHOSTver='') or (PHOSTver>='2.9')) and (fc[i]='-') then
+    begin                                       { negative codes (PHost 2.9) }
+      neg:=Yes; inc(i);
+      if i>e then Exit;
+    end;
+    a:=0;
+    while i<=e do
+    begin
+      if not (fc[i] in ['0'..'9']) then Exit;
+      a:=a*10+ord(fc[i])-ord('0');
+      inc(i);
+    end;
+    if neg then n:=-a else n:=a;
+    FCodeNumeric:=True;
+  end;
+
+function ShipBattleOrder (const fc:fcstr; kill,armed,enemy,fuel:boolean) : int;
+  var   n       : int;
+  begin
+    if not FCodeNumeric(fc,n) then n:=1000;
+    if PHOST and not Addon.NU then
+    begin
+      if n=1000 then
+        if kill then n:=1000 else if armed then n:=1002 else n:=1004;
+    end
+    else begin
+      if not fuel then n:=1000;
+      if n=1000 then
+      begin
+        if not kill then inc(n,10);
+        if not enemy then inc(n,5);
+      end;
+    end;
+    ShipBattleOrder:=n;
+  end;
+
+function PlanetBattleOrder (const fc:fcstr; defense:boolean) : int;
+  var   n       : int;
+  begin
+    PlanetBattleOrder:=-1;
+    if not (PHOST and not Addon.NU) then Exit;
+    if (fc='ATT') or (fc='NUK') then n:=0
+    else if not FCodeNumeric(fc,n) then
+      if defense then n:=1001 else n:=1003;
+    PlanetBattleOrder:=n;
+  end;
+
+function PlanetBattleOrderAt (x,y:int) : int;
+  var   i       : int;
+  begin
+    PlanetBattleOrderAt:=-1;
+    if (TTurn=nil) or not (PHOST and not Addon.NU) then Exit;
+    with TTurn^.data^ do
+      for i:=1 to NUM_PLANETS do
+        if (xyplan[i,1]=x) and (xyplan[i,2]=y) and (x<>-1) then
+        begin
+          if (planet[i]<>nil) and (planet[i]^.fcode<>#$FF#$FF#$FF) and (planet[i]^.defense>=0) then
+            PlanetBattleOrderAt:=PlanetBattleOrder(planet[i]^.fcode,planet[i]^.defense>0);
+          Exit;
+        end;
+  end;
+
+{ the key of the ship list "battle order" (lower first):
+  PHost: numeric friendly code 1000+fc (blue: before the planet at this place,
+  green: after it), Kill mission 2000+id, armed 3000+id, unarmed 4000+id (as
+  the host: 1000/1002/1004), no fuel 5000+id;
+  THost: as before, but only three digits 000..999 are numeric (no sign) }
+procedure BattleOrderSortKey (s:sptr; var r:ShipSortRecord; pb:int);
+  var   fc      : int;
+        armed,kill,num : boolean;
+  begin
+    with s^ do
+    if (fuel<>-1) and (mission<>-1) and (enemy<>-1) and (fcode<>#$FF#$FF#$FF) then
+    begin
+      armed:=(weapons>0) or (bays>0) or (launchers>0);
+      kill:=(mission=4);
+      num:=FCodeNumeric(fcode,fc) and (fc>=-99) and (fc<=999);
+      if PHOST and not Addon.NU then
+      begin
+        if fuel<=0 then
+        begin
+          r.key:=r.id+5000; r.icon:=ICON_SHIP_NO_FUEL; r.color:=COLOR_SHIP_NO_FUEL;
+        end
+        else if num then
+        begin
+          r.key:=fc+1000;
+          if not armed then begin r.icon:=ICON_SHIP_PASSIVE; r.color:=COLOR_SHIP_PASSIVE end
+          else if ((pb>=0) and (fc<pb)) or ((pb<0) and (fc<0)) then
+            begin r.icon:=ICON_SHIP_BEFORE_PLANET; r.color:=COLOR_SHIP_BEFORE_PLANET end
+          else begin r.icon:=ICON_SHIP_AFTER_PLANET; r.color:=COLOR_SHIP_AFTER_PLANET end;
+        end
+        else if kill then
+          begin r.key:=r.id+2000; r.icon:=ICON_SHIP_NO_FC; r.color:=COLOR_SHIP_NO_FC end
+        else if armed then
+          begin r.key:=r.id+3000; r.icon:=ICON_SHIP_NO_FIGHT; r.color:=COLOR_SHIP_NO_FIGHT end
+        else
+          begin r.key:=r.id+4000; r.icon:=ICON_SHIP_PASSIVE; r.color:=COLOR_SHIP_PASSIVE end;
+      end
+      else if fuel<=0 then
+        begin r.key:=r.id+5000; r.icon:=ICON_SHIP_NO_FUEL; r.color:=COLOR_SHIP_NO_FUEL end
+      else if not armed then
+        begin r.key:=r.id+4000; r.icon:=ICON_SHIP_PASSIVE; r.color:=COLOR_SHIP_PASSIVE end
+      else if not ((mission=4) or (enemy<>0)) then
+        begin r.key:=r.id+3000; r.icon:=ICON_SHIP_NO_FIGHT; r.color:=COLOR_SHIP_NO_FIGHT end
+      else if num then
+        begin r.key:=fc+1000; r.icon:=ICON_SHIP_AFTER_PLANET; r.color:=COLOR_SHIP_AFTER_PLANET end
+      else
+        begin r.key:=r.id+2000; r.icon:=ICON_SHIP_NO_FC; r.color:=COLOR_SHIP_NO_FC end;
+    end
+    else r.key:=r.id+6000;                     { enemy ships }
   end;
 
 end.

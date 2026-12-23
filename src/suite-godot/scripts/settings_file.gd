@@ -186,6 +186,17 @@ func save() -> bool:
 	return true
 
 
+## 0.56: a file that does not exist yet starts with these lines (VPA64's own
+## layout with the defaults); it counts as changed, so saving creates it.
+func use_template(tl: PackedStringArray) -> void:
+	for t in tl:
+		_raw.append(null)
+		_orig.append("")
+		lines.append(t)
+	crlf = true
+	dirty = tl.size() > 0
+
+
 func count() -> int:
 	return lines.size()
 

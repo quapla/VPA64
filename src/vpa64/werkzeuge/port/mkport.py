@@ -518,6 +518,7 @@ for d in ('vpa','unit','cc','vhlp'):
     os.makedirs(os.path.join(OUT,d))
     for fn in sorted(os.listdir(os.path.join(ORIG,d))):
         rel=d+'/'+fn
+        if fn.lower()=='litt_vpa.chr': continue      # 4.1.82: the Borland font is not used any more
         if not fn.endswith(('.pas','.inc')):
             shutil.copy(os.path.join(ORIG,rel),os.path.join(OUT,rel)); continue
         L=rd(rel)
@@ -552,10 +553,5 @@ shutil.copy(os.path.join(PORT,'portwin.pas'),os.path.join(OUT,'unit','portwin.pa
 shutil.copy(os.path.join(PORT,'nugame.pas'),os.path.join(OUT,'unit','nugame.pas'))
 shutil.copy(os.path.join(PORT,'pcspk.pas'),os.path.join(OUT,'unit','pcspk.pas'))
 shutil.copy(os.path.join(PORT,'ptccrt.pas'),os.path.join(OUT,'unit','ptccrt.pas'))  # 4.0a24: umlauts, AltGr
-# the BGI stroke font as an include file
-fd=open(os.path.join(ORIG,'vpa','litt_vpa.chr'),'rb').read()
-with open(os.path.join(OUT,'vpa','litt_vpa.inc'),'w') as f:
-    f.write('const LittVpaFont : array [0..%d] of byte = (\n'%(len(fd)-1))
-    for i in range(0,len(fd),16):
-        f.write(','.join('$%02X'%b for b in fd[i:i+16])+(',\n' if i+16<len(fd) else ');\n'))
+# 4.1.82: the small font: port/files/little_vpa.inc, see port/sec/98f_tow82.py (no Borland font any more)
 print('assembler blocks left as stubs:',stubs)

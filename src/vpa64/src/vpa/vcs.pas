@@ -13,7 +13,7 @@ function SimLossPct (a,b,pl,bs:pointer; n:smallint) : smallint;   {4.1.48}
 
 Implementation
 
-uses TPCompat,	VPAData,ptcgraph,Screen,Mouse,Keyboard,StrF,AuxF,TCombat,NuGame,PVCRALG; {4.1.71: PVCRALG}
+uses TPCompat,	VPAData,ptcgraph,Screen,Mouse,Keyboard,StrF,AuxF,TCombat,NuGame,PVCRALG,UtilExt; {4.1.71: PVCRALG; 4.1.73: UtilExt}
 
 type    CArr20	= array [1..20] of char;
 	VRec	= record
@@ -154,6 +154,275 @@ const   HeadX	= 21*8;
 	ViewX	= 27*8;
 	ViewY	= 272;
 
+
+{ ===========================================================================
+  4.1.73 (a2): PHost combat simulator (PHost games, not planets.nu).  The
+  units are set up with the PHost rules before PVCRALG fights.  Derived from
+  PCC2ng game/sim/run.cpp (packPlanet, applyShipModificators, unpackPlanet,
+  plimit, getDamageTech), (C) Stefan Reuther & contributors, used under the
+  PCC II License Terms (see LICENSE-PCC2.txt); VPA64 changes: the VPA unit
+  record (v[]), the race classes of the simulator, the Fed shield bonus shown
+  after the fight (as planets.nu), base torpedoes kept as their value in mc.
+  =========================================================================== }
+const PhSimLvl  : array [LRType] of byte = (0,0);   { experience level of each unit (input, 0 = none) }
+      PhPlnTT   : int = 1;          { planet: torpedo tech of the base }
+      PhPlnBTC  : longint = 0;      { planet: torpedoes stored at the base, their value in mc }
+      PhTorpT   : int = 0;          { planet: torpedo type of the last fight }
+      PhTorps0  : int = 0;          { planet: torpedoes at the start of the last fight }
+      PhTorps1  : int = 0;          { and after it }
+
+function PhOn : boolean;
+  begin
+    PhOn:=PHOST and not Addon.NU;
+  end;
+
+function PhRound (x:double) : longint;     { roundToInt of PCC2ng: halves away from zero }
+  begin
+    if x<0 then PhRound:=-Trunc(-x+0.5) else PhRound:=Trunc(x+0.5);
+  end;
+
+function PhPl (lr:LRType) : int;           { the player whose options apply (as SimOwner of TCombat) }
+  var p,rc : int;
+  function RC0 (p:int) : int;
+    begin if Race[p] in [1,2,5] then RC0:=Race[p] else RC0:=3; end;
+  begin
+    rc:=v[lr].owner; if not (rc in [1,2,5]) then rc:=3;
+    if (PvcrSimPlayer[lr]>=1) and (PvcrSimPlayer[lr]<=11) and (RC0(PvcrSimPlayer[lr])=rc) then
+      begin PhPl:=PvcrSimPlayer[lr]; Exit end;
+    PhPl:=1;
+    for p:=11 downto 1 do if RC0(p)=rc then PhPl:=p;
+  end;
+
+function PhLvlOn : boolean;                { the game has experience levels (PHost 4) }
+  begin
+    PhLvlOn:=PhOn and (NumExperienceLevels>0) and (PHOSTver>='4');
+  end;
+
+function PhLvl (lr:LRType) : int;
+  begin
+    if PhLvlOn then PhLvl:=Min(PhSimLvl[lr],Min(NumExperienceLevels,10)) else PhLvl:=0;
+  end;
+
+function PhEMod (const a:IArr11; lvl:int) : int;
+  begin
+    if (lvl>=1) and (lvl<=10) then PhEMod:=a[lvl] else PhEMod:=0;
+  end;
+
+function PhESB (lr:LRType; pln:boolean) : longint;   { engine shield bonus in % }
+  var b : longint;
+  begin
+    b:=0;
+    if IsESBonus and ((not pln) or AllowESBonusAgainstPlanets) then b:=pESBonus[PhPl(lr)];
+    PhESB:=b+PhEMod(EModEngineShieldBonusRate,PhLvl(lr));
+  end;
+
+function PhDamTech (tech,dmg:int) : int;   { getDamageTech: tech the damaged base can use }
+  var m : int;
+  begin
+    m:=(100-dmg) div 10;
+    if tech>m then tech:=m;
+    if tech<=0 then tech:=1;
+    PhDamTech:=tech;
+  end;
+
+function PhPlnTorpType : int;              { torpedo type of the planet (PlanetsHaveTubes) }
+  var ed,t : longint;
+  begin
+    ed:=longint(v[Right].shpw)*(100-Max(0,Min(v[Right].dam,100))) div 100;
+    t:=PhRound(Sqrt(ed/2.0));
+    if (v[Right].crew<>0) and (PhDamTech(PhPlnTT,v[Right].Tl)>t) then t:=PhDamTech(PhPlnTT,v[Right].Tl);
+    if t>10 then t:=10;
+    if t<0 then t:=0;
+    PhPlnTorpType:=t;
+  end;
+
+{ the units of d as PHost sets them up (after the THost setup of StartCombat
+  and DoSimFights, which this replaces) }
+procedure PhUnits (pln:boolean);
+  var lr        : LRType;
+      pl,lvl,lim,bonus,h,dm,bdef,bftr,tt,tubes : int;
+      ed,ebd,t,n : longint;
+      armed,fed,base : boolean;
+  begin
+    for lr:=Left to Right do
+    if not (pln and (lr=Right)) then
+    with d.dd[lr] do
+    begin
+      pl:=PhPl(lr); lvl:=PhLvl(lr); h:=v[lr].hull;
+      armed:=(v[lr].weaps>0) or (v[lr].bays>0) or (v[lr].launs>0);
+      fed:=(race=1) and (VCSet and 1=0);
+      dam:=v[lr].dam; crew:=v[lr].crew;
+      wl:=v[lr].Wl; weaps:=v[lr].weaps; bays:=v[lr].bays;
+      tl:=v[lr].Tl; launs:=v[lr].launs; tfn:=v[lr].TFn;
+      d.shpw[lr]:=v[lr].shpw;                           { engine shield bonus }
+      t:=PhESB(lr,pln);
+      if (t<>0) and (v[lr].El in [1..9]) then inc(d.shpw[lr],t*Engines[v[lr].El].cost div 100);
+      if fed then inc(d.shpw[lr],50);                   { Fed: +50 kt, shields +25 after the fight }
+      d.shld[lr]:=Max(0,Min(v[lr].shld,100-dam));
+      if not armed then d.shld[lr]:=0;                  { freighters have no shields }
+      bonus:=ExtraFighterBays[pl]+PhEMod(EModExtraFighterBays,lvl);
+      if bays<>0 then inc(bays,bonus);
+      if not fed then                                   { damage limits, Lizards 150 % }
+      begin
+        lim:=IIF(race=2,150,100);
+        launs:=Min(launs,Hulls[h].launchers-longint(Hulls[h].launchers)*dam div lim);
+        bays:=Min(bays,(Hulls[h].bays+bonus)-longint(Hulls[h].bays+bonus)*dam div lim);
+        weaps:=Min(weaps,Hulls[h].weapons-longint(Hulls[h].weapons)*dam div lim);
+      end;
+      weaps:=Max(0,weaps); bays:=Max(0,bays); launs:=Max(0,launs);
+      if launs=0 then tl:=0;
+      if (launs=0) and (bays=0) then tfn:=0;
+      if weaps=0 then wl:=0;
+      if lvl>0 then weaps:=weaps or (lvl shl 8);        { PVCRALG: the level in the high byte }
+    end;
+    if pln then
+    with d.dd[Right] do
+    begin
+      pl:=PhPl(Right); lvl:=PhLvl(Right);
+      dm:=Max(0,Min(v[Right].dam,100));                  { planet damage }
+      base:=v[Right].crew<>0;
+      if base then begin bdef:=v[Right].launs; bftr:=v[Right].TFn end else begin bdef:=0; bftr:=0 end;
+      ed:=longint(v[Right].shpw)*(100-dm) div 100;
+      ebd:=(longint(v[Right].shpw)+bdef)*(100-dm) div 100;
+      id:=0; crew:=0; dam:=dm;
+      tfn:=PhRound(Sqrt(ed))+bftr;
+      wl:=PhRound(Sqrt(ed/2.0));
+      if base and (PhDamTech(v[Right].Wl,v[Right].Tl)>wl) then wl:=PhDamTech(v[Right].Wl,v[Right].Tl);
+      if wl<1 then wl:=1;
+      if wl>10 then wl:=10;
+      t:=PhRound(Sqrt(ebd/3.0));
+      if t>IIF(AllowAlternativeCombat,20,10) then t:=IIF(AllowAlternativeCombat,20,10);
+      weaps:=t or (lvl shl 8);
+      bays:=tfn-bftr;
+      if base then inc(bays,5);
+      tl:=0; launs:=0;
+      d.shpw[Right]:=100+ed+longint(bdef)*(100-dm) div 100;
+      d.shld[Right]:=v[Right].shld;
+      PhTorpT:=0; PhTorps0:=0; PhTorps1:=0;
+      if CombatCfg.PlanetsHaveTubes then
+      begin
+        tt:=PhPlnTorpType;
+        tubes:=Min(PhRound(Sqrt(ebd/4.0)),20);
+        n:=longint(PlanetaryTorpsPerTube[pl]+PhEMod(EModPlanetaryTorpsPerTube,lvl))*tubes;
+        if (UseBaseTorpsInCombat[pl]<>0) and (tt>0) and (Torps[tt].cost>0) then
+          inc(n,PhPlnBTC div Torps[tt].cost);
+        if n>255 then n:=255;
+        if n<0 then n:=0;
+        if (tt>0) and (tubes>0) then
+        begin
+          tl:=tt;
+          launs:=smallint(word(tubes or (n shl 8)));   { PVCRALG: tubes low byte, torpedoes high byte }
+          PhTorpT:=tt; PhTorps0:=n; PhTorps1:=n;
+        end;
+      end;
+      bfn:=tfn;
+    end;
+  end;
+
+{ after the fight: the Fed shield bonus (PHost: +25 % after each fight), the
+  torpedoes the planet has left }
+procedure PhAfterFight (pln:boolean);
+  var lr : LRType;
+  begin
+    if pln and (PhTorps0>0) then PhTorps1:=VcrObjInfo(vsRight).numTorps;
+    if VCSet and 1=0 then
+      for lr:=Left to Right do
+        if ((lr=Left) or not pln) and (d.dd[lr].race=1) and (d.dd[lr].crew>0) and (d.dd[lr].dam<100) and
+           not (d.dd[lr].pic in [ExplPic,SurrPic]) then
+          d.shld[lr]:=Min(d.shld[lr]+25,Max(0,100-d.dd[lr].dam));
+  end;
+
+{ R (take the result) for a PHost planet: unpackPlanet of PCC2ng }
+procedure PhPlanetResult;
+  var nb : longint;
+  begin
+    v[Right].dam:=Max(0,Min(d.dd[Right].dam,100));
+    if v[Right].crew<>0 then
+    begin
+      nb:=longint(v[Right].TFn)-(bfn-d.dd[Right].tfn);  { fighters lost: first those of the base }
+      if nb<0 then begin v[Right].shpw:=Max(0,v[Right].shpw+nb); v[Right].TFn:=0 end
+              else v[Right].TFn:=nb;
+      if (PhTorpT>0) and (PhTorps1<PhTorps0) and (UseBaseTorpsInCombat[PhPl(Right)]<>0) then
+        PhPlnBTC:=Max(0,PhPlnBTC-longint(PhTorps0-PhTorps1)*Torps[PhTorpT].cost);
+    end;
+  end;
+
+{ the result lines of a PHost planet }
+procedure PhWritePlanet;
+  var nb,df : longint;
+  begin
+    nb:=longint(v[Right].TFn)-(bfn-d.dd[Right].tfn);
+    df:=v[Right].shpw;
+    if (v[Right].crew<>0) and (nb<0) then df:=Max(0,df+nb);
+    OutTextXY(SX[Right],ResY+2*12,'Defense     : '+NStr0(df));
+    if v[Right].crew<>0 then OutTextXY(SX[Right],ResY+3*12,'Fighters    : '+NStr0(Max(nb,0)));
+    if PhTorps0>0 then OutTextXY(SX[Right],ResY+4*12,'Torpedoes   : '+NStr0(PhTorps1));
+  end;
+
+{ the experience level and the engine shield bonus beside the unit }
+procedure PhDrawExtra (lr:LRType);
+  var t : longint;
+  begin
+    Clear(SX[lr]+21*8,192,SX[lr]+26*8-1,199);
+    if PhLvlOn then
+    begin
+      SetColor(White);
+      OutTextXY(SX[lr]+21*8,192,'Lvl '+NStr0(PhLvl(lr)));
+    end;
+    if PhOn and (v[lr].hull<>0) then
+    begin
+      Clear(SX[lr]+16*8,120,SX[lr]+24*8-1,127);
+      t:=PhESB(lr,v[Right].hull=0);
+      SetColor(LightGray);
+      if t<>0 then OutTextXY(SX[lr]+16*8,120,'ESB '+NStr0(t)+'%');
+    end;
+  end;
+
+{ the PHost lines of the planet: damage, torpedo tech and torpedoes of the base }
+procedure PhDrawPln;
+  var tt : int;
+  begin
+    Clear(SX[Right],156,SX[Right]+24*8-1,180+7);
+    SetColor(White);
+    OutTextXY(SX[Right],156,'Damage      : '+NStr0(Max(0,Min(v[Right].dam,100)))+'%');
+    if (v[Right].crew<>0) and CombatCfg.PlanetsHaveTubes then
+    begin
+      OutTextXY(SX[Right],168,' Torp. tech : '+NStr0(PhPlnTT));
+      tt:=PhPlnTorpType;
+      if (UseBaseTorpsInCombat[PhPl(Right)]<>0) and (tt>0) and (Torps[tt].cost>0) then
+        OutTextXY(SX[Right],180,' Base torps : '+NStr0(PhPlnBTC div Torps[tt].cost)+' '+Torps[tt].name);
+    end;
+  end;
+
+{ 4.1.73: ids of real objects for the experience level }
+function PhShipId (p:sptr) : int;
+  var i : int;
+  begin
+    PhShipId:=0;
+    if p=nil then Exit;
+    for i:=1 to NUM_SHIPS do if TTurn^.data^.ship[i]=p then begin PhShipId:=i; Exit end;
+  end;
+function PhBaseId (p:bptr) : int;
+  var i : int;
+  begin
+    PhBaseId:=0;
+    if p=nil then Exit;
+    for i:=1 to NUM_PLANETS do if TTurn^.data^.base[i]=p then begin PhBaseId:=i; Exit end;
+  end;
+
+{ a real planet/base: the base torpedoes as their value, no damage, level from util.dat }
+procedure PhFromBase (b:bptr);
+  var i : int;
+  begin
+    v[Right].dam:=0;
+    PhSimLvl[Right]:=GetPlanetExpLevel(PhBaseId(b));   {4.1.73: experience level of the planet}
+    PhPlnBTC:=0;
+    if b=nil then Exit;
+    PhPlnTT:=Max(1,b^.Tl);
+    for i:=1 to 10 do
+      if b^.TT[i]>0 then inc(PhPlnBTC,longint(b^.TT[i])*Torps[i].cost);
+  end;
+
 procedure WriteAtt;
   var	s	: string[38];
   begin
@@ -175,6 +444,9 @@ procedure WriteAtt;
     OutTextXY(SettX,SettY,'Settings:');
     Clear(SettX+14*8,SettY+12,SettX+18*8-1,SettY+6*12+7);
     if ESBonus=0 then s:='OFF' else s:=NStr(ESBonus)+'%';
+    if PhOn then                       {4.1.73: per player - the values of the two units}
+      if PhESB(Left,v[Right].hull=0)<>PhESB(Right,No) then s:='L/R'
+      else if PhESB(Left,v[Right].hull=0)=0 then s:='OFF' else s:=NStr(PhESB(Left,v[Right].hull=0))+'%';
     OutTextXY(SettX+2*8,SettY+12,'ngine bonus '+s);
     if VCSet and 1=0 then s:='ON' else s:='OFF';
     OutTextXY(SettX+2*8,SettY+2*12,'ed bonus    '+s);
@@ -258,6 +530,7 @@ procedure WriteResult;
 	if v[lr].bays>0 then OutTextXY(SX[lr],ResY+3*12,'Fighters    : '+s)
 	else if v[lr].launs>0 then OutTextXY(SX[lr],ResY+3*12,'Torpedoes   : '+s);
       end
+      else if PhOn then PhWritePlanet   {4.1.73}
       else begin
 	Str(Max(v[Right].shpw-Round(v[Right].shpw*dam/100)-Max(bfn-tfn-v[Right].TFn,0),0),s);
 	OutTextXY(SX[Right],ResY+2*12,'Defense     : '+s);
@@ -348,7 +621,7 @@ const NuSimRad : boolean = No;      {4.1.14: the base of the planet is radiation
 function NuShieldMax (lr:LRType) : int;
   var m : int;
   begin
-    m:=100-IIF(v[lr].owner=2,Max(v[lr].dam-50,0),v[lr].dam);
+    m:=100-IIF((v[lr].owner=2) and not (PHOST and not Addon.NU),Max(v[lr].dam-50,0),v[lr].dam);   {4.1.73: PHost: 100-damage}
     if Addon.NU and (NuSimSSG[lr]>0) and (v[lr].hull<>0) and (v[lr].dam<=0) then m:=100+25*NuSimSSG[lr];
     NuShieldMax:=Max(0,m);
   end;
@@ -377,6 +650,7 @@ procedure DrawPln;
       end
       else Clear(SX[Right],108,SX[Right]+20*8-1,144+7);
       OutTextXY(SX[Right],192,'Owning race : '+RName[owner]);
+      if PhOn then begin PhDrawPln; PhDrawExtra(Right) end;   {4.1.73}
       if crew=0 then pic:=RFPlan[Random(12)+1]
 		else pic:=RFBase;
       LoadPicture(Right);
@@ -441,6 +715,7 @@ procedure DrawShip (lr:LRType);
 	OutTextXY(SX[lr],180,'Fighters    : '+s);
       end;
       OutTextXY(SX[lr],192,'Owning race : '+RName[owner]);
+      PhDrawExtra(lr);                  {4.1.73}
       DrawPicture(lr);
     end;
     if lr=Right then OutTextXY(SX[Right],44,'Ship');
@@ -460,6 +735,7 @@ procedure GetResult;
 	  v[lr].crew:=crew;
 	  v[lr].tfn:=tfn;
 	end
+	else if PhOn then PhPlanetResult   {4.1.73}
 	else begin
 	  v[Right].shpw:=Max(v[Right].shpw-Round(v[Right].shpw*dam/100)-Max(bfn-tfn-v[Right].TFn,0),0);
 	  if v[Right].crew<>0 then
@@ -525,7 +801,7 @@ procedure ModShip (lr:LRType; n:byte);
       1	: begin				{ hull }
 	    x1:=SX[lr]; x2:=x1+20*8-1; y:=56;
 	    MenuHiliteColor:=_Gray;
-	    k:=EnterHull(x1,y,halpha[lr],No);
+	    k:=EnterHullSim(x1,y,v[lr].hull,No);   {4.1.78: hulls of this game, by number}
 	    MenuHiliteColor:=DefaultHilite;
 	    if (MenuKey=13) and (k in [1..NUM_HULLS]) then
 	      begin FillShip(lr,k); halpha[lr]:=MenuValue end;
@@ -683,6 +959,30 @@ procedure ModShip (lr:LRType; n:byte);
     end;
   end;
 
+procedure PhModPln (n:byte);             {4.1.73: the PHost lines of the planet}
+  var s : str20; a,k,tt,x1,y : int;
+  begin
+    x1:=SX[Right]+14*8;
+    case n of
+      9 : begin
+            y:=156; Clear(x1,y,x1+4*8-1,y+7);
+            s:=GetStr(x1,y,3); Val(s,k,a);
+            if (k>0) or ((k=0) and (s[1]='0')) then v[Right].dam:=Max(0,Min(k,100));
+          end;
+      10: if (v[Right].crew<>0) and CombatCfg.PlanetsHaveTubes then
+            if (ch=ord('-')) and (PhPlnTT>1) then dec(PhPlnTT)
+            else if (ch=ord('+')) and (PhPlnTT<10) then inc(PhPlnTT);
+      11: if (v[Right].crew<>0) and CombatCfg.PlanetsHaveTubes then
+          begin
+            tt:=PhPlnTorpType;
+            y:=180; Clear(x1,y,x1+10*8-1,y+7);
+            s:=GetStr(x1,y,4); Val(s,k,a);
+            if ((k>0) or ((k=0) and (s[1]='0'))) and (tt>0) then PhPlnBTC:=longint(Max(0,k))*Torps[tt].cost;
+          end;
+    end;
+    DrawPln;
+  end;
+
 procedure ModPln (n:byte);
   var	s	: str20;
 	ls	: byte absolute s;
@@ -690,6 +990,7 @@ procedure ModPln (n:byte);
 	i,k	: int;
 	x1,x2,y	: int;
   begin
+    if PhOn and (n in [9..11]) then begin PhModPln(n); Exit end;   {4.1.73}
     case n of
       0	: begin FillShip(Right,rhull0); DrawShip(Right) end;
       1 : if v[Right].crew=0 then DrawShip(Right);
@@ -820,6 +1121,7 @@ procedure AcceptShip (lr:LRType);
       if crew<>-1 then v[lr].crew:=crew;
       v[lr].owner:=IIF(Race[owner] in [1,2,3,5],Race[owner],IIF(Addon.NU and (Race[owner]=4),4,3));   {4.1.15: Fascist beams}
       PvcrSimPlayer[lr]:=owner;         {4.1.71}
+      if ltype=LockS then PhSimLvl[lr]:=GetShipExpLevel(lock and LockLo) else PhSimLvl[lr]:=0;   {4.1.73: experience level}
       if (Wl<>-1) and (weapons<>-1) then
       begin
 	v[lr].weaps:=weapons;
@@ -873,6 +1175,7 @@ procedure AcceptPln;
 	Wl:=b^.Wl;
       end;
     end;
+    PhFromBase(b);                      {4.1.73}
     DrawShip(Right);
   end;
 
@@ -1036,7 +1339,7 @@ procedure StartCombat (RND:byte; Show:boolean);
       d.shpw[Left]:=v[Left].shpw;
       d.shpw[Right]:=v[Right].shpw+100+IIF(v[Right].crew=0,0,v[Right].launs) { Pl.def. }
                       +IIF(Addon.NU and NuSimRad and (v[Right].crew<>0),200,0);   {4.1.14}
-      v[Right].dam:=0;	{ pln: damage is always 0 }
+      if not PhOn then v[Right].dam:=0;	{ pln: damage is always 0 }   {4.1.73: PHost: planet damage}
     end;
     Move(v[Left].name,d.dd[Left].name,42);
     Move(v[Right].name,d.dd[Right].name,22);
@@ -1100,10 +1403,12 @@ procedure StartCombat (RND:byte; Show:boolean);
     end;
     NuCombatDefaults;                   {4.0.29}
     nunote:='';
+    if PhOn then PhUnits(pln);         {4.1.73: the PHost units}
     if Addon.NU and NuInfo then NuRules(pln);
     if PvcrOn then PvcrFight(Show) else {4.1.71}
     Combat(d,Show,VCSpeed,VCSet and 8<>0,No);
     NuCombatDefaults;
+    if PhOn then PhAfterFight(pln);    {4.1.73}
     if Addon.NU and (VCSet and 1=0) then        {4.0a13: Fed shields +25% after the fight}
       for lr:=Left to Right do
         if ((lr=Left) or not pln) and (d.dd[lr].race=1) and (d.dd[lr].crew>0) and (d.dd[lr].dam<100) then
@@ -1163,6 +1468,7 @@ function DoSimFights : int;
 	if crew>0 then v[lr].crew:=crew;
 	v[lr].owner:=IIF(Race[owner] in [1,2,3,5],Race[owner],IIF(Addon.NU and (Race[owner]=4),4,3));
 	PvcrSimPlayer[lr]:=owner;           {4.1.71}
+	PhSimLvl[lr]:=GetShipExpLevel(PhShipId(s));   {4.1.73: experience level}
 	if (Wl>0) and (weapons>=0) then begin v[lr].weaps:=weapons; v[lr].Wl:=Wl end;
 	if (Tl>0) and (launchers>=0) then begin v[lr].Tl:=Tl; v[lr].launs:=launchers end;
 	if TFnum>=0 then v[lr].TFn:=TFnum
@@ -1195,6 +1501,7 @@ function DoSimFights : int;
 	  Wl:=Max(1,bb^.Wl);
 	end;
       end;
+      PhFromBase(bb);                   {4.1.73}
     end;
   begin
     DoSimFights:=0;
@@ -1228,7 +1535,7 @@ function DoSimFights : int;
       d.shpw[Left]:=v[Left].shpw;
       d.shpw[Right]:=v[Right].shpw+100+IIF(v[Right].crew=0,0,v[Right].launs) { Pl.def. }
                       +IIF(Addon.NU and NuSimRad and (v[Right].crew<>0),200,0);   {4.1.14}
-      v[Right].dam:=0;	{ pln: damage is always 0 }
+      if not PhOn then v[Right].dam:=0;	{ pln: damage is always 0 }   {4.1.73: PHost: planet damage}
     end;
     Move(v[Left].name,d.dd[Left].name,42);
     Move(v[Right].name,d.dd[Right].name,22);
@@ -1286,6 +1593,7 @@ function DoSimFights : int;
       inc(d.shpw[Right],360);	{ Anti-LeftWin }
       NuCombatDefaults;
       nunote:='';
+      if PhOn then PhUnits(pln);       {4.1.73: the PHost units}
       if Addon.NU and NuInfo then NuRules(pln);
       if PvcrOn then                    {4.1.71: PHost: the fights spread over the PHost seeds}
       begin
@@ -1298,6 +1606,24 @@ function DoSimFights : int;
       if d.dd[Left].pic in [ExplPic,SurrPic] then inc(lost);
     end;
     DoSimFights:=Round(lost*100.0/SimFN);
+  end;
+
+{ 4.1.84: after many fights: what happens to a ship in more than 74.9 % of them is shown }
+procedure ShowEnd (des1,cap1,des2,cap2,n:longint);
+  procedure One (lr:LRType; des,cap:longint);
+    begin
+      if (n<=0) or KeyPressed then Exit;
+      if 1000.0*des>749.0*n then
+      begin
+        EndShow(lr,Yes,VCSet and 8<>0,SX[Left]+RX,RY,SX[Right]+RX,RY);
+        LoadPicture(lr); DrawPicture(lr);                 { its own picture again }
+      end
+      else if 1000.0*cap>749.0*n then
+        EndShow(lr,No,VCSet and 8<>0,SX[Left]+RX,RY,SX[Right]+RX,RY);
+    end;
+  begin
+    One(Left,des1,cap1);
+    if d.planet=0 then One(Right,des2,cap2) else One(Right,0,des2+cap2);
   end;
 
 procedure FindWorstCase(lr:LRType);
@@ -1349,6 +1675,7 @@ var
   end;
 begin
   if (lr=Left) then other:=Right else other:=Left;
+  if (v[Left].name[1]=#0) or (v[Right].name[1]=#0) then Exit;      {4.1.84: without both there is no fight}
   maxDam := 0;
   minDam := 9999;
   maxSh  := 0;
@@ -1389,6 +1716,7 @@ begin
   alw_rnd:=Random(1000);
   StartCombat(idx,false);
   WriteStats;
+  ShowEnd(destr[Left],captu[Left],destr[Right],captu[Right],119);      {4.1.84}
 end;
 
 { 4.1.64: without animation S fights N times (each with the next of the
@@ -1458,13 +1786,14 @@ procedure ManyFights (step:int);
       Str(100.0*des[lr]/n:5:1,s);
       Str(100.0*cap[lr]/n:5:1,t);
       if (lr=Right) and (d.planet<>0) then
-        OutTextXY(SX[lr],ResY+6*12,'Captured    : '+NStr0(des[lr]+cap[lr])+' ('+s+'%)')
+        OutTextXY(SX[lr],ResY+6*12,'Captured    : '+NStr0(des[lr]+cap[lr])+' ('+F1(100.0*(des[lr]+cap[lr])/n)+'%)')      {4.1.84: was the percentage of the destroyed}
       else begin
         OutTextXY(SX[lr],ResY+5*12,'Destroyed   : '+NStr0(des[lr])+' ('+s+'%)');
         OutTextXY(SX[lr],ResY+6*12,'Captured    : '+NStr0(cap[lr])+' ('+t+'%)');
       end;
     end;
     result:=On;
+    ShowEnd(des[Left],cap[Left],des[Right],cap[Right],n);      {4.1.84}
   end;
 
 procedure CombatSimulator;
@@ -1504,12 +1833,12 @@ procedure CombatSimulator;
 		    begin ModShip(pn,pp); ClearResult; ClearStats end
 		  else if (pp=1) and (v[pn].name[1]=#0) then
 		    begin ModShip(pn,1); ClearResult; ClearStats end
-		  else if (pp in [0,1,2,3,5,6,8,12]) and (v[pn].hull=0) then
+		  else if ((pp in [0,1,2,3,5,6,8,12]) or (PhOn and (pp in [9,11]))) and (v[pn].hull=0) then   {4.1.73}
 		    begin ModPln(pp); ClearResult; ClearStats end;
 	ord('+'),ord('-')	:
 		  if ((pp in [0,6,7,8,9,10,12]) or (Addon.NU and (pp=3))) and (v[pn].hull<>0) then   {4.1.19: +/- on Shield}
 		    begin ModShip(pn,pp); ClearResult; ClearStats end
-		  else if (pp in [0,4,7,12]) and (v[pn].hull=0) then
+		  else if ((pp in [0,4,7,12]) or (PhOn and (pp=10))) and (v[pn].hull=0) then   {4.1.73}
 		    begin ModPln(pp); ClearResult; ClearStats end;
 	32	: if (ltype=LockS) and (lship^.hull>0) then
 		  begin
@@ -1563,6 +1892,7 @@ procedure CombatSimulator;
 		    s:=GetStr(SettX+14*8,SettY+12,3);
 		    Val(s,ESBonus,a);
 		    if ESBonus>100 then ESBonus:=100;
+		    if PhOn then begin for a:=1 to 11 do pESBonus[a]:=ESBonus; IsESBonus:=Yes; DrawShip(Left); DrawShip(Right) end;   {4.1.73}
 		    ClearResult;
 		    ClearStats;
 		    WriteAtt;
@@ -1571,6 +1901,12 @@ procedure CombatSimulator;
 		  begin
 		    VCSpeed:=ch-ord('0');
 		    WriteAtt;
+		  end;
+	ord('x'),ord('X'): if PhLvlOn and (v[pn].name[1]<>#0) then   {4.1.73: experience level of the unit}
+		  begin
+		    if ch=ord('x') then PhSimLvl[pn]:=(PhSimLvl[pn]+1) mod (Min(NumExperienceLevels,10)+1)
+		    else PhSimLvl[pn]:=(PhSimLvl[pn]+Min(NumExperienceLevels,10)) mod (Min(NumExperienceLevels,10)+1);
+		    ClearResult; ClearStats; DrawShip(pn);
 		  end;
 	ord('r'): if result then begin GetResult; ClearResult; ClearStats end;
 	$3B00	: begin

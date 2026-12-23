@@ -14,12 +14,11 @@ INTERFACE
 
 USES TPCompat, Screen, VPAData;
 
-CONST NUM_SHIPS   = 2047;  {4.0: was 999}
-       {$IFDEF VPA510}
-          NUM_PLANETS = 510;       {experimental for 510 planets}
-       {$ELSE}
-          NUM_PLANETS = 500;       {Standard 500 planets}
-       {$ENDIF}
+{4.1.74: the same limits as VPAData. These constants shadow VPAData's in every unit that names
+ VPACC after VPAData; with 500 here planets 501+ of planets.nu games were not drawn, not
+ selectable and missing in many loops.}
+CONST NUM_SHIPS   = VPAData.NUM_SHIPS;    {4.0: was 999; 4.1.74: from VPAData (2047)}
+      NUM_PLANETS = VPAData.NUM_PLANETS;  {4.1.74: was 500 (510 with VPA510); from VPAData}
                                    {redundant not needed, Quapla 19.3.23?}
 
 CONST MaxHulls = NUM_HULLS;

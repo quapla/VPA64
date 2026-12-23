@@ -86,6 +86,10 @@ function SupplyProduction(p: pptr): long;
 function InStorm(ion: iptr; sx,sy: int): boolean;    
 
 {PlanetEconomy}
+function NativeGrowth(p: pptr; num: int): long;                              {4.1.82: for the planet manager}
+function ColonistGrowth(p: pptr; num: int; var supplEaten: long): long;
+const CGPlanId : int = 0;          {4.1.80: number of the planet for ColonistGrowth(p,-1,..), 0 = unknown}
+    CGSuppDone : boolean = No;   {4.1.80: the supplies of this turn are already in p^.supplies}
 procedure ReCalcPlanet (new: pptr; old: pptr);
 procedure ReCalcDecay (new: pptr; old: pptr);
 
@@ -208,7 +212,7 @@ type
   ScoringMethodKey = (smAutoScore,smPTScore,smUnknown);
   CGExtCfgKey  = (extCConnection,extConnectionDist,extShowMapBorder,extAutoDisapprove,
                   extShowColonistPrediction,extScoringMethod,extShowCheckMark,
-                  extShowScoreValue,extConfirmNotes,extStickyMouseRange,kUnknown);
+                  extShowScoreValue,extConfirmNotes,extStickyMouseRange,extNuCloakFuelModel,kUnknown);  {4.1.76: NuCloakFuelModel}
 
 const
   ScoringMethodNames      : array[1..20] of char = 'AUTOSCORE PTSCORE   ';
@@ -220,9 +224,9 @@ const
                        ( LightBlue, LightGreen, LightRed, Yellow, LightCyan,
                          LightMagenta, White, LightGray, Brown, Green );
 
-  CGExtKeyNames: array [1..151] of char =
+  CGExtKeyNames: array [1..169] of char =      {4.1.76: + NUCLOAKFUELMODEL}
       'CONNECTION CONNECTIONDIST SHOWMAPBORDER AUTODISAPPROVE SHOWCOLONISTPREDICTION SCORINGMETHOD SHOWCHEC'+
-      'KMARK SHOWSCOREVALUE CONFIRMNOTES STICKYMOUSERANGE ';
+      'KMARK SHOWSCOREVALUE CONFIRMNOTES STICKYMOUSERANGE NUCLOAKFUELMODEL  ';   {4.1.80: two spaces at the end}
 
 {** territory ** }
 
@@ -1388,14 +1392,14 @@ begin
           end else begin
             l:=Trunc( (20099.9 - 200 * temp) / ClimateDeathRate );
           end;
-          {rebel}
-          if (temp<20) and (owner=10) then
-            l:=90000;
           {fascist,robot,rebel,colonies -> is this correct??}
           if (temp>80) and (owner in [4,9,10,11]) then
             if (l<60) then
               l:=60;
         end;
+      {rebel; 4.1.81: also from 15 to 19 degrees, was only below 15}
+      if (temp<20) and (owner=10) then
+        l:=MaxL(l,90000);
 
     end;
   CPopulationLimit:=l;
@@ -1410,6 +1414,7 @@ var
   temp    : int;
   suppl,newSuppl,currMaxPop: long;
   CstatCh, NstatCh : int;
+  pid : int;   {4.1.80}
 begin
   ColonistGrowth:=0;
   supplEaten:=0;
@@ -1449,19 +1454,16 @@ begin
       end;
 
       {4.1.9: planets.nu - planetoids and the overpopulation rule of planets.nu}
-      if Addon.NU and (num>0) and NuPlanetoid(num) then limit:=NuPlanetoidMaxClans(num);
-      if Addon.NU and ((current>limit) or ((num>0) and NuPlanetoid(num))) then
+      pid:=IIF(num>0,num,CGPlanId);                          {4.1.80: also in the growth tables and the simulation}
+      if Addon.NU and NuPlanetoid(pid) then limit:=NuPlanetoidMaxFor(pid,IIF((owner>=1) and (owner<=NUM_RACES),Race[owner],Race[player]));
+      if Addon.NU and ((current>limit) or NuPlanetoid(pid)) then
       begin
         if current>limit then
         begin
-          suppl:=supplies+SupplyProduction(p);
-          tmp:=Round(suppl/4);                    { clans fed by supplies }
-          if current>limit+tmp then
-          begin
-            supplEaten:=1+(current-limit-tmp) div 400;
-            if supplEaten>suppl then supplEaten:=suppl;
-            current:=current-((current-limit-tmp+9) div 10);
-          end;
+          suppl:=supplies;
+          if not CGSuppDone then suppl:=suppl+SupplyProduction(p);
+          NuOverpop(current,limit,suppl,tmp,supplEaten);     {4.1.80}
+          current:=current-tmp;
         end;
       end else
       {normal growth and death rate}
@@ -1638,10 +1640,131 @@ begin
   statOwnRoot:=statRoot;
 end;
 
+{ 4.1.80 (B16): VPA64NOTn.DAT and VPA64STAn.DAT are images of the records in memory, with
+  their pointers: 8 bytes each here, 4 bytes in the files of the DOS versions of VPA.  The
+  width is found by going through the file: with the right one every count and length makes
+  sense and the last record ends exactly with the file.  Pointers are never used from the
+  file and written as 0.
+    notes      : group = 2 pointers, turn, pointer, count (16 / 28 bytes with the count),
+                 then count notes = pointer, item, lines, 20*17 (347 / 351 bytes)
+    statistics : 2 pointers and the record (108 / 116 bytes), turns ascending }
+const
+  NoteBody   = SizeOf(Note)-SizeOf(pointer);
+  StatBody   = SizeOf(ResStatRec)-2*SizeOf(pointer);
+type
+  NoteImage  = Note;
+  GroupImage = ItemNotes;
+
+function NotesFit(var g: file; w: long): boolean;
+var
+  fs,p     : int64;
+  t,c,i,j  : int;
+  buf      : Note;
+begin
+  NotesFit:=No;
+  fs:=FileSize(g);
+  p:=0;
+  while (p<fs) do begin
+    if (p+3*w+4>fs) then Exit;
+    Seek(g, p+2*w);
+    BlockRead(g, t, 2);
+    Seek(g, p+3*w+2);
+    BlockRead(g, c, 2);
+    if (IOResult<>0) or (t<0) or (c<1) then Exit;
+    p:=p+3*w+4;
+    if (p+int64(c)*(w+NoteBody)>fs) then Exit;
+    for i:=1 to c do begin
+      Seek(g, p+w);
+      BlockRead(g, buf.item, NoteBody);
+      if (IOResult<>0) or (buf.lines>20) then Exit;
+      for j:=1 to 20 do
+        if (Length(buf.text[j])>16) then Exit;
+      p:=p+w+NoteBody;
+    end;
+  end;
+  NotesFit:=Yes;
+end;
+
+function StatsFit(var g: file; w: long): boolean;
+var
+  fs,p     : int64;
+  last     : int;
+  buf      : ResStatRec;
+begin
+  StatsFit:=No;
+  fs:=FileSize(g);
+  if (fs mod (2*w+StatBody)<>0) then Exit;
+  p:=0;
+  last:=0;
+  while (p<fs) do begin
+    Seek(g, p+2*w);
+    BlockRead(g, buf.race, StatBody);
+    if (IOResult<>0) or (buf.turn<=last) then Exit;
+    last:=buf.turn;
+    p:=p+2*w+StatBody;
+  end;
+  StatsFit:=Yes;
+end;
+
+{ width of the pointers in an open file: 8, 4 or 0 = damaged; file position 0 }
+function PtrWidth(var g: file; notes: boolean): long;
+var w : long;
+begin
+  if notes then begin
+    if NotesFit(g,8) then w:=8 else if NotesFit(g,4) then w:=4 else w:=0;
+  end else begin
+    if StatsFit(g,8) then w:=8 else if StatsFit(g,4) then w:=4 else w:=0;
+  end;
+  if (IOResult<>0) then ;
+  Seek(g,0);
+  PtrWidth:=w;
+end;
+
+{ is there such a file in the game directory, and is it damaged? }
+function PtrFileDamaged(name: string; notes: boolean): boolean;
+var g : file;
+begin
+  PtrFileDamaged:=No;
+  if (IOResult<>0) then ;
+  FileMode:=0 or $40;
+  Assign(g, addir+V64(addir,name));
+  Reset(g,1);
+  if (IOResult<>0) then Exit;
+  if (FileSize(g)>0) then PtrFileDamaged:=(PtrWidth(g,notes)=0);
+  CloseData(g);
+end;
+
+{ a damaged file is never written over: it is renamed to .BAD (.BA2 .. .BA9); No if that fails }
+function KeepDamaged(name: string; notes: boolean): boolean;
+var
+  g   : file;
+  s   : string;
+  i   : int;
+begin
+  KeepDamaged:=Yes;
+  if not PtrFileDamaged(name,notes) then Exit;
+  KeepDamaged:=No;
+  name:=V64(addir,name);
+  for i:=1 to 9 do begin
+    s:=Copy(name,1,Length(name)-3)+'BA'+Chr(IIF(i=1,ord('D'),ord('0')+i));
+    if not FileExistsDos(addir+s) then begin
+      Assign(g, addir+name);
+      Rename(g, addir+s);
+      if (IOResult=0) then begin
+        Writeln('The damaged file ',name,' is kept as ',s);
+        KeepDamaged:=Yes;
+        Exit;
+      end;
+    end;
+  end;
+  InitWarning('The damaged file '+name+' could not be renamed, the new data are NOT saved');
+end;
+
 procedure SelectStatData(race: int);
 var
   f       : file;
   rec     : ResStatPtr;
+  w       : long;
 begin
   if (statRoot<>statOwnRoot) then DisposeStats;
   statRoot:=nil;
@@ -1651,9 +1774,12 @@ begin
     Exit;
   end;
   if OpenData(f,'VPA64STA'+NStr0(race)+'.DAT',No) then begin
-    while not eof(f) do begin
+    w:=PtrWidth(f,No);                      {4.1.80: also files of the DOS versions, no endless loop}
+    while (w<>0) and not eof(f) do begin
       rec := New( ResStatPtr );
-      BlockRead(f, rec^, sizeof(rec^));
+      Seek(f, FilePos(f)+2*w);
+      BlockRead(f, rec^.race, StatBody);
+      if (IOResult<>0) then begin Dispose(rec); Break end;
       AddStat(rec);
     end;
     CloseData(f);
@@ -1664,14 +1790,17 @@ procedure SaveStatData;
 var
   f       : file;
   rec     : ResStatPtr;
+  buf     : ResStatRec;
 begin
   if SimActive then Exit;     {4.1.48}
   if (statRoot=nil) then Exit;
   if (currentStatRace=player) then Exit;
+  if not KeepDamaged('VPA64STA'+NStr0(currentStatRace)+'.DAT',No) then Exit;   {4.1.80}
   OpenW(f,'VPA64STA'+NStr0(currentStatRace)+'.DAT',Yes);
   rec:=statRoot;
   while (rec<>nil) do begin
-    BlockWrite( f, rec^, sizeof(rec^) );
+    buf:=rec^; buf.prev:=nil; buf.next:=nil;     {4.1.80: no pointers in the file}
+    BlockWrite( f, buf, sizeof(buf) );
     rec:=rec^.next;
   end;
   CloseData(f);
@@ -1873,6 +2002,8 @@ begin
   OutTextXY(0,Y0+7,'turn:');
 end;
 
+var stImg : array [0..7+StatBody] of byte;    {4.1.81}
+
 procedure WriteResourceStats;
 const CX1 = 14*8+4;
       CX2 = 50*8+4;
@@ -2059,7 +2190,9 @@ begin
                   DrawFirst;
                 end;
 {_f3} $5600   : begin
-                  ExtFeatTransmitDataChoose('Statistic T'+NStr0(rec^.turn), rec, SizeOf(rec^));
+                  FillChar(stImg,SizeOf(stImg),0);      {4.1.81: the record of the DOS versions, for all versions of VPA}
+                  Move(rec^.race,stImg[8],StatBody);
+                  ExtFeatTransmitDataChoose('Statistic T'+NStr0(rec^.turn), @stImg, SizeOf(stImg));
                   DrawFirst;
                 end;
 {^f3} $6000   : begin
@@ -2161,6 +2294,7 @@ var dl      : array [1..2] of word;
     buf     : array [0..MaxOSize-1] of word;
     i       : int;
     rec     : ResStatPtr;
+    img     : array [0..15+StatBody] of byte;   {4.1.81}
 
   function GetNumber(s:string; offs:byte): long;
   var l       : long;
@@ -2198,8 +2332,17 @@ begin
     end;
 
     if (Pos('OBJECT: Statistic',m.text[offs+2])>0) then begin
+      { 4.1.81: the record is 8 + 100 bytes from the DOS versions of VPA (pointers of 4 bytes) and
+        from VPA64 since 4.1.81, 16 + 100 bytes from older versions of VPA64.  The two pointers
+        are never used from the message }
+      if (dl[1]<>8+StatBody) and (dl[1]<>16+StatBody) then begin
+        InitWarning('Data rejected: statistics of an unknown version');
+        Exit;
+      end;
+      DecodeObject(buf,img,dl[1]);
       rec := New(ResStatPtr);
-      DecodeObject(buf,rec^,SizeOf(rec^));
+      rec^.prev:=nil; rec^.next:=nil;
+      Move(img[dl[1]-StatBody],rec^.race,StatBody);
       SelectStatData(sender);
       AddStat(rec);
       SaveStatData;
@@ -2505,7 +2648,10 @@ begin
         {produce taxes}
         new^.funds := new^.funds+ExtFeatPlanetIncome(new);
         {population growth+Overpop+Amorph+Civil War}
+        CGSuppDone:=Addon.NU;
         new^.colonists := new^.colonists + ColonistGrowth(new, -1, tmp);
+        CGSuppDone:=No;
+        if Addon.NU then new^.supplies := MaxL(new^.supplies-tmp,0);   {4.1.80: eaten by too many clans}
         new^.natives   := new^.natives   + NativeGrowth(new, -1);
         {Riots}
         if (new^.Cstat<40) then begin
@@ -2545,7 +2691,9 @@ begin
       end;
       {calc changes}
       ReCalcDecay (line^.p, line^.prev^.p);
+      CGPlanId:=line^.pid;               {4.1.80}
       ReCalcPlanet (line^.p, line^.prev^.p);
+      CGPlanId:=0;
       (* with line^.prev^ do begin
         {structure decay}
         if (line^.p^.factories > MaxPlanetStruct(line^.p, 100)) then
@@ -2841,6 +2989,14 @@ begin
   end;
 end;
 
+function CGColGrow (l:BCLinePtr) : long;       {4.1.80: growth of a line of the growth table, with its planet number}
+var t : long;
+begin
+  CGPlanId:=l^.pid;
+  CGColGrow:=ColonistGrowth(l^.p,-1,t);
+  CGPlanId:=0;
+end;
+
 procedure BCStratBorgGrowthOptimized(maxLines:byte);
 const
   mineralThh       = 1500;
@@ -2873,7 +3029,7 @@ begin
 
       {Determine Ctax.}
       Ctax:=0;
-      if (ColonistGrowth(l^.p, -1, tmp)<=0) then
+      if (CGColGrow(l)<=0) then   {4.1.80}
         {Tax clans down to happy=40 if they are not growing any more.}
         minHap:=40
       else begin
@@ -2938,7 +3094,7 @@ begin
       end else Ntax:=0;
 
       {Determine Ctax.}
-      if (ColonistGrowth(l^.p, -1, tmp)<=0) then
+      if (CGColGrow(l)<=0) then   {4.1.80}
         {Tax clans down to happy=40 if PopLimit is reached.}
         minHap:=40
       else begin
@@ -3009,7 +3165,7 @@ begin
 
       {Determine Ctax.}
       Ctax:=0;
-      if (ColonistGrowth(l^.p, -1, tmp)<=0) then
+      if (CGColGrow(l)<=0) then   {4.1.80}
         {Tax clans down to happy=40 if PopLimit is reached.}
         minHap:=40
       else begin
@@ -3075,7 +3231,7 @@ begin
 
       {Determine Ctax.}
       Ctax:=0;
-      if (ColonistGrowth(l^.p, -1, tmp)<=0) then
+      if (CGColGrow(l)<=0) then   {4.1.80}
         {Tax clans down to happy=40 if PopLimit is reached.}
         minHap:=40
       else begin
@@ -3643,9 +3799,17 @@ var
   note       : NotePtr;
   itemNotes  : ItemNotesPtr;
   c          : int;
+  nbuf       : NoteImage;          {4.1.80}
+  ibuf       : GroupImage;
 begin
   itemNotes := GetItemNotesRoot;
   if (itemNotes=nil) then Exit;  
+  if PtrFileDamaged('VPA64NOT'+plstr+'.DAT',Yes) then begin   {4.1.80: never write over it silently}
+    while (itemNotes<>nil) and (itemNotes^.root=nil) do itemNotes:=itemNotes^.next;
+    if (itemNotes=nil) then Exit;                             { nothing to save }
+    if not KeepDamaged('VPA64NOT'+plstr+'.DAT',Yes) then Exit;
+    itemNotes := GetItemNotesRoot;
+  end;
   OpenW(g,'VPA64NOT'+plstr+'.DAT',Yes);
 
   while (itemNotes<>nil) do begin
@@ -3660,11 +3824,13 @@ begin
 
     if (c>0) then begin
       {save}
-      BlockWrite( g, itemNotes^, sizeof(itemNotes^) );
+      ibuf:=itemNotes^; ibuf.prev:=nil; ibuf.next:=nil; ibuf.root:=nil;   {4.1.80: no pointers in the file}
+      BlockWrite( g, ibuf, sizeof(ibuf) );
       BlockWrite( g, c, sizeof(c) );
       note:=itemNotes^.root;
       while (note<>nil) do begin
-        BlockWrite( g, note^, sizeof(note^) );
+        nbuf:=note^; nbuf.next:=nil;                                      {4.1.80}
+        BlockWrite( g, nbuf, sizeof(nbuf) );
         note:=note^.next;
       end;
     end;
@@ -3682,20 +3848,31 @@ var
   note,lastNote            : NotePtr;
   itemNotes,lastItemNotes  : ItemNotesPtr;
   c,i                      : int;
+  w                        : long;     {4.1.80: width of the pointers in the file}
 begin
   lastItemNotes := nil;
   if OpenData(g,'VPA64NOT'+plstr+'.DAT',No) then begin
+    w:=PtrWidth(g,Yes);
+    if (w=0) then begin                {4.1.80: was an endless loop}
+      CloseData(g);
+      InitWarning('Notes file VPA64NOT'+plstr+'.DAT is damaged: not read, left as it is');
+      Exit;
+    end;
     DisposeNotes;
     while not eof(g) do begin
       New(itemNotes);
-      BlockRead( g, itemNotes^, sizeof(itemNotes^) );
+      Seek( g, FilePos(g)+2*w );       {4.1.80: the pointers are skipped}
+      BlockRead( g, itemNotes^.turn, sizeof(itemNotes^.turn) );
+      Seek( g, FilePos(g)+w );
       itemNotes^.prev := nil;
       itemNotes^.next := nil;
+      itemNotes^.root := nil;
       BlockRead( g, c, sizeof(c) );
       lastNote:=nil;
       for i:=1 to c do begin
         New(note);
-        BlockRead( g, note^, sizeof(note^) );
+        Seek( g, FilePos(g)+w );
+        BlockRead( g, note^.item, NoteBody );   {4.1.80}
         note^.next:=nil;
         if (lastNote=nil) then
           itemNotes^.root := note
@@ -4369,7 +4546,9 @@ procedure SetIonStormColors;
   that ends on an escape point (see EscapePoint) near the direction set now;
   pressed again the old waypoint comes back.  Kept in VPA64ION<n>.INI as
   ship+10000 = turn,old waypoint. }
-procedure EscapeShip;
+var   EscWas : array [1..NUM_SHIPS] of byte;             {4.1.84: warp before Alt-Shift-E, plus 1}
+
+procedure EscapeShip (special:boolean);                  {4.1.84: special = Alt-Shift-E, see EscSpecial}
   var n,ox,oy,w,k,i,sx,sy,x2,y2 : int;
       hs : sptr;
       m  : string[79];
@@ -4391,6 +4570,7 @@ procedure EscapeShip;
     if IonFixed(n+10000,ox,oy) then                    { set before: the old waypoint comes back }
     begin
       hs^.wx:=ox; hs^.wy:=oy;
+      if EscWas[n]>0 then begin hs^.warp:=EscWas[n]-1; EscWas[n]:=0 end;      {4.1.84}
       IonFixSet(n+10000,0,0,No);
       ChangeData(Sh,n);
       if showT then DrawMap(Yes);
@@ -4402,7 +4582,11 @@ procedure EscapeShip;
     if PHOST then begin Say('Escape points: only THost and planets.nu',''); Exit end;
     { 4.1.46: all escape points around the ship for its warp (warp 0: 9) }
     w:=hs^.warp; if (w<1) or (w>9) then w:=9;
-    EscCompute(n,w);
+    if special then w:=9;                                {4.1.84}
+    if special and not Gravity then begin Say('Escape: no warp wells in this game',''); Exit end;
+    if special then EscSpecial(n) else EscCompute(n,w);
+    if special and (EscN=0) then
+    begin Say('Escape: from here no point with a planet that only you reach','Warp 9 now and in the next turn; Alt-E shows all points'); Exit end;
     if EscN=0 then begin Say('Escape: no escape point at warp '+NStr0(w),''); Exit end;
     k:=1;
     if (hs^.wx<>0) or (hs^.wy<>0) then                 { start: the one in the direction set now }
@@ -4429,12 +4613,29 @@ procedure EscapeShip;
       SetColor(White);
       SetLineStyle(DottedLn,0,NormWidth);
       Line(sx,sy,x2,y2);
+      if special then                                    {4.1.84: the way of the next turn}
+      begin
+        with TTurn^.data^ do
+        begin
+          if planet[EscPl[k]]=nil then SetColor(White)
+          else if planet[EscPl[k]]^.owner=player then SetColor(LightGreen)
+          else if planet[EscPl[k]]^.owner>0 then SetColor(LightRed) else SetColor(White);
+          Abs2Scr(xyplan[EscPl[k],1],xyplan[EscPl[k],2],ax,ay);
+        end;
+        Line(x2,y2,ax,ay);
+        SetLineStyle(SolidLn,0,NormWidth);
+        Circle(ax,ay,6);
+        SetColor(White);
+      end;
       SetLineStyle(SolidLn,0,NormWidth);
       Circle(x2,y2,4);
       SetViewPort(0,0,GetMaxX,GetMaxY,ClipOn);
       m:='Escape '+NStr0(k)+'/'+NStr0(EscN)+' warp '+NStr0(w)+': ends '+NStr0(hs^.x+EscX[k])+','+
          NStr0(hs^.y+EscY[k])+' ('+NStr0(Round(Sqrt(1.0*EscX[k]*EscX[k]+1.0*EscY[k]*EscY[k])))+' ly)';
-      if (hs^.fuel<25) or (Hulls[hs^.hull].engines<2) then m:=m+' no tow break';
+      if special then
+        m:='Escape '+NStr0(k)+'/'+NStr0(EscN)+' warp 9: '+NStr0(hs^.x+EscX[k])+','+NStr0(hs^.y+EscY[k])+
+           ', next turn '+Copy(PlName(EscPl[k],Yes),1,24);
+      if not special and ((hs^.fuel<25) or (Hulls[hs^.hull].engines<2)) then m:=m+' no tow break';
       Say(m,'<- -> choose  Tab/wheel zoom  Ctrl-Enter set  Esc');
       ClickKeys:=Yes;                     {4.1.72: zoom and clicks as in the sweep chooser}
       WheelZoom:=Yes;
@@ -4467,6 +4668,7 @@ procedure EscapeShip;
       if distlock<>0 then begin distlock:=0; Clear(483,dll-1,639,479) end;   {4.1.63: the distance mode ends}
       IonFixSet(n+10000,hs^.wx,hs^.wy,Yes);           { the old waypoint is kept for Alt-E }
       hs^.wx:=EscWX[k]; hs^.wy:=EscWY[k];
+      if special then begin EscWas[n]:=hs^.warp+1; hs^.warp:=9 end;      {4.1.84}
       if hs^.warp=0 then hs^.warp:=w;
       ChangeData(Sh,n);
     end;
@@ -5468,7 +5670,7 @@ begin
                     ForceKey:=13;
                   end;
 {_l}    ord('L'): begin showL:=not showL; WriteShows; MouseMove; DrawMap(Yes) end;
-{^l}    12      : if not (Addon.NU and NuShowB) then ShowConnections;   {4.1.68: on layer B Ctrl-L is the homeworld}
+{^l}    12      : ShowConnections;   {4.1.73: A6 - on layer B, too (the homeworld is Ctrl-J now)}
 
 {^b}    2       : if (ltype=LockP) then Borgculator;
 {^c}    3       : DrawMap(No);
@@ -5480,7 +5682,8 @@ begin
 {^f11}  $8900   : ShowFleetReport;
 
 {~i}    $1700   : IonStormWayPoint;
-{~e}    $1200   : if not WebAltE then EscapeShip;   {4.1.29; 4.1.57: in a web/mine field by the pointer}
+{~_e}   $F000   : EscapeShip(Yes);                       {4.1.84: Alt-Shift-E}
+{~e}    $1200   : if not WebAltE then EscapeShip(No);   {4.1.29; 4.1.57: in a web/mine field by the pointer}
 {~o}    $1800   : SetIonStormColors;
 
 {^e}    5       : begin
@@ -5679,6 +5882,9 @@ begin
                                         if StickyMouseRange<0 then StickyMouseRange:=0;
                                         if StickyMouseRange>100 then StickyMouseRange:=100;
                                         r:=true; end;
+          extNuCloakFuelModel       : begin Trim(s); Upper(s);   {4.1.76: Client (default) or Host}
+                                        NuCloakFuelHost:=(s='HOST');
+                                        r:=true; end;
                     end;
         {moved to config.pas}
         {
@@ -5743,8 +5949,12 @@ begin
 end;
 
 procedure ExtFeatReadDataHook;
+var r : int;                           {4.1.80}
 begin
   LoadNotes;
+  for r:=1 to 11 do
+    if PtrFileDamaged('VPA64STA'+NStr0(r)+'.DAT',No) then
+      InitWarning('Statistics file VPA64STA'+NStr0(r)+'.DAT is damaged: not read, left as it is');
 end;
 
 procedure ExtFeatBuildingWriteCalcHook(Hn,En,blW,Wn,blT,Tn: int);

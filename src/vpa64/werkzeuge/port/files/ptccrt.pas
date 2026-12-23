@@ -199,7 +199,7 @@ begin
                   PTCKEY_EQUALS: KeyBufAdd(#0#131);
                   PTCKEY_Q:      KeyBufAdd(#0#16);
                   PTCKEY_W:      KeyBufAdd(#0#17);
-                  PTCKEY_E:      KeyBufAdd(#0#18);
+                  PTCKEY_E:      if KeyEv.Shift then KeyBufAdd(#0#240) else KeyBufAdd(#0#18);   { VPA64 4.1.84: Alt-Shift-E = $F000 }
                   PTCKEY_R:      KeyBufAdd(#0#19);
                   PTCKEY_T:      KeyBufAdd(#0#20);
                   PTCKEY_Y:      KeyBufAdd(#0#21);

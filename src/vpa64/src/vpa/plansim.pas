@@ -951,7 +951,7 @@ const   RaceColor       : array [1..11] of byte =
     j:=1;
     t:= history[j];
 
-    FillChar(r,11,No);
+    FillChar(r,SizeOf(r),No);     {4.1.80: was 11, r has MaxShow places}
     for i:=1 to maxShow do begin m1_[i]:=200000; m2_[i]:=0; end;
     m1:=200000; m2:=-1;
 
@@ -1299,7 +1299,7 @@ begin
                         end;
                         DrawFirst;
                         end;
-                ord('1')..ord('1')+MaxShow : begin
+                ord('1')..ord('1')+MaxShow-1 : begin  {4.1.80: key 9 wrote behind the table}
                         if (show[chh-ord('1')+1])       then show[chh-ord('1')+1] := False
                                                         else show[chh-ord('1')+1] := True;
                         if (NOT show[showplot]) then

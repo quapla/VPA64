@@ -215,6 +215,7 @@ procedure WrapWayPoint (x,y:int; var mx,my:int);
 procedure Scr2Abs (sx,sy:int; var ax,ay:int);
 function  Abs2Scr (ax,ay:int; var sx,sy:int) : boolean;
 function  EnterHull (x,y,ha0:int; restore: boolean) : int;
+function  EnterHullSim (x,y,cur:int; restore: boolean) : int;   {4.1.78}
 function  EnterEngine (x,y,ha0:int; restore: boolean) : int;
 function  EnterBeam (x,y,ha0:int; restore: boolean) : int;
 function  EnterTorp (x,y,ha0:int; restore: boolean) : int;
@@ -230,7 +231,9 @@ procedure ScrFromBuf;
 procedure WriteFCode (x,y:int; c:byte; fc:fcstr);
 procedure WriteCoord;
 procedure WriteHChange (nat:boolean);
-procedure WriteMaxPop(cpos:integer;cdiff:longint);
+procedure WriteMaxPop(cpos:integer;cdiff,sdiff,fdiff:longint);   {4.1.81: sdiff, fdiff = supplies, MC being beamed}
+procedure WriteBaseNeed (y:int; dT,dD,dM,dF:longint);          {4.1.81}
+procedure WriteDiskFood (y:int; cdiff,sdiff,fdiff:longint);    {4.1.81}
 procedure WritePlanCombatStrength(n:integer);
 procedure SayFuel;
 procedure DrawGravityWell(x,y:int);
@@ -238,6 +241,7 @@ procedure DrawGravityWellEnv(x,y:int);
 function  WellHypShip : boolean;        {4.1.60: an own hyperjump ship chosen or measured from}
 var       WellHypDrawn : boolean;       {4.1.60: the wells were drawn for one}
 procedure LoadAlternateFont;
+function  CyrillicFont : boolean;   {4.1.82}
 procedure ShowClock;
 {$IFDEF VPACC}
 procedure DisplayHullfuncs(const qr:THullFuncQueryResult; build:boolean; highpl,highlvl:int);
@@ -284,7 +288,7 @@ procedure EGAVGADriverProc; begin end; {PORT: BGI driver not linked}
 const
         ourFont : ^Font16 = @StandardFont;
 
-procedure SmallFontProc; begin end; {PORT: font is loaded from LITT_VPA.CHR}
+procedure SmallFontProc; begin end; {4.1.82: the font is in little_vpa.inc}
 
 
 {PORT: the DOS version switched the video mode to get a clean screen with
@@ -759,7 +763,7 @@ procedure ChooseMenu (x,y,x1,x2:word; h,c,c1,v0:byte; AskVal,SaveScr:boolean; hl
           ReDraw;
         end;
       end else if (Length(inp)=0) and (MenuKey in [ord('0')..ord('9')]) then begin
-        if (MenuKey=ord('0')) then MenuValue:=Min(Menu^.n,top+10)
+        if (MenuKey=ord('0')) then MenuValue:=Min(Menu^.n,top+9)   {4.1.80: 0 = the tenth line, was the eleventh}
         else MenuValue:=Min(Menu^.n,top+(MenuKey-Ord('1')));
         if (MenuValue>=top+hei) then begin top:=MenuValue-hei+1; ReDraw end;
       end else if (MenuKey IN [ord('a')..ord('z'), ord('A')..ord('Z'), 
@@ -991,6 +995,9 @@ procedure WriteShows;
     OutTextXY(624,0,'P');
     SetColor(IIF(showG,White,DarkGray));
     OutTextXY(632,0,'G');
+    Clear(632,16,639,23);
+    SetColor(IIF(showR3,White,DarkGray));      {4.1.82: planet manager}
+    OutTextXY(632,16,'R');
     {ExtFeat: added showL}
     SetColor(IIF(showL,White,DarkGray));
     OutTextXY(632,8,'L');
@@ -1095,19 +1102,60 @@ function Abs2Scr (ax,ay:int; var sx,sy:int) : boolean;  { on the screen? Y/N }
     Abs2Scr:=(sx>=0) and (sx<=479) and (sy>=0) and (sy<=479);
   end;
 
-function EnterHull (x,y,ha0:int; restore: boolean) : int;
-  var   i       : int;
+{ 4.1.78: the hulls by name; the choice goes by the number of the hull, no longer
+  by its name (two hulls can have the same first 18 characters).  build: only the
+  hulls that a race of this planets.nu game can build ([RACEHULLS], c2nu 0.4.42) }
+function HullChoice (x,y,cur:int; restore,build:boolean) : int;
+  var   i,k,n,r,p : int;
+        ok      : boolean;
+        lst     : array [1..NUM_HULLS] of byte;
+        can     : array [1..NUM_HULLS] of boolean;
   begin
+    HullChoice:=cur;
+    FillChar(can,SizeOf(can),0); n:=0;
+    if build and Addon.NU then
+      for p:=1 to NUM_RACES do
+      begin
+        r:=Race[p];
+        if (r>=1) and (r<=12) and ((r<12) or (NuPlName[12]<>'')) then      { Horwasp only when they play }
+          for i:=1 to NuRaceHullN[r] do
+          begin
+            k:=NuRaceHull[r,i];
+            if (k>=1) and (k<=NUM_HULLS) and not can[k] then begin can[k]:=Yes; inc(n) end;
+          end;
+      end;
+    ok:=(n=0);                            { no list: all hulls }
+    n:=0;
+    for i:=1 to NUM_HULLS do
+      if (ok or can[i]) and (ITrim(Hulls[i].name)<>'') then
+      begin
+        k:=n;
+        while (k>=1) and (Hulls[lst[k]].name>Hulls[i].name) do begin lst[k+1]:=lst[k]; dec(k) end;
+        lst[k+1]:=i; inc(n);
+      end;
+    if n=0 then begin MenuKey:=27; Exit end;
+    p:=1;
     NewMenu;
     if restore then UnLockReservedMemory(MenuSize(x,y,x+18*8,10,Yes));
-    for i:=1 to NUM_HULLS do AddMenuItem(Hulls[i].name,White,Yes);
-    ChooseMenu(x,y,x,x+18*8,10,White,Yellow,ha0,No,restore,-1);
-    if (MenuKey=13) and (MenuValue>0) and (MenuValue<=NUM_HULLS) then begin
-      for i:=1 to NUM_HULLS do if Hulls[i].name=MenuString then 
-        begin  EnterHull:=i; Break;  end;
-    end else EnterHull:=ha0;
+    for i:=1 to n do
+    begin
+      AddMenuItem(Hulls[lst[i]].name,White,No);
+      if lst[i]=cur then p:=i;
+    end;
+    ChooseMenu(x,y,x,x+18*8,10,White,Yellow,p,No,restore,-1);
+    if (MenuKey=13) and (MenuValue>=1) and (MenuValue<=n) then HullChoice:=lst[MenuValue];
     NewMenu;
     if restore then LockReservedMemory;
+  end;
+
+function EnterHull (x,y,ha0:int; restore: boolean) : int;
+  begin
+    EnterHull:=HullChoice(x,y,ha0,restore,No);
+  end;
+
+function EnterHullSim (x,y,cur:int; restore: boolean) : int;
+  begin
+    EnterHullSim:=HullChoice(x,y,cur,restore,Yes);
   end;
 
 function EnterEngine (x,y,ha0:int; restore: boolean) : int;
@@ -1375,12 +1423,133 @@ procedure WriteHChange (nat:boolean);
     end;
   end;
 
-procedure WriteMaxPop(cpos:integer;cdiff:longint);
+{ 4.1.81: small font, what a starbase (mining station) here costs: green = lies on the planet,
+  yellow = with the cargo of the own ships in orbit, red = missing.  d.. = being beamed down;
+  supplies count as megacredits }
+procedure WriteBaseNeed (y:int; dT,dD,dM,dF:longint);
+  var c,c0 : TFullPrice;
+      j,id : int;
+      sT,sD,sM,sF : longint;
+      x    : int;
+      may  : boolean;
+      h    : sptr;
+  function Col (need,have,ships:longint) : byte;
+    begin
+      if have>=need then Col:=LightGreen
+      else if have+ships>=need then Col:=Yellow
+      else Col:=LightRed;
+    end;
+  procedure Put (cl:byte; const t:string);
+    begin
+      SetColor(cl);
+      OutTextXY(x,y,t);
+      x:=x+TextWidth(t)+4;
+    end;
+  begin
+    if lplan=nil then Exit;
+    if (lplan^.owner<>0) and (lplan^.owner<>player) then Exit;
+    id:=PlanetIdOf(lplan);
+    if (id=0) or (TTurn^.data^.base[id]<>nil) or (lplan^.build=1) then Exit;
+    GetBaseCost(player,c);
+    c0:=c;
+    PlanetoidBaseCost(lplan,c);
+    if (c.Tri=c0.Tri) and (c.Dur=c0.Dur) and (c.Mol=c0.Mol) and (c.MC=c0.MC) and (c.Supplies=c0.Supplies) then Exit;   {4.1.84: only special costs}
+    sT:=0; sD:=0; sM:=0; sF:=0;
+    for j:=1 to NUM_SHIPS do
+    begin
+      h:=TTurn^.data^.ship[j];
+      if h<>nil then
+        if (h^.owner=player) and (h^.when=turn) and
+           (h^.x=TTurn^.data^.xyplan[id,1]) and (h^.y=TTurn^.data^.xyplan[id,2]) then
+        begin
+          inc(sT,MaxL(h^.T,0)); inc(sD,MaxL(h^.D,0)); inc(sM,MaxL(h^.M,0));
+          inc(sF,MaxL(h^.credits,0)+MaxL(h^.sup,0));
+        end;
+    end;
+    sT:=MaxL(sT-dT,0); sD:=MaxL(sD-dD,0); sM:=MaxL(sM-dM,0); sF:=MaxL(sF-dF,0);
+    with lplan^ do
+    begin
+      dT:=dT+MaxL(T,0); dD:=dD+MaxL(D,0); dM:=dM+MaxL(M,0);
+      dF:=dF+MaxL(funds,0)+MaxL(supplies,0);
+    end;
+    may:=(dT+sT>=c.Tri) and (dD+sD>=c.Dur) and (dM+sM>=c.Mol) and (dF+sF>=c.MC+c.Supplies);
+    SetTextStyle(SmallFont,HorizDir,4);
+    x:=MX0;
+    if may then Put(cPInfo,'May build:') else Put(cPInfo,'Base:');
+    Put(Col(c.Tri,dT,sT),'T'+NStr0(c.Tri));
+    Put(Col(c.Dur,dD,sD),'D'+NStr0(c.Dur));
+    Put(Col(c.Mol,dM,sM),'M'+NStr0(c.Mol));
+    Put(Col(longint(c.MC)+c.Supplies,dF,sF),NStr0(longint(c.MC)+c.Supplies)+'$');
+    SetTextStyle(DefaultFont,HorizDir,1);
+  end;
+
+{ 4.1.81: planetoid in a debris disk with more clans than the limit: the supplies eaten in the
+  next turn and how many clans stay for good, with the best number of factories that the
+  megacredits and supplies pay for (3 MC and 1 supply each).  A colony that lands in this turn
+  can build them one turn later }
+procedure WriteDiskFood (y:int; cdiff,sdiff,fdiff:longint);
+  var id,k,bk : int;
+      lim,cl,su,mc,fa,best,r,die,eat : longint;
+      landed : boolean;
+      t : string;
+  function Stay (k:int) : longint;
+    var c,s,f,d,e : longint;
+        n : int;
+    begin
+      c:=cl; s:=su; f:=fa;
+      for n:=1 to 150 do
+      begin
+        if c<=lim then Break;
+        if n=IIF(landed,1,2) then
+        begin
+          if (k>s) or (f+k>c) then begin Stay:=-1; Exit end;
+          dec(s,k); inc(f,k);
+        end;
+        if f>c then f:=c;                          { not more factories than clans }
+        s:=s+f;
+        NuOverpop(c,lim,s,d,e);
+        dec(s,e); dec(c,d);
+      end;
+      Stay:=c;
+    end;
+  begin
+    if (lplan=nil) or not ADDON.NU then Exit;
+    if (lplan^.owner<>0) and (lplan^.owner<>player) then Exit;
+    id:=PlanetIdOf(lplan);
+    if not NuPlanetoid(id) then Exit;
+    landed:=(lplan^.owner=player);
+    lim:=NuPlanetoidMaxFor(id,Race[player]);
+    cl:=MaxL(lplan^.colonists,0)+cdiff;
+    su:=MaxL(lplan^.supplies,0)+sdiff;
+    mc:=MaxL(lplan^.funds,0)+fdiff;
+    fa:=MaxL(lplan^.factories,0);
+    if (cl<=lim) or (cl<=0) then Exit;
+    best:=-1; bk:=0;
+    for k:=0 to MinL(100,MinL(mc div 3,su)) do
+    begin
+      r:=Stay(k);
+      if r>best then begin best:=r; bk:=k end;
+    end;
+    NuOverpop(cl,lim,su+MinL(fa,cl),die,eat);
+    SetTextStyle(SmallFont,HorizDir,4);
+    t:='eats '+NStr0(eat)+' sup, ';
+    if best<=0 then begin SetColor(LightRed); t:=t+'dies out' end
+    else begin
+      SetColor(Green);
+      t:=t+NStr0(best)+' cl. stay';
+      if fa+bk>0 then t:=t+' ('+NStr0(fa+bk)+' fact.)';
+    end;
+    OutTextXY(MX0,y,t);
+    SetTextStyle(DefaultFont,HorizDir,1);
+  end;
+
+procedure WriteMaxPop(cpos:integer;cdiff,sdiff,fdiff:longint);
   { TODO: Move Calculation completely to CalcMaxPop }
   const nline=(17+5)*8; 
         defcline=(23+4)*8;
   var colo,ming,maxcol,maxnat,growcol,grownat,GAmin,GAmax,GA,GARem,GAOwn:long;
       dp,r,cline:integer;
+      sup0:longint;   {4.1.81}
       enemy:boolean;
       s:string;
   begin
@@ -1390,9 +1559,12 @@ procedure WriteMaxPop(cpos:integer;cdiff:longint);
     if (cpos>0) then cline:=cpos else cline:=defcline;
     if (lplan^.owner=0) or (lplan^.owner=player) then enemy:=false else enemy:=true;
 
+    sup0:=lplan^.supplies;
+    if not enemy and (sdiff<>0) then lplan^.supplies:=MaxL(sup0,0)+sdiff;    {4.1.81}
     if not enemy then lplan^.colonists:=lplan^.colonists+cdiff;
     CalcMaxPop(lplan,colo,ming,maxcol,growcol,maxnat,grownat,GAmin,GAmax,GA,GARem);
     if not enemy then lplan^.colonists:=lplan^.colonists-cdiff;
+    lplan^.supplies:=sup0;
 {    with lplan^ do begin}
       if (colo=0) or (lplan^.owner<1) or (lplan^.owner>NUM_RACES) then r:=race[player] else r:=race[lplan^.owner];   {4.1.71: VPA-Linux ec0461f}
 
@@ -1407,13 +1579,19 @@ procedure WriteMaxPop(cpos:integer;cdiff:longint);
         else dp:=0;
         if (cdiff<=GAMin) then SetColor(lightred)
         else if (cdiff<=GAMax) then SetColor(yellow);
-        s:=''; if (GAmax>GAmin) then s:=NStr(GAmin)+'-';
-        if (GAmax<10000) then
-          OutTextXY(MX0+8,cline,'GC   : '+s+NStr(GAmax))
-          else if (GAmin<10000) then
-          OutTextXY(MX0+8,cline,'GC   : '+s+' >9999')
-          else
-          OutTextXY(MX0+8,cline,'GC   : >9999');
+        if GAmin>=10000 then s:='>9999'                 {4.1.81: shorter, was cut off at the right edge}
+        else begin
+          s:=''; if (GAmax>GAmin) then s:=NStr0(GAmin)+'-';
+          if (GAmax<10000) then s:=s+NStr0(GAmax) else s:=s+'>9999';
+        end;
+        OutTextXY(MX0+8,cline,'GC:'+s);
+        if (lplan^.defense>=0) and (GAmax>GAmin) then   { with the defense posts there are now }
+        begin
+          SetTextStyle(SmallFont,HorizDir,4);
+          OutTextXY(MX0+10+(3+Length(s))*8,cline-1,'='+NStr0(long(Ceil(colo*long(GroundDefenseFactor[lplan^.owner])*
+                    ((1+lplan^.defense/20.0)/long(GroundKillFactor[player]))))));
+          SetTextStyle(DefaultFont,HorizDir,1);
+        end;
                                
         if (cpos<72) {and (ShowF)} then begin 
           SetColor(lightgreen);
@@ -1464,11 +1642,11 @@ procedure WriteMaxPop(cpos:integer;cdiff:longint);
 				end else if (colo<ming) and (ming<>-1) then begin
 					{no or too few colonist to growcol, show min and maxcol - but not all disassembled}
 					OutTextXY(MX0+16,cline,'>='+NStr(ming));
-					OutTextXY(MX0+16+64,cline,'<='+NStr(maxcol));
+					OutTextXY(MX0+16+64,cline,'<='+NStr0(maxcol));
 					MakeNumDots(MX0+16+64+16,cline,Green,maxcol*100);
 				end else if (colo<maxcol) then begin
 					{colonist can grow, show growth and maximum in correct color}
-					OutTextXY(MX0+16+64,cline,'<='+NStr(maxcol));
+					OutTextXY(MX0+16+64,cline,'<='+NStr0(maxcol));
 					MakeNumDots(MX0+16+64+16,cline,Green,maxcol*100);
 					if (growcol=0) then { OutTextXY(MX0+16,cline,'no grow')}
 					begin 
@@ -1484,7 +1662,7 @@ procedure WriteMaxPop(cpos:integer;cdiff:longint);
 				end else {colo>maxcol} begin
 					{population exceeds maxcol, overpop die or amorphous, show death and maxcol}
 					SetColor(Red);
-					OutTextXY(MX0+16+64,cline,'<='+NStr(maxcol));
+					OutTextXY(MX0+16+64,cline,'<='+NStr0(maxcol));
 					MakeNumDots(MX0+16+64+16,cline,Green,maxcol*100);
 					if growcol>0 then SetColor(Green);
 					OutTextXY(MX0+16,cline,NSStr(growcol))
@@ -1502,7 +1680,8 @@ procedure WriteMaxPop(cpos:integer;cdiff:longint);
       end;
 
       {max and growth for natives}
-      Clear(MX0+8,nline,639,nline+7);
+      Clear(MX0,nline,639,nline+7);
+      if not enemy and (maxnat<=0) then WriteDiskFood(nline-1,0,0,0);    {4.1.81}
       if (maxnat>0) then begin
         SetColor(Green);
         OutTextXY(MX0+16+64,nline,'<='+NStr0(maxnat));
@@ -1561,7 +1740,8 @@ procedure WritePlanCombatStrength(n:integer);
 
 procedure SayFuel;
   var   i,e     : int;
-        s,s1    : string[4];
+        s       : string[4];
+        s1      : string[12];   {4.1.75: was 4; "45+24"}
   begin
     SetColor(cSInfo);
     with lship^ do
@@ -1577,6 +1757,9 @@ procedure SayFuel;
         begin
           CalcMovement(lship,StdTowPtr(lship^),i,e);
           s1:=NStrMax(i,4,'+'); Trim(s1);
+          if (i>0) and (CloakBurnSum>0) and (CloakBurnSum<=i) then   {4.1.75: the cloak fuel separately}
+            s1:=NStr0(i-CloakBurnSum)+'+'+NStr0(CloakBurnSum)+'='+NStr0(i);   {4.1.77: with the sum}
+          if (i>0) and (Pos('=',s1)>0) then OutTextXY(MX0,152,'Burn: '+s1+'kt') else   {4.1.77: 45+24=69kt}
           if i>0 then OutTextXY(MX0,152,'Burn: '+s1+' kt') else
           if i<0 then
           begin
@@ -1591,7 +1774,17 @@ procedure SayFuel;
           end;
         end;
       end;
-      if ((M=-1) and (mass<>-1)) then OutTextXY(MX0,152,'Ne+Crgo:'+FuelCargoMass(lship)+' kt');
+      if (M=-1) and (mass<>-1) then
+      begin
+        if (MassWas[lock and LockLo]<>0) and not SimActive then      {4.1.84: set by the player}
+        begin
+          SetColor(Yellow);
+          OutTextXY(MX0,152,'Ne+Crgo:'+NStr0(mass-Hulls[hull].mass)+' kt');
+        end
+        else OutTextXY(MX0,152,'Ne+Crgo:'+FuelCargoMass(lship)+' kt');
+        if RWMode and (turn=today) and (owner<>player) then
+        begin SetColor(White); OutTextXY(MX0+3*8,152,'C') end;
+      end;
       {if SRdrawn then DrawShipRange;
       DrawShipRange;}
     end;
@@ -1681,6 +1874,22 @@ const Cp437N = 32;
         ($76,$DC,$C6,$C6,$E6,$E6,$F6,$D6,$DE,$CE,$CE,$C6,$C6,$00,$00,$00),
         ($00,$00,$3C,$66,$66,$6C,$78,$6C,$66,$66,$66,$6C,$60,$60,$00,$00)
       );
+
+{4.1.82: is the font loaded with "Font = ..." a Cyrillic one (code page 866)?  There the Russian
+  letters at 130 and 142 look like the Latin B and O; VPA64RUS.FNT yes, sanserif.fnt no.  Without
+  such a font VPA64 writes code page 437 }
+function CyrillicFont : boolean;
+  function Same (a,b:int) : boolean;
+    var i : int;
+    begin
+      Same:=No;
+      for i:=0 to 15 do
+        if StandardFont[a*16+i]<>StandardFont[b*16+i] then Exit;
+      Same:=Yes;
+    end;
+  begin
+    CyrillicFont:=(FontName<>'') and Same(130,Ord('B')) and Same(142,Ord('O'));
+  end;
 
 procedure LoadAlternateFont;
   var f:file;

@@ -9009,7 +9009,7 @@ s = lit(f, """{ 4.0.28: the map points around a web mine field (centre x,y in ma
   in k turns finds it after k more host runs, each one decaying the web
   (DecayMineUnits): the ring is then smaller, and a point of the ring of
   today lies outside - the ship is not in the web and sweeps nothing (the
-  miss Lukas saw in NU-FED-L9).  So every point is checked against the web
+  miss seen in a game).  So every point is checked against the web
   of its own arrival turn: there the ship must stand outside the circle
   (no hit after the movement) and still in the web (it sweeps at the start
   of the next host run). }

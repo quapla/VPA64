@@ -18,8 +18,6 @@ var perl := "perl.exe"
 var c2nu := "c2nu\\c2nu.pl"
 var c2connect := "c2nu\\c2connect.pl"
 var vpa64 := "vpa64\\vpa64.exe"
-var randmax64 := "randmax64\\randmax64.exe"
-var randgen64 := "randgen64\\randgen64.exe"
 var editor := "notepad.exe"
 var games_dir := "games"
 var vpa_options := "/FI"
@@ -37,6 +35,7 @@ var games: Array = []              ## Array of Dictionary, index 0 = [Game1]
 var srv_turn: Dictionary = {}
 var srv_msg: Dictionary = {}
 var srv_text: Dictionary = {}
+var srv_err: Dictionary = {}      ## 0.58: game number -> why the last server check failed
 
 
 func _ready() -> void:
@@ -94,8 +93,6 @@ func _read_global() -> void:
 	c2nu = ini.get_value("Global", "C2nu", "c2nu\\c2nu.pl")
 	c2connect = ini.get_value("Global", "C2connect", "c2nu\\c2connect.pl")
 	vpa64 = ini.get_value("Global", "Vpa64", "vpa64\\vpa64.exe")
-	randmax64 = ini.get_value("Global", "Randmax64", "randmax64\\randmax64.exe")
-	randgen64 = ini.get_value("Global", "Randgen64", "randgen64\\randgen64.exe")
 	editor = ini.get_value("Global", "Editor", "notepad.exe")
 	games_dir = ini.get_value("Global", "GamesDir", "games")
 	vpa_options = ini.get_value("Global", "VpaOptions", "/FI")
@@ -122,10 +119,6 @@ func _read_games() -> void:
 			"host": ini.get_value(s, "Host", "NU").to_upper(),
 			"hostid": ini.get_value(s, "HostId", ""),
 			"player": ini.get_int(s, "Player", 1),
-			"randmax": ini.get_bool(s, "Randmax", false),
-			"randmax_options": ini.get_value(s, "RandmaxOptions", ""),
-			"randgen": ini.get_bool(s, "Randgen", true),
-			"randgen_options": ini.get_value(s, "RandgenOptions", "-d21"),
 			"host_days": ini.get_value(s, "HostDays", ""),
 			"host_time": ini.get_value(s, "HostTime", ""),
 			"status": ini.get_value(s, "Status", "neu"),
@@ -198,6 +191,27 @@ func status_text(st: String) -> String:
 
 func was_ready(g: Dictionary) -> bool:
 	return g["status"] in ["fertig", "hostlauf", "geaendert-fertig"]
+
+
+## 0.59: "info --brief" also says which players are marked done.  When the own
+## turn lies on planets.nu as done, it counts as done here too - also when it
+## was marked in the browser or fetched again since.  Never the other way
+## round.  True = the server has the turn of this folder as done.
+func sync_ready(g: Dictionary, info: String) -> bool:
+	var turn := 0
+	var ready := false
+	var mine := "info.ready.%d=" % int(g["player"])
+	for line in info.split("\n"):
+		line = line.strip_edges()
+		if line.begins_with("info.turn="):
+			turn = int(line.substr(10))
+		elif line.begins_with(mine):
+			ready = line.substr(mine.length()) == "1"
+	if not ready or turn <= 0 or turn != local_turn(g):
+		return false
+	if not was_ready(g):
+		set_status(g, "geaendert-fertig" if g["status"] == "geaendert" else "fertig")
+	return true
 
 
 ## a value of VPA64NU.INI ([GAME] section), written by c2nu.pl
@@ -343,34 +357,6 @@ func backup(g: Dictionary, tag: String = "") -> String:
 	return L.t("Sicherung: %d Dateien nach %s", "Backup: %d files to %s") % [n, zn]
 
 
-## a game without randmax.ini gets the template first (Federation and Cyborg lines switched on)
-func init_randmax_ini(g: Dictionary) -> String:
-	var dst := game_path(g).path_join("randmax.ini")
-	if FileAccess.file_exists(dst):
-		return ""
-	var rdir := abs_path(randmax64).get_base_dir()
-	var src := rdir.path_join("randmax.ini.beispiel")
-	if L.is_en() and FileAccess.file_exists(rdir.path_join("randmax.ini.example")):
-		src = rdir.path_join("randmax.ini.example")
-	if not FileAccess.file_exists(src):
-		return ""
-	var race := int(nu_value(g, "Race", "0"))
-	var doc := IniDoc.new()
-	doc.load_file(src)
-	for i in doc.lines.size():
-		var t := doc.lines[i]
-		if race == 1 and (t.begins_with("# ctr 200") or t.begins_with("# ntr 200")):
-			doc.lines[i] = t.substr(2)
-		if race == 6 and t.begins_with("# bag"):
-			doc.lines[i] = t.substr(2)
-		if race == 6 and t.begins_with("mnt 100"):
-			doc.lines[i] = "mnt 20     # Cyborg"
-	DirAccess.make_dir_recursive_absolute(game_path(g))
-	doc.path = dst
-	doc.save()
-	return L.t("randmax.ini aus der Vorlage angelegt.", "randmax.ini created from the template.")
-
-
 ## VPA64NU.INI written by an older c2nu.pl lacks what VPA64 needs now
 func nu_ini_old(g: Dictionary) -> bool:
 	if g["host"] != "NU" or not FileAccess.file_exists(game_path(g).path_join("c2rst.txt")):
@@ -391,9 +377,6 @@ func add_game(g: Dictionary) -> void:
 	ini.put(s, "Host", g["host"])
 	ini.put(s, "HostId", g["hostid"])
 	ini.put(s, "Player", str(g["player"]))
-	ini.put(s, "Randmax", "1" if g["randmax"] else "0")
-	ini.put(s, "Randgen", "1" if g["randmax"] else "0")
-	ini.put(s, "RandgenOptions", "-d21")
 	ini.put(s, "HostDays", "SMTWTFS")
 	ini.put(s, "HostTime", "00:00")
 	ini.put(s, "Status", "neu")
@@ -439,8 +422,28 @@ func access_user(g: Dictionary) -> String:
 # ------------------------------------------------------------------ 0.53: help files
 # The collection of help files was Alt-F1 in VPA (VPAHELP.INI).  Now the
 # suite keeps it in VPA64SUITE.INI:
-#   [Helps]  Count=n  Help1=Title|path  ...   (path relative to the suite)
+#   [Helps]  Count=n  Help1=Title|Target  ...   (path relative to the suite)
+#            Defaults=1   the list was saved by 0.57 or later: it is taken as it is
 #   [Global] HelpViewer=   ("" = the program Windows opens the file with)
+# 0.57: without Defaults= the list is put together when it is read: the
+# defaults of 0.57, then the entries of the user, without the defaults of
+# older versions.  Nothing is written before the user changes the list.
+
+## 0.57: the default entries: [title, target]
+const HELP_DEFAULTS := [
+	["Introduction to Planets.nu", "https://planets.nu/#/howtoplay"],
+	["Donovan's VGA Planets Super Site", "https://www.donovansvgap.com"],
+	["Friendly-Codes", "https://www.donovansvgap.com/help/friendlycodes.htm"],
+	["PHost V4.1h englisch", "https://planetscentral.com/doc.cgi/phost-current"],
+	["PHost V4.1h deutsch", "https://planetscentral.com/doc.cgi/phost-4.1h-de"],
+	["planets.nu Host Order", "https://planets.nu/#/howtoplay/host-order"],
+]
+## 0.57: the entries of VPAHELP.INI as VPA writes it (vpa4.pas Ini_Init_Help)
+const HELP_OLD_VPA := ["help\\help\\index.htm", "help\\teleport.txt", "help\\starbase.txt",
+	"help\\unity.txt", "help\\hostor~1.txt"]
+## 0.57: the examples of VPA64SUITE.INI.beispiel/.example up to 0.56
+const HELP_OLD_EXAMPLES := ["teleport|vpa64\\help\\teleport.txt", "regeln|d:\\vgap\\hilfe\\regeln.htm",
+	"rules|d:\\vgap\\help\\rules.htm"]
 
 func _has_section(name: String) -> bool:
 	for s in ini.sections():
@@ -449,35 +452,82 @@ func _has_section(name: String) -> bool:
 	return false
 
 
-## the help files: Array of {"n", "title", "path"} - read fresh from the file
-## (it may have been changed in a text editor); imports VPAHELP.INI once
+## 0.57: an entry an older version put there by itself (title = file name, as
+## the import wrote it, or an example line taken over) - not one the user changed
+func is_old_default_help(title: String, p: String) -> bool:
+	var pl := p.replace("/", "\\").to_lower()
+	if HELP_OLD_EXAMPLES.has(title.to_lower() + "|" + pl):
+		return true
+	if title != "" and title.to_lower() != pl.get_slice("\\", pl.get_slice_count("\\") - 1):
+		return false
+	var vdir := _vpa_rel_dir().to_lower()
+	for o in HELP_OLD_VPA:
+		if pl == (vdir + "\\" + o if vdir != "" else o):
+			return true
+	return false
+
+
+## the help files: Array of {"title", "path"} - read fresh from the file (it
+## may have been changed in a text editor).  Reading never writes (0.57).
 func helps() -> Array:
 	ini.load_file(ini_path())
 	help_viewer = ini.get_value("Global", "HelpViewer", "")
-	import_vpa_helps()
 	var out := []
-	var n := ini.get_int("Helps", "Count", 0)
-	for i in range(1, n + 1):
-		var v := ini.get_value("Helps", "Help%d" % i, "")
-		var title := ""
-		var p := v
-		var bar := v.find("|")
-		if bar >= 0:
-			title = v.substr(0, bar).strip_edges()
-			p = v.substr(bar + 1).strip_edges()
-		if p == "":
-			continue
-		if title == "":
-			title = p.replace("\\", "/").get_file()
-		out.append({"n": i, "title": title, "path": p})
+	var own := []
+	if _has_section("Helps"):
+		for i in range(1, ini.get_int("Helps", "Count", 0) + 1):
+			var v := ini.get_value("Helps", "Help%d" % i, "")
+			var title := ""
+			var p := v
+			var bar := v.find("|")
+			if bar >= 0:
+				title = v.substr(0, bar).strip_edges()
+				p = v.substr(bar + 1).strip_edges()
+			if p != "":
+				own.append([title, p])
+	else:
+		own = _vpa_helps()
+	if ini.get_int("Helps", "Defaults", 0) < 1:
+		var have := {}
+		for d in HELP_DEFAULTS:
+			out.append({"title": d[0], "path": d[1]})
+			have[d[1]] = true
+		own = own.filter(func(e): return not have.has(e[1]) and not is_old_default_help(e[0], e[1]))
+	for e in own:
+		out.append({"title": e[0] if e[0] != "" else e[1].replace("\\", "/").get_file(), "path": e[1]})
 	return out
 
 
-## a new entry at the end: Help<n+1>=Title|path
-func add_help(title: String, p: String) -> void:
-	var n := ini.get_int("Helps", "Count", 0) + 1
-	ini.put("Helps", "Count", str(n))
-	ini.put("Helps", "Help%d" % n, title + "|" + p)
+## 0.57: writes the whole list (Array of {"title", "path"}).  Only the lines of
+## [Helps] that differ change; Defaults=1 = take the list as it is from now on.
+func save_helps(list: Array) -> bool:
+	ini.load_file(ini_path())
+	if not _has_section("Helps") and help_viewer != "":
+		ini.put("Global", "HelpViewer", help_viewer)		# taken over from VPAHELP.INI
+	var done := ini.put("Helps", "Defaults", "1") and ini.put("Helps", "Count", str(list.size()))
+	for i in list.size():
+		# "|" separates title and target in the file
+		var t := str(list[i]["title"]).replace("|", "/").strip_edges()
+		done = ini.put("Helps", "Help%d" % (i + 1), t + "|" + str(list[i]["path"]).strip_edges()) and done
+	var i := list.size() + 1
+	while ini.has_value("Helps", "Help%d" % i):
+		done = ini.remove_key("Helps", "Help%d" % i) and done
+		i += 1
+	return done
+
+
+## 0.57: the target as it goes into the file: a file of the suite folder is
+## stored relative, so the folder can move; a web address stays as it is
+func help_store_target(p: String) -> String:
+	p = p.strip_edges()
+	if p.length() > 1 and p.begins_with("\"") and p.ends_with("\""):
+		p = p.substr(1, p.length() - 2).strip_edges()
+	if p.find("://") > 0:
+		return p
+	p = p.replace("\\", "/")
+	if p.to_lower().begins_with(base_dir.to_lower()):
+		p = p.substr(base_dir.length())
+	return p.replace("/", "\\")
 
 
 ## the file to open for an entry: a web address as it is, else abs_path
@@ -487,13 +537,16 @@ func help_target(p: String) -> String:
 	return abs_path(p)
 
 
-## first use: no [Helps] yet, but VPA64HELP.INI / VPAHELP.INI next to VPA64.
-## Returns the name of the imported file ("" = nothing imported).
-func import_vpa_helps() -> String:
-	if _has_section("Helps"):
-		return ""
+## the folder of VPA64 as it stands in Vpa64= ("vpa64"; "" = the suite folder)
+func _vpa_rel_dir() -> String:
 	var vrel := vpa64.replace("/", "\\")
-	vrel = vrel.substr(0, vrel.rfind("\\")) if vrel.rfind("\\") >= 0 else ""
+	return vrel.substr(0, vrel.rfind("\\")) if vrel.rfind("\\") >= 0 else ""
+
+
+## no [Helps] yet, but VPA64HELP.INI / VPAHELP.INI next to VPA64: its entries as
+## [title, path] (0.57: only read; written with the list when the user changes it)
+func _vpa_helps() -> Array:
+	var vrel := _vpa_rel_dir()
 	var vdir := abs_path(vrel) if vrel != "" else base_dir
 	var src := ""
 	for nm in ["VPA64HELP.INI", "VPAHELP.INI", "vpa64help.ini", "vpahelp.ini"]:
@@ -501,10 +554,10 @@ func import_vpa_helps() -> String:
 			src = vdir.path_join(nm)
 			break
 	if src == "":
-		return ""
+		return []
 	var doc := IniDoc.new()
 	doc.load_file(src)
-	var entries := PackedStringArray()
+	var entries := []
 	var viewer := ""
 	var sec := ""
 	var taken := false
@@ -531,11 +584,7 @@ func import_vpa_helps() -> String:
 				viewer = (vrel + "\\" + k) if vrel != "" else k
 		elif sec.begins_with("HELP"):
 			var p := k if absk or vrel == "" else vrel + "\\" + k
-			entries.append(k.replace("\\", "/").get_file() + "|" + p)
-	ini.put("Helps", "Count", str(entries.size()))
-	for i in entries.size():
-		ini.put("Helps", "Help%d" % (i + 1), entries[i])
-	if viewer != "" and ini.get_value("Global", "HelpViewer", "") == "":
-		ini.put("Global", "HelpViewer", viewer)
+			entries.append([k.replace("\\", "/").get_file(), p])
+	if viewer != "" and help_viewer == "":
 		help_viewer = viewer
-	return src.get_file()
+	return entries

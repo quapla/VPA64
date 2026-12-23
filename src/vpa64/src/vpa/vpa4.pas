@@ -51,7 +51,9 @@ procedure Orbiter;
 
 implementation
 
-uses NuGame, {4.1.1}
+uses UtilExt, {4.1.73: A3}
+     Manager, {4.1.82}
+     NuGame, {4.1.1}
      Screen, Mouse, StrF, Keyboard, VPA2, INI,dos
 {$IFDEF TASKS}
      ,Tasks 
@@ -176,7 +178,7 @@ procedure SetTaxes (nat:boolean; var tax:int);                  { M.O.T. }
     number:=lock and LockLo;
     repeat
       WriteHChange(nat);
-      WriteMaxPop(-1,0);
+      WriteMaxPop(-1,0,0,0);
       Clear(MX0+8*8,y+l,MX0+12*8-1,y+7+l);
       WriteTaxes(tax,y+l);
       repeat ArrowBlink(592,y+l) until KeyPressed;
@@ -828,7 +830,7 @@ begin
                   AddMenuItem('S-Chunnel:'+NStr(i),Green,No);
                   ids[mline]:=1000+i;
                   inc(mline);
-                  if not ((warp=0) and (fuel>=50) and (damage<DamageLevelForChunnelFail) 
+                  if not ((warp=0) and (fuel>=ChunnelMinFuel) and (damage<DamageLevelForChunnelFail) {4.1.73}
                      and (UnderTow(i)=0)) then begin
                     AddMenuItem('->NoStart:'+NStr(i),Red,No);
                     ids[mline]:=1000+i;
@@ -836,13 +838,15 @@ begin
                   end;
                   chs:=TTurn^.data^.ship[fc];
                   if not ( (chs<>nil) and (chs^.warp=0) and (chs^.fuel>0) 
-                     and ((owner=chs^.owner)or ((Phost)and(AllowAlliedChunneling)) )
-                     and (damage<DamageLevelForChunnelFail) and (IsShipFunc3(chs^,SPC_Chunneling,-1,-1))
+                     and ChunnelOwnerOK(owner,chs^.owner)                                {4.1.73}
+                     and (((not Addon.NU) and (chs^.damage<DamageLevelForChunnelFail))   {4.1.73: damage of the mate}
+                          or (Addon.NU and (damage<DamageLevelForChunnelFail)))
+                     and (IsShipFunc3(chs^,SPC_Chunneling,-1,-1))
                      and (UnderTow(fc)=0) ) then begin
                     AddMenuItem('->No End: '+NStr(fc),Red,No);
                     ids[mline]:=1000+fc;
                     inc(mline);
-                  end else if (Distance2(s^.x,s^.y,chs^.x,chs^.y)<MinimumChunnelDistance*MinimumChunnelDistance)
+                  end else if not ChunnelDistOK(Distance2(s^.x,s^.y,chs^.x,chs^.y))   {4.1.73}
                   then begin
                     AddMenuItem('->LowDist:'+NStr(i),Red,No);
                     ids[mline]:=1000+i;
@@ -1199,9 +1203,15 @@ procedure PlanetInfo;
     Clear(MX0,72,639,358);
     if ((actlist[number] and LockP)<>LockP) or (turn<>today)  then SetColor(cActive)
                                                               else SetColor(cNonActive);
-    i := PlanetExperience(number);
+    i := PlanetExpLevelX(number);      {4.1.73: A3 - also from the experience points}
     if i >= 0 then s := ' (L' + NStr0(i) + ')' else s := '';
-    OutTextXY(MX0,72,'Planet '+NStr(number) + s);    
+    OutTextXY(MX0,72,'Planet '+NStr(number) + s);
+    if (i >= 0) and (NumExperienceLevels > 0) then     {4.1.73: A3 - level name, points, next level}
+    begin
+      SetTextStyle(SmallFont,HorizDir,4);
+      OutTextXY(MX0,95,ExpInfoLine(i,PlanetExpPoints(number),PlanetExpGrowth(TTurn^.data^.planet[number])));
+      SetTextStyle(DefaultFont,HorizDir,1);
+    end;
     OutTextXY(MX0,80,PlanName^[number]);
     SetColor(LightGray);
     if (p=nil) and (ep.activity=0) then OutTextXY(MX0,104,'(No data)') else
@@ -1298,7 +1308,7 @@ procedure PlanetInfo;
           else OutTextXY(MX0,200,'Colonists: None');
         end;
         { BBU: TODO improve formulas }
-        if ShowMaxPop then WriteMaxPop(-1,0);
+        if ShowMaxPop then WriteMaxPop(-1,0,0,0);
         if Cstat<>-1 then
         begin
           SetColor(IIF(Cstat>=70,c,IIF(Cstat<30,LightRed,Yellow)));
@@ -1352,7 +1362,13 @@ procedure PlanetInfo;
                     OutTextXY(MX0,264,'Funds   : '+NStr0(funds));
         end;
         WriteIncome(number);
-        if (owner=player) and (not ADDON.TELEPORT) and RmxGet(number,rmo,rmf) then       {4.1.16: Randmax line, yellow = fixed}
+        if (owner=player) and (not ADDON.TELEPORT) and MgrOn then       {4.1.82: planet manager}
+        begin
+          if MgrWord(number)='automatic' then SetColor(White)       {4.1.84: only the K, below the C of GA-C}
+          else if MgrWord(number)='manual' then SetColor(Yellow) else SetColor(DarkGray);
+          OutTextXY(MX0+17*8,280,'K');
+        end
+        else if (owner=player) and (not ADDON.TELEPORT) and RmxGet(number,rmo,rmf) then       {4.1.16: Randmax line, yellow = fixed}
         begin
           if rmf then begin SetColor(Yellow); OutTextXY(MX0,280,Copy('R  keep '+rmo,1,18)) end
                  else begin SetColor(DarkGray); OutTextXY(MX0,280,Copy('R  auto '+rmo,1,18)) end;
@@ -1431,10 +1447,7 @@ procedure PlanetInfo;
           OutTextXY(MX0,351,'B');
           SetColor(cPInfo);
           OutTextXY(MX0+8,351,'uild Starbase');
-        end else if PlanetMayBuildBase(number) then begin
-          SetColor(cPInfo);
-          OutTextXY(MX0,351,'May build Starbase');
-        end;
+        end else WriteBaseNeed(350,0,0,0,0);          {4.1.81: what it costs; "May build:" with the cargo of the ships}
 {$IFDEF TASKS}        
         tsk:=FindTask(lock);
         if tsk<>nil then
@@ -1518,7 +1531,7 @@ procedure BaseStorage;
                         else myrace:=owner;
       l:=BL1; l0:=BL1;
       s:='';
-      for i:=1 to 20 do
+      for i:=1 to MAX_RH do              {4.1.74: was 20}
         for j:=1 to HH[i] do
         begin
           if (cHl=i) and (s='') then
@@ -1809,88 +1822,133 @@ procedure DrawCursor(x,y:int);
     end;
   
   
+{4.1.80: rewritten - 64 bit numbers with sign (was 16 bit: 300*300=24464), a division by zero is
+ a message (was a run-time error), only Del clears (was every extended key), backspace on the empty
+ field does nothing.  The number typed is always read from the text on the screen. }
 function MyGetNum(xa,ya:int):string;
- var mych:string[14];
-     mynum, var1, var2:word;
-     op,forced:char;
-     dy,dx:integer;
-     
+ const MaxLen    = 17;                   { characters that fit in the panel }
+       MaxNum    = 999999999999.0;       { 12 digits }
+ var mych        : str40;
+     num1,num2,r : int64;
+     op          : char;                 { #0 none yet }
+     opp         : int;                  { place of op in mych }
+     dy,dx       : integer;
+     err         : string[16];
+     sq          : boolean;
+
+ function N2S (n:int64) : str40;
+  var t : str40;
+  begin
+    System.Str(n,t); N2S:=t;
+  end;
+
+ procedure GetNums;                      { mych -> num1, num2; empty or '-' = 0 }
+  var c : integer;
+  begin
+    num1:=0; num2:=0;
+    if op=#0 then
+    begin
+      System.Val(mych,num2,c); if c<>0 then num2:=0;
+    end
+    else begin
+      System.Val(Copy(mych,1,opp-1),num1,c); if c<>0 then num1:=0;
+      System.Val(Copy(mych,opp+1,40),num2,c); if c<>0 then num2:=0;
+    end;
+  end;
+
+ procedure ShowLine;
+  begin
+    bar(xa,ya,xa+dx,ya+dy);
+    outtextxy(xa,ya,mych);
+    ls:=Length(mych);
+  end;
+
+ procedure ClearAll;
+  begin
+    mych:=''; op:=#0; opp:=0;
+  end;
+
  BEGIN
  dy:=40;
- dx:=150;
- mych:=''; mynum:=0; op:=chr(0); forced:=char(0); var1:=0; var2:=0; ls:=0;
- {s:=Getstr(xa,ya,dx);
- writeln(s);}
+ dx:=639-xa;
+ ls:=0;
+ ClearAll;
  repeat
   cur:=Off; t0:=Timer;
   while not KeyPressed do
    if Timer>t0+1 then begin DrawCursor(xa+ls*8,ya); t0:=Timer end;
    if cur then DrawCursor(xa+ls*8,ya);
-  
-    ch:=readkey;
-    case chr(ch) of
-        '0'..'9'    :begin
-                      mych:=mych+chr(ch);
-                      mynum:=mynum*10+(ch-ord('0'));
-                      bar(xa,ya,xa+dx,ya+dy);
-                      outtextxy(xa,ya,mych);
-                      inc(ls);
-                    end;
-{backspace} #8      :begin
-                      mych:=copy(mych,1,length(mych)-1);
-                      if mynum>0 then mynum:=mynum div 10 else begin
-						op:=chr(0);
-						mynum:=var1;
-						end;
-                      bar(xa,ya,xa+dx,ya+dy);
-                      outtextxy(xa,ya,mych);
-                      dec(ls);
-                    end;
-        '+','-','*','/'         :begin
-                    if (op=chr(0)) then begin
-                      mych:=mych+chr(ch);
-                      var1:=mynum; mynum:=0; op:=chr(ch); 
-                      bar(xa,ya,xa+dx,ya+dy);
-                      outtextxy(xa,ya,mych);
-                      inc(ls);
-                      end;
-                    end;
-        chr(13),'=','s'                :begin
-                    if chr(ch)='s' then op:='s';
-                    if (op<>chr(0)) then begin
-                      case op of
-                      '+'   :var2:=var1+mynum;
-                      '-'   :var2:=var1-mynum;
-                      '*'   :var2:=var1*mynum;
-                      '/'   :var2:=var1 div mynum;
-                      's'   :var2:=round(sqrt(mynum));
-                      end; 
-                      bar(xa,ya,xa+dx,ya+dy);
-                      if op='s' then OutTextXY(xa,ya+16,'sqrt('+NStr0(mynum)+') = '+NStr0(var2))
-                      else begin
-						OutTextXY(xa+16,ya+16,NStr0(var1));
-						OutTextXY(xa,ya+24,op+' '+NStr0(mynum));
-						outtextXY(xa,ya+32,'= '+NStr0(var2));
-						end;
-                      op:=chr(0);
-                      mynum:=var2;
-                      mych:=Nstr0(var2);
-                      outtextxy(xa,ya,mych);
-                      ls:=length(mych);
-                      end;
-                    end;
-{DEL}  chr(0) {PORT: was chr($5300); Turbo Pascal cut that down to 0}                           :begin
-                    mych:=''; mynum:=0; op:=chr(0); forced:=char(0); var1:=0; var2:=0;
-                    bar(xa,ya,xa+dx,ya+dy); 
-                    ls:=0;
-                    end;
-(*      else
-        Write(ord(ch),' ',ch,' ',hi(ch)); { for adding new functions - print keycode of unknown key } *)
 
+    ch:=readkey;
+    case ch of
+        ord('0')..ord('9')      :
+                    if Length(mych)<MaxLen then
+                    begin
+                      mych:=mych+chr(ch);
+                      ShowLine;
+                    end;
+{backspace} 8       :if mych<>'' then
+                    begin
+                      if (op<>#0) and (opp=Length(mych)) then begin op:=#0; opp:=0 end;
+                      Delete(mych,Length(mych),1);
+                      ShowLine;
+                    end;
+        ord('+'),ord('-'),ord('*'),ord('/')     :
+                    if Length(mych)<MaxLen then
+                    if (op=#0) and (mych<>'-') then
+                    begin
+                      if (mych='') and (ch<>ord('-')) then mych:='0';
+                      if mych<>'' then begin op:=chr(ch); opp:=Length(mych)+1 end;     { else the sign of the first number }
+                      mych:=mych+chr(ch);
+                      ShowLine;
+                    end
+                    else if (ch=ord('-')) and (opp=Length(mych)) and (op<>#0) then     { sign of the second number }
+                    begin
+                      mych:=mych+'-';
+                      ShowLine;
+                    end;
+        13,ord('='),ord('s')    :
+                    begin
+                      sq:=(ch=ord('s'));
+                      if sq or (op<>#0) then
+                      begin
+                        GetNums;
+                        err:=''; r:=0;
+                        if sq then
+                          if num2<0 then err:='no square root' else r:=round(sqrt(num2))
+                        else
+                        case op of
+                          '+' : r:=num1+num2;
+                          '-' : r:=num1-num2;
+                          '*' : if Abs(1.0*num1*num2)>MaxNum then err:='too large' else r:=num1*num2;
+                          '/' : if num2=0 then err:='division by 0' else r:=num1 div num2;
+                        end;
+                        if Abs(1.0*r)>MaxNum then err:='too large';
+                        ShowLine;
+                        if err<>'' then OutTextXY(xa,ya+16,err)     { the line stays, to be corrected }
+                        else begin
+                          if sq then OutTextXY(xa,ya+16,'sqrt '+N2S(num2))
+                          else begin
+                            OutTextXY(xa+16,ya+16,N2S(num1));
+                            OutTextXY(xa,ya+24,op+' '+N2S(num2));
+                          end;
+                          OutTextXY(xa,ya+32,'= '+N2S(r));
+                          ClearAll;
+                          mych:=N2S(r);
+                          bar(xa,ya,xa+dx,ya+8);
+                          outtextxy(xa,ya,mych);
+                          ls:=Length(mych);
+                        end;
+                      end;
+                    end;
+{DEL}  $5300 :      begin
+                      ClearAll;
+                      ShowLine;
+                    end;
     end;
-  
+
  until ch=27;  {enter}
- 
+
  MyGetNum:=mych;
 end;
 
@@ -1906,6 +1964,7 @@ begin
   OutTextXY(MX0,72+5*8,'-----------');
   OutTextXY(MX0,72+6*8,'+ - * /');
   OutTextXY(MX0,72+7*8,'s - Square Root');
+  OutTextXY(MX0,72+8*8,'Del - Clear');      {4.1.80}
   OutTextXY(MX0,72+9*8,'Multiply lay with');
   OutTextXY(MX0,72+21*8,'Multiply sweep w.');
   for i := 1 to 10 do begin

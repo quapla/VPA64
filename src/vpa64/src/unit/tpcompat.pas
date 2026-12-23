@@ -21,11 +21,18 @@ function RolSum16 (var buf; count:longint) : word;
 
 { BIOS timer ticks since midnight (18.2 per second) }
 function BiosTicks : longint;
+{ 4.1.80: the same unit, but running on over midnight (starts with the value of BiosTicks) }
+function RunTicks : longint;
 procedure SleepMs (ms:longint);
 { 4.0a13: waits ms milliseconds, fractions allowed, exact to well below 1 ms
   (Sleep alone waits in steps of about 15 ms under Windows) }
 procedure PreciseDelay (ms:double);
 function  MsTimer : longint;      { milliseconds, for measuring short times }
+
+{ 4.1.73: VPA64START.LOG from the first unit initialisation on.  Times are seconds since
+  Windows created the process (StartLogT0 = that moment in SysUtils.Now*86400). }
+const StartLogT0 : double = 0;
+procedure EarlyLog (const what:string);
 
 { DOS style file handle calls. Handles are small numbers, -1 = failure. }
 function  DosOpen (const fn:string; mode:word; var err:smallint) : smallint;
@@ -180,6 +187,17 @@ function BiosTicks : longint;
     BiosTicks:=Trunc(Frac(Now)*86400.0*1193182.0/65536.0);
   end;
 
+var   RunT0   : QWord = 0;       {4.1.80: C9}
+      RunBase : longint = 0;
+
+function RunTicks : longint;
+  var t : QWord;
+  begin
+    t:=GetTickCount64;
+    if RunT0=0 then begin RunT0:=t; RunBase:=BiosTicks end;
+    RunTicks:=RunBase+Trunc((t-RunT0)*1193182.0/65536000.0);
+  end;
+
 procedure SleepMs (ms:longint);
   begin
     if ms>0 then Sleep(ms);
@@ -331,6 +349,79 @@ procedure WriteSharedPlaces;
     Writeln('  ',ExtractFilePath(ExcludeTrailingPathDelimiter(d)));
   end;
 
+{ 4.1.73: start log and the GDI-only display mode list (see EarlyLog in the interface) }
+var   PtcSavedDir : AnsiString = '';
+
+procedure PtcRestoreDir;
+  begin
+    if PtcSavedDir='' then Exit;
+    SetCurrentDir(PtcSavedDir);
+    PtcSavedDir:='';
+  end;
+
+function FileTime64 (const ft:TFileTime) : int64;
+  begin
+    FileTime64:=(int64(ft.dwHighDateTime) shl 32) or int64(ft.dwLowDateTime);
+  end;
+
+function SecondsSinceProcessStart : double;
+  var ct,et,kt,ut,nw : TFileTime;
+      r              : double;
+  begin
+    SecondsSinceProcessStart:=0;
+    if not GetProcessTimes(GetCurrentProcess,ct,et,kt,ut) then Exit;
+    GetSystemTimeAsFileTime(nw);
+    r:=(FileTime64(nw)-FileTime64(ct))/1.0e7;
+    if (r>0) and (r<3600) then SecondsSinceProcessStart:=r;
+  end;
+
+procedure EarlyLog (const what:string);
+  var f : text;
+      t : double;
+      s : string[12];
+  begin
+    PtcRestoreDir;
+    t:=Now*86400.0;
+    Assign(f,'VPA64START.LOG');
+    {$I-}
+    if StartLogT0=0 then
+    begin
+      StartLogT0:=t-SecondsSinceProcessStart;
+      Rewrite(f);
+    end
+    else begin Append(f); if IOResult<>0 then Rewrite(f) end;
+    if IOResult<>0 then Exit;
+    Str(t-StartLogT0:7:2,s);
+    Writeln(f,s,' s  ',what);
+    Close(f);
+    {$I+}
+    if IOResult<>0 then;
+  end;
+
+procedure PtcUseGdi;
+  var d : AnsiString;
+      t : text;
+  begin
+    if GetEnvironmentVariable('VPA64_PTCDIRECTX')<>'' then Exit;
+    d:=GetTempDir(False);
+    if d='' then Exit;
+    d:=IncludeTrailingPathDelimiter(d)+'VPA64PTC';
+    if not DirectoryExists(d) then
+      if not CreateDir(d) then Exit;
+    d:=IncludeTrailingPathDelimiter(d);
+    Assign(t,d+'ptcpas.cfg');
+    {$I-}
+    Rewrite(t);
+    if IOResult<>0 then Exit;
+    Writeln(t,'GDI');
+    Close(t);
+    {$I+}
+    if IOResult<>0 then Exit;
+    PtcSavedDir:=GetCurrentDir;
+    if PtcSavedDir='' then Exit;
+    if not SetCurrentDir(d) then PtcSavedDir:='';
+  end;
+
 { 4.0a21: VPA64 reads single keys from the console while it starts.  The
   console is put back into the state it had before, so that the program that
   started VPA64 (the suite, a batch file) reads whole lines again; keys still
@@ -344,7 +435,7 @@ procedure RestoreConsoleMode; far;
     ExitProc:=OldExit;
     if ConInKnown then
     begin
-      SetConsoleMode(GetStdHandle(STD_INPUT_HANDLE),ConInMode0);
+      SetConsoleMode(GetStdHandle(STD_INPUT_HANDLE),ConInMode0 or $0080);   {4.1.73: ENABLE_EXTENDED_FLAGS: QuickEdit as before}
       FlushConsoleInputBuffer(GetStdHandle(STD_INPUT_HANDLE));
     end;
   end;
@@ -352,7 +443,13 @@ procedure RestoreConsoleMode; far;
 begin
   FillChar(Used,SizeOf(Used),0);
   FileMode:=$42;        { read/write, shared - DOS allowed opening a file twice }
+  EarlyLog('first unit initialisation (TPCompat)');                 {4.1.73}
   ConInKnown:=GetConsoleMode(GetStdHandle(STD_INPUT_HANDLE),ConInMode0);
+  { 4.1.73: QuickEdit off ($0040) with ENABLE_EXTENDED_FLAGS ($0080): a click into the console
+    window must not start a selection - a selection stops all output of VPA64 }
+  if ConInKnown then
+    SetConsoleMode(GetStdHandle(STD_INPUT_HANDLE),(ConInMode0 or $0080) and not DWORD($0040));
   OldExit:=ExitProc;
   ExitProc:=@RestoreConsoleMode;
+  PtcUseGdi;                                                         {4.1.73}
 end.

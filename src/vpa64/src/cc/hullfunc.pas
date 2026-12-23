@@ -179,7 +179,7 @@ IMPLEMENTATION
    Porting Interface: VPA
 
  ============================================================}
-USES PHostM, VPAData, StrF, ccFileUtil, VPACC;
+USES PHostM, VPAData, StrF, ccFileUtil, VPACC, NuGame; {4.1.75: NuGame for planets.nu hull ids}
 
 PROCEDURE MemoryFailure;
 BEGIN
@@ -898,6 +898,21 @@ VAR
   Level    : INTEGER;
   Func     : INTEGER;
 
+  {4.1.75: a hull number of the file.  planets.nu (c2nu.pl): the number is a planets.nu
+   hull id (1..3999), the places come from [HULLS] of VPA64NU.INI; else a VPA hull place.}
+  PROCEDURE IncludeHullNum(k : LONGINT);
+  VAR p : INTEGER;
+  BEGIN
+    {$IFDEF VPA}
+    IF ADDON.NU THEN BEGIN
+      FOR p:=1 TO HullCnt DO
+        IF NuHullOf(p) = k THEN Include(Hull, p);
+      Exit;
+    END;
+    {$ENDIF}
+    IF (k>0) AND (k<=HullCnt) THEN Include(Hull, k);
+  END;
+
   PROCEDURE ParseAllowed(VAR s, tmp : STRING; race:BOOLEAN);
   VAR
     Add, Rem : INTEGER;
@@ -1003,15 +1018,15 @@ BEGIN
               Strip1(s2);
               Val(s1, k, j);
               IF (j>1) THEN Val(Copy(s1,1,j-1), k, j);
-              IF (j=0) AND (k>0) AND (k<=HullCnt) THEN BEGIN
+              IF (j=0) AND (k>0) AND ((k<=HullCnt) {$IFDEF VPA} OR ADDON.NU {$ENDIF}) THEN BEGIN {4.1.75: planets.nu ids}
                 IF s2='' THEN BEGIN
-                  Include(Hull, k);
+                  IncludeHullNum(k);                  {4.1.75: was Include(Hull, k)}
                 END ELSE BEGIN
                   Val(s2, l, j);
                   IF (j>1) THEN Val(Copy(s,1,j-1), l, j);
-                  IF (j=0) AND (l<=HullCnt) THEN BEGIN
+                  IF (j=0) AND ((l<=HullCnt) {$IFDEF VPA} OR (ADDON.NU AND (l<4000)) {$ENDIF}) THEN BEGIN
                     WHILE (k <= l) DO BEGIN
-                      Include(Hull, k);
+                      IncludeHullNum(k);              {4.1.75: was Include(Hull, k)}
                       Inc(k);
                     END;
                   END;
@@ -1163,11 +1178,29 @@ BEGIN
   hull_funcs := NIL;
 END; { DoneHullfunc }
 
+{$IFDEF VPA}
+{4.1.75: planets.nu advanced cloak hulls (client: advancedCloakHulls = 29, 31, 3033, 1047)
+  burn no cloak fuel; c2nu.pl's HULLFUNC.TXT lists them as Cloak only.}
+PROCEDURE NuAdvancedCloak;
+VAR p : INTEGER;
+    h : LONGINT;
+BEGIN
+  FOR p:=1 TO HullCnt DO BEGIN
+    h := NuHullOf(p);
+    IF (h=29) OR (h=31) OR (h=3033) OR (h=1047) THEN
+      AddFunctionToHull(p, SPC_AdvancedCloak, ALL_PLAYERS, 0, asHull);
+  END;
+END;
+{$ENDIF}
+
 PROCEDURE LoadHullfuncFile;
 BEGIN
   IF NOT (LoadHullfuncPart('shiplist.txt', FALSE)
           OR LoadHullfuncPart('hullfunc.txt', TRUE))
   THEN LoadDefaultHullfuncs;
+  {$IFDEF VPA}
+  IF ADDON.NU THEN NuAdvancedCloak;      {4.1.75}
+  {$ENDIF}
   FindRacialAbilities;
 END; { LoadHullfuncFile }
 

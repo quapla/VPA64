@@ -25,7 +25,8 @@ procedure ScoreScreens (k:word);   {4.1.39: F10 / Alt-D and from one to the othe
 
 Implementation
 
-uses	ptcgraph,StrF,Screen,Mouse,Keyboard,NuGame,Messages;   {4.1.20; 4.1.42 Messages: the outbox}
+uses	UtilExt, {4.1.73: A3}
+	ptcgraph,StrF,Screen,Mouse,Keyboard,NuGame,Messages,PHDiplo {4.1.73},VPA2 {4.1.80: NuWebColor};   {4.1.20; 4.1.42 Messages: the outbox}
 
 var	ScoreJump	: word;     {4.1.39: the screen to go to after this one}
 	ScoreOpenNu	: boolean;  {4.1.66: F10 opens the NU table straight away}
@@ -219,7 +220,13 @@ procedure WriteScores;
       SetColor(White);
       OutTextXY(640-22*8,0,'G A M E   S C O R E S');
       Line(640-22*8,9,639,9);
-      if PHOST then s:='' else s:='P.B.P.';
+      if not PHOST then s:='P.B.P.'
+      else if TTurn^.IsPBP then s:='PAL' else s:='';     {4.1.73: A3 - PHost build points (UTIL.DAT 48)}
+      if PHOST and (not Addon.NU) and UtilXHaveScores and (TTurn^.turn=today) then
+      begin
+        SetColor(LightGray); OutTextXY(34*8,0,'U - PHost scores');
+        SetColor(Yellow);    OutTextXY(34*8,0,'U');
+      end;
       SetColor(LightGray);
       OutTextXY(0+4,32,'         Race name    Planets  Bases   Warships  Freight.  Score        '+s);
       Line(0,24,639,24);
@@ -277,6 +284,7 @@ procedure WriteScores;
       FillChar(sc.pbp,SizeOf(PBPList),$FF);
       if t^.IsPBP then sc.pbp:=t^.PBP;
       ArrangeScores(sc);
+      FillChar(sc0,SizeOf(sc0),0);      {4.1.80: the first turn has none before it}
       if t0<>nil then
       begin
         sc0.sc:=t0^.score;
@@ -401,6 +409,13 @@ procedure WriteScores;
 		    ClearDevice;
 		    Help;
 		    DrawFirst;
+		  end;
+	ord('u'),ord('U')                       {4.1.73: A3 - PHost score tables (UTIL.DAT 38/43/48/51)}
+		: if PHOST and not Addon.NU then
+		  begin
+		    UtilXScorePage;
+		    DrawFirst;
+		    Clr;
 		  end;
       end;
     until chh=27;
@@ -1205,6 +1220,7 @@ procedure NuDiplomacy;
           else if (lfrom>=2) and (lnew>=2) then SetColor(LightGreen)
           else if lfrom<0 then SetColor(LightRed)
           else SetColor(LightGray);
+          if Race[r]=7 then SetColor(NuWebColor(r));      {4.1.80: Crystals - his web mines}
           OutTextXY(66*8,y,NuRelName(lfrom));
         end;
         if NewCnt[r]>0 then                     {4.1.49: new messages from him}
@@ -1223,9 +1239,20 @@ procedure NuDiplomacy;
   procedure DrawFoot;
     var y,l : int;
         s   : string[80];
+        crys: boolean;                                  {4.1.80}
     begin
       y:=Y0+rows*16+8;
-      Clear(0,y,639,y+71);
+      Clear(0,y,639,y+84);                              {4.1.80: was y+71}
+      crys:=No;                                         {4.1.80: a Crystal player other than us}
+      for l:=1 to rows do if (row[l]<>player) and (Race[row[l]]=7) then crys:=Yes;
+      if crys then
+      begin
+        SetColor(LightGray);   OutTextXY(4,y+76,'Crystal webs:       = safe         = hits      = hits + drain        = unknown');
+        SetColor(LightGreen);  OutTextXY(4+14*8,y+76,'green');
+        SetColor(Yellow);      OutTextXY(4+28*8,y+76,'yellow');
+        SetColor(LightRed);    OutTextXY(4+43*8,y+76,'red');
+        SetColor(White);       OutTextXY(4+63*8,y+76,'white');
+      end;
       SetColor(LightGray);
       s:='Limits:';
       for l:=2 to 4 do
@@ -1654,8 +1681,9 @@ procedure NuDiplomacy;
       end;
 
     { 4.1.47: a message of up to 20 lines of 40 characters, written as it will be
-      sent (VGAP message lines): Enter starts a new line (paragraph), Ctrl-Enter
-      puts it into the outbox, Esc cancels.  #13 in inp = paragraph end }
+      sent (VGAP message lines): Enter starts a new line (paragraph); 4.1.74: Esc asks
+      "Save message? Y/N" as F3 does: Y/Enter into the outbox, N/Esc throws it away;
+      Ctrl-Enter is a new line like Enter.  #13 in inp = paragraph end }
     procedure Write1;
       const EY = 312;                      { first line of the editor; 4.1.72: 15 lines (was 262, 20) }
       var kk   : word;
@@ -1664,6 +1692,7 @@ procedure NuDiplomacy;
           ll   : array [1..21] of longint; { its length }
           nl,cp,i,q,col,ln : longint;
           ok   : boolean;
+          doSave : boolean;                 {4.1.74: Esc answered with Y}
           t    : AnsiString;
       function Wrap (const s:AnsiString) : boolean;   { fills ls/ll/nl; No when over 15 lines }
         var p,e,k,lim : longint;
@@ -1701,7 +1730,7 @@ procedure NuDiplomacy;
           if col>ll[ln] then col:=ll[ln];
         end;
       begin
-        inp:=''; cp:=0;
+        inp:=''; cp:=0; doSave:=No;          {4.1.74}
         lbot:=EY-16; Draw;                 {4.1.72: the older messages move up above the editor}
         repeat
           Wrap(inp); Where;
@@ -1720,8 +1749,8 @@ procedure NuDiplomacy;
           if r=player then OutTextXY(48*8,EY,'everybody') else OutTextXY(48*8,EY,Copy(rs,1,20));
           SetColor(LightGray);
           OutTextXY(44*8,EY+20,   'Enter      new line');
-          OutTextXY(44*8,EY+32,   'Ctrl-Enter into the outbox');
-          OutTextXY(44*8,EY+44,   'Esc        cancel');
+          OutTextXY(44*8,EY+32,   'Esc        end: save?');           {4.1.74: no Ctrl-Enter}
+          OutTextXY(44*8,EY+44,   '           Y outbox, N discard');
           OutTextXY(44*8,EY+68,   'It is a normal outgoing');
           OutTextXY(44*8,EY+80,   'message (F3): edit or');
           OutTextXY(44*8,EY+92,   'delete it there.');
@@ -1737,17 +1766,24 @@ procedure NuDiplomacy;
             $5000 : if ln<nl then cp:=ls[ln+1]-1+Min(col,ll[ln+1]);
             $5300 : if cp<Length(inp) then Delete(inp,cp+1,1);
             8     : if cp>0 then begin Delete(inp,cp,1); dec(cp) end;
-            13    : begin
+            10,13 : begin                  {4.1.74: Ctrl-Enter (10) is a new line too}
                       t:=inp; Insert(#13,t,cp+1);
                       if Wrap(t) then begin inp:=t; inc(cp) end;
                     end;
-            27    : if inp<>'' then
-                    begin
-                      Clear(44*8,EY+140,639,EY+150);
-                      SetColor(Yellow);
-                      OutTextXY(44*8,EY+140,'Throw it away? (Y/N)');
-                      q:=ReadKey;
-                      if not ((q=ord('y')) or (q=ord('Y')) or (q=ord('j')) or (q=ord('J'))) then kk:=0;
+            27    : begin                  {4.1.74: as F3: Save message? Y/N}
+                      doSave:=No;
+                      if inp<>'' then
+                      begin
+                        Clear(44*8,EY+140,639,EY+150);
+                        SetColor(LightGray);
+                        OutTextXY(44*8,EY+140,'Save message? Y/N');
+                        SetColor(Yellow);
+                        OutTextXY((44+14)*8,EY+140,'Y N');
+                        repeat q:=ReadKey
+                        until (q=13) or (q=27) or (q=ord('y')) or (q=ord('Y')) or (q=ord('j')) or (q=ord('J'))
+                              or (q=ord('n')) or (q=ord('N'));
+                        doSave:=(q=13) or (q=ord('y')) or (q=ord('Y')) or (q=ord('j')) or (q=ord('J'));
+                      end;
                     end;
             else if (kk>=32) and (kk<=255) and (kk<>127) then
                  begin
@@ -1755,8 +1791,8 @@ procedure NuDiplomacy;
                    if Wrap(t) then begin inp:=t; inc(cp) end;
                  end;
           end;
-        until (kk=10) or (kk=27);
-        if (kk=10) and (inp<>'') then           { 4.1.42: as a normal outbox message }
+        until kk=27;
+        if doSave and (inp<>'') then              { 4.1.42: as a normal outbox message; 4.1.74: Esc + Y }
         begin
           Wrap(inp);
           mm.lines:=0;
@@ -1831,6 +1867,7 @@ procedure NuDiplomacy;
 
   begin
         if SimBlock then Exit;  {4.1.48}
+    if not Addon.NU then begin ClassicDiplomacy; Exit end;   {4.1.73: PHost / THost diplomacy}
     if not (Addon.NU and NuInfo) then Exit;
     MouseOff;
     MouseDisabled:=True;
@@ -1970,7 +2007,7 @@ procedure NuTable;
       end;
       OutTextXY(4,276,'Military score rose by '+NStr0(d)+'. One new war ship of this size could be:');
       ss:=''; cnt:=0; big:=0;
-      for k:=1 to 20 do
+      for k:=1 to MAX_RH do              {4.1.74: was 20}
       begin
         h:=RaceHull[r,k];
         if (h<1) or (h>NUM_HULLS) then Continue;

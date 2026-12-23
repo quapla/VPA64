@@ -18,11 +18,7 @@ C2nu=c2nu\c2nu.pl
 C2connect=c2nu\c2connect.pl
 ; VPA64. Default: vpa64\vpa64.exe
 Vpa64=vpa64\vpa64.exe
-; Randmax64. Default: randmax64\randmax64.exe
-Randmax64=randmax64\randmax64.exe
-; Randgen64 (runs before Randmax64). Default: randgen64\randgen64.exe
-Randgen64=randgen64\randgen64.exe
-; Editor for [P] and [E]. Examples: notepad.exe, notepad++.exe, or full path
+; Editor for [P]. Examples: notepad.exe, notepad++.exe, or full path
 Editor=notepad.exe
 ; Folder with the game directories. Default: games   Example: D:\VGAP
 GamesDir=games
@@ -68,12 +64,6 @@ Count=0
 ;                 PCC:  path on the server, e.g. u/user/games/1-name
 ;                 FILE: empty
 ; Player=         your own player number 1..11
-; Randmax=        run Randmax64 before playing: 1 = yes, 0 = no
-; RandmaxOptions= additional switches for Randmax64 (randmax64\randmax.htm), usually empty
-; Randgen=        run Randgen64 before each Randmax64: 1 = yes (default), 0 = no
-; RandgenOptions= switches for Randgen64 (randgen64\README.txt). Default: -d21
-;   The Suite appends -s5 (computed value) if there is no -s here.
-;                 The Suite puts -p<player> in front itself. Examples: -d21 -o15 -s1
 ; HostDays=       host days, 7 characters for Su Mo Tu We Th Fr Sa; "_" = no host run
 ;                 SMTWTFS = daily, _M_W_F_ = Mo/We/Fr, empty = no remaining-time display
 ; HostTime=       time of the host run, hh:mm in local time, e.g. 03:45
@@ -94,7 +84,6 @@ Count=0
 ; Host=NU
 ; HostId=541612
 ; Player=1
-; Randmax=1
 ; HostDays=SMTWTFS
 ; HostTime=03:45
 ; ---------------------------------------------------------------------------
@@ -102,16 +91,23 @@ Count=0
 ; ---------------------------------------------------------------------------
 ; Help files: [F] in the game list, "Help files ..." in the window suite.
 ; (Before: Alt-F1 in VPA with VPAHELP.INI.) If the section [Helps] is missing,
-; the Suite takes over the used entries of VPA64HELP.INI or VPAHELP.INI in the
-; VPA64 folder on first use. The lines:
+; the Suite shows its six defaults (below) and your own entries of VPA64HELP.INI
+; or VPAHELP.INI in the VPA64 folder. The lines:
 ;
 ; Count=          number of help files, Help1 to Help<Count> apply
-; Help1=          title|path   path relative to the Suite folder or full,
-;                 also a web address (https://...). Empty = unused.
+; Help1=          name|target   target = file relative to the Suite folder or with
+;                 full path, or a web address (https://...). Empty = unused.
+; Defaults=1      the list applies as it stands here. Without this line the
+;                 Suite adds its six defaults.
 ;
-; Example (without the semicolons):
+; The defaults (without the semicolons):
 ; [Helps]
-; Count=2
-; Help1=Teleport|vpa64\Help\Teleport.txt
-; Help2=Rules|D:\VGAP\Help\rules.htm
+; Defaults=1
+; Count=6
+; Help1=Introduction to Planets.nu|https://planets.nu/#/howtoplay
+; Help2=Donovan's VGA Planets Super Site|https://www.donovansvgap.com
+; Help3=Friendly-Codes|https://www.donovansvgap.com/help/friendlycodes.htm
+; Help4=PHost V4.1h englisch|https://planetscentral.com/doc.cgi/phost-current
+; Help5=PHost V4.1h deutsch|https://planetscentral.com/doc.cgi/phost-4.1h-de
+; Help6=planets.nu Host Order|https://planets.nu/#/howtoplay/host-order
 ; ---------------------------------------------------------------------------

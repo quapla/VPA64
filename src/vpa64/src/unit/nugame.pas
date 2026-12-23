@@ -12,7 +12,7 @@ unit NuGame;
 
 interface
 
-const NuMaxHull = 232;
+const NuMaxHull = 255;   {4.1.75: was 232 - as VPAData.NUM_HULLS}
 
 { 4.1.21: diplomacy (c2nu 0.4.22 writes [RELATIONS]). Levels as planets.nu
   sends them: -1 block communications, 0 none, 1 ambassador, 2 safe passage,
@@ -57,7 +57,7 @@ var   NuInfo      : boolean;                         { VPA64NU.INI was read }
       NuTorpRange : array [1..11] of longint;
       NuHullFlags : array [1..NuMaxHull] of byte;
       NuRaceHullN : array [1..12] of byte;                { 4.1.31: all hulls a race may build (c2nu 0.4.30 [RACEHULLS]) }
-      NuRaceHull  : array [1..12,1..64] of word;          {         as places in HULLSPEC.DAT }
+      NuRaceHull  : array [1..12,1..NuMaxHull] of word;   {         as places in HULLSPEC.DAT; 4.1.75: was 1..64 }
       NuPlName    : array [1..30] of string[20];          { 4.1.31: user names (c2nu 0.4.30 [PLAYERS]) }
       NuHullSpec  : array [1..NuMaxHull] of string[40];  { 4.1.30: short note of the abilities }
       NuHullTxt   : array [1..NuMaxHull] of string[250]; { 4.1.52: planets.nu's text of the abilities (c2nu 0.4.37) }    { 1 gravitonic, 2 elusive, 4 squadron, 8 planet immunity }
@@ -139,7 +139,7 @@ implementation
 uses SysUtils;
 
 const MaxSet = 400;
-      MaxRH  = 100;
+      MaxRH  = NuMaxHull;   { 4.1.75: was 100 }
 type  TKey = string[48];
       TVal = string[100];
 var   SetKey   : array [1..MaxSet] of TKey;
@@ -426,7 +426,7 @@ procedure NuLoad (const fn:string);
       p:=Pos('=',line);
       if p=0 then Continue;
       k:=Trim(Copy(line,1,p-1));
-      v:=Copy(line,p+1,255);
+      v:=Copy(line,p+1,Length(line));     { 4.1.75: was 255 - [RACEHULLS] and RaceHulls can be longer }
       if sec<>'SETTINGS' then
       begin
         n:=Pos(';',v);
@@ -532,7 +532,7 @@ procedure NuLoad (const fn:string);
       begin
         Val(k,n,code);
         if (code=0) and (n>=1) and (n<=12) then
-          while (Trim(v)<>'') and (NuRaceHullN[n]<64) do
+          while (Trim(v)<>'') and (NuRaceHullN[n]<NuMaxHull) do   { 4.1.75: was 64 }
           begin
             p:=CutNum(v);
             if (p>=1) and (p<=NuMaxHull) then

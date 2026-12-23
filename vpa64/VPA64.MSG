@@ -6,6 +6,23 @@
 ; ********************* Code added by Quapla ********************
 ; ********* added NU compatibility by Quapla 2018 V3.78b ********
 ; ********* added NU compatibility by Quapla 2023 V3.81  ********
+;
+; Syntax (VPA64 4.1.75 additions marked *):
+;   Message <type>         starts a rule; the first rule whose checks pass is used
+;   Check   <line>         the message has this line (line form see below)
+;   Check   <line>,<pos>   ... and the line contains [str] (pos as below)
+;   Check   <line>,<pos>,text  ... and text stands at that position
+;   <Field> <line>,<pos>[,[end]]  the value starts at pos in that line ([end]: names)
+;   End                    all fields of the type must be given
+;   line:  9            line 9 (fixed)
+;          [text]       the first line that contains text
+;        * 9+           the first line from line 9 on in which pos ([str]) is found
+;        * [text]+      the same, from the first line that contains text on
+;        * [text]+1     the line after the first line that contains text
+;   pos:   1            column 1
+;          [str]        right after str ([str] as end marker: right before str)
+;   Search is not case sensitive. c2nu (planets.nu) wraps the text at 40 characters,
+;   so a long planet, ship or race name moves the following lines: use the * forms.
 
 ; *** VPA Data Transmission
 Message Data
@@ -219,12 +236,14 @@ End
 ;End
 
 ; *** Sensor sweep #NU
+; 4.1.75: the planet ID# is searched from the "activity on" line on (a long planet
+; name wraps; the ID# in line 4 is the ship); the activity word is the one after "shows"
 Message SensorSweep
 Check   1,[SENSOR SWEEP]
-Check   8,[ID#]
-ID      8,[ID#],[ID#]
+Check   [activity on]
+ID      [activity on]+,[ID#],[ID#]
 Owner   [to be],[to be]
-Activity [industrial],[shows]
+Activity [Sensor sweep shows],[shows]
 End
 
 ; *** Wormholes Portal NU
@@ -249,14 +268,7 @@ End
 ;Keep    Square 13
 ;End
 
-; *** Sensor sweep NU
-Message SensorSweep
-Check   1,[SENSOR SWEEP]
-Check   9,[ID#]
-ID      9,[ID#],[ID#]
-Owner   [style],[to be ]
-Activity [industrial],1,[industrial]
-End
+; *** Sensor sweep NU (ID# in line 9) - 4.1.75: covered by the rule above
 
 ; *** Sensor sweep
 Message SensorSweep
@@ -267,11 +279,12 @@ Activity [industrial],1,[industrial]
 End
 
 ; *** Exploration on enemy planet #NU  - Name in same line, Race in next line
+; 4.1.75: no fixed line numbers in the 3 NU rules (a long ship/planet name moves the lines)
 Message Exploration
 Check   1,[Ship Message]
 Check   [There are enemy colonists]
 Check   [part of the]
-Check   12,1,Race
+Check   [race.],1,race.
 Planet  [At:],[At:]
 Owner   [part of],[part of the]
 Climate [Temp:],[Temp:]
@@ -283,7 +296,7 @@ Message Exploration
 Check   1,[Ship Message]
 Check   [There are enemy colonists]
 Check   [part of the]
-Check   11,[Race]
+Check   [ race.],[part of the]
 Planet  [At:],[At:]
 Owner   [part of],[part of the]
 Climate [Temp:],[Temp:]
@@ -297,7 +310,7 @@ Check   1,[Ship Message]
 Check   [There are enemy colonists]
 Check   [part of the]
 Planet  [At:],[At:]
-Owner   [race],1
+Owner   [ race.],1
 Climate [Temp:],[Temp:]
 Clans   [that there are],[are]
 End
@@ -321,11 +334,28 @@ Planet  [At:],[At:]
 Climate [Temp:],[Temp:]
 End
 
-; *** Dark Sense NU
+; *** Dark Sense NU - race in the "there are" line
+; 4.1.75: the planet ID# is searched from the "colonists living" line on: a long
+; planet name wraps ("...living on Iloinen Frost" / "Planet" / "ID#94"); the ID#
+; in line 4 is the ship. Was "ID 9,[ID#],[ID#]" (Bad string position).
 Message DarkSense
-Check   6,[using the dark sense]
+Check   3+,[using the dark sense]
+Check   [colonists living],1,colonists
+ID      [colonists living]+,[ID#],[ID#]
 Owner   [there are],[are]
-ID      9,[ID#],[ID#]
+N       [Neutronium: ],[: ]
+D       [Duranium: ],[: ]
+M       [Molybdenum: ],[: ]
+T       [Tritanium: ],[: ]
+Funds   [Megacredits :],[: ]
+End
+
+; *** Dark Sense NU - long race name, wrapped to the "colonists living" line
+Message DarkSense
+Check   3+,[using the dark sense]
+Check   [colonists living]
+ID      [colonists living]+,[ID#],[ID#]
+Owner   [colonists living],1
 N       [Neutronium: ],[: ]
 D       [Duranium: ],[: ]
 M       [Molybdenum: ],[: ]
@@ -512,11 +542,12 @@ Keep    Flag 12
 End
 
 ; *** Distress Call (ground attack,overpopulation,climate new at V3.66) #NU
+; 4.1.75: lines found by text (was Check 7 / Planet 6 / Owner 8)
 Message DistressCall
 Check   1,[combat]
-Check   7,[massacred]
-Planet  6,[ on]
-Owner   8,1
+Check   [massacred]
+Planet  [The colonists on],[ on]
+Owner   [massacred]+1,1
 Keep    Flag 12
 End
 

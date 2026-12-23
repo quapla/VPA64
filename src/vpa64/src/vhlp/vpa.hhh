@@ -164,7 +164,7 @@ T       7       104     +         planet names (P), gravity wells (G), clock (C)
 
 T       15      16      +9        W,X
 
-T       7       104     +         warp circles (W), minefield explosions (X)
+T       7       104     +         warp circles (W), explosions (X, help: M)
 
 T       15      16      +9        L,F,N
 
@@ -174,9 +174,9 @@ T       15      16      +9        V,B
 
 T       7       104     +         view teleport (V), homeworld sectors (B, NU)
 
-T       15      16      +9        K
+T       15      16      +9        K,R
 
-T       7       104     +         stars, nebulae, black holes, debris (K, NU)
+T       7       104     +         stars, clouds, holes (K,NU), planet manager (R)
 
 T       15      0       +9      Alt-B
 
@@ -353,7 +353,7 @@ T       10      *       +14     VPA64: Rewrite (C) 2026 by Steffen Frey (Quapla)
 
 T       15      *       +16     <https://github.com/quapla/VPA64>
 
-T       7       *       +12     Version 4.1.72  (c) 2026
+T       7       *       +12     Version 4.1.84  (c) 2026
 
 C       11      240     +40     1
 
@@ -616,6 +616,7 @@ T       7       265     +-3     - dangerous ion storm
 C       12      250     +23     7
 
 T       7       265     +-3     - wormhole
+T       7       273     +10     Ctrl-F1: details (PHost)
 
 T       15      250     170     planets.nu (layer Shift-K):
 
@@ -755,13 +756,14 @@ T       15      0       +9      B
 
 T       7       72      +       - switch to starbase info screen (if have one)
 
-T       7       88      +9        or build a starbase (if you have 402 Tr, 120 Du,
+T       7       88      +9      or build a starbase. Its costs (small line):
 
-T       7       88      +9        340 Mo and 900 mc on the planet surface)
+T       7       88      +9      green = there, yellow = in orbit, red = missing
 
-T       14      352     +-9       402 Tr  120 Du
+T       10      88      +       green
 
-T       14      88      +9        340 Mo     900 mc
+T       14      208     +       yellow
+T       12      360     +       red
 
 T       15      0       +9      N
 
@@ -797,7 +799,7 @@ T       7       72      +9      - simulate enemy sweep, change presumed beams
 
 T       15      0       +9      F
 
-T       7       72      +       - change planetary friendly code
+T       7       72      +       - change planetary friendly code (? Enter: list)
 
 T       15      0       +9      Ctrl-F
 
@@ -807,15 +809,15 @@ T       7       88      +9        have the same fc as the selected planet
 
 T       15      0       +9      R
 
-T       7       72      +       - set random planetary friendly code
+T       7       72      +       - set random planetary code (never a special one)
 
-T       15      0       +9      Ctrl-R
+T       15      0       +9      Ctrl-Q
 
 T       7       72      +       - set the same random friendly code on all planets
 
 T       7       88      +9        that have the same fc as the selected planet
 
-T       15      0       +9      Alt-R
+T       15      0       +9      Alt-Q
 
 T       7       72      +       - randomize all planetary friendly codes
 
@@ -825,8 +827,8 @@ T       15      0       +9      Alt-U
 
 T       7       72      +       - unload cargo from all your ships in orbit
 T       15      0       +9      K
-T       7       72      +       - Randmax order "RK": Enter = keep, empty = auto
-T       14      200     +       "RK"
+T       7       72      +       - automatic / by hand (planet manager, Alt-R)
+;
 
 T       15      0       +9      F6
 
@@ -875,9 +877,11 @@ T       10      160      +         Me
 
 T       7       88      +18     shows: B (Base built), L (last), N (next in Q)
 
-T       7       0       +18     Income yellow: the planet pays its most (5000 MC);
+T       7       0       +10     Income yellow: the planet pays its most (5000 MC);
 
 T       7       0       +9      more tax brings nothing more.
+T       7       0       +11     PHost 4 experience: under the name level, EP, next level.
+T       7       0       +9      Debris disk: supplies eaten, clans that stay for good.
 
 T       7       0       454     See also:
 
@@ -1100,13 +1104,15 @@ T       15      0       +9      M
 
 T       7       72      +       - set ship mission
 
+T       7       88      +9        Cloak: only hulls that can cloak (HULLFUNC.TXT)
+
 T       15      0       +9      E
 
 T       7       72      +       - set primary enemy
 
 T       15      0       +9      F
 
-T       7       72      +       - set friendly code
+T       7       72      +       - set friendly code (? Enter: list of the codes)
 
 T       15      0       +9      Ctrl-F
 
@@ -1116,9 +1122,9 @@ T       7       88      +9        have the same fc as the selected ship
 
 T       15      0       +9      R
 
-T       7       72      +       - set random friendly code
+T       7       72      +       - set random friendly code (never a special one)
 
-T       15      0       +9      Ctrl-R
+T       15      0       +9      Ctrl-Q
 
 T       7       72      +       - set the same random friendly code on all ships
 
@@ -1132,7 +1138,7 @@ T       7       88      +9        the ship (at starbase) [M.O.T.]
 
 T       15      0       +9      C
 
-T       7       72      +       - load/unload/jettison cargo [M.O.T.]
+T       7       72      +       - load/unload/jettison; foreign ship: Ne+Crgo
 
 T       15      0       +9      T
 
@@ -1155,6 +1161,8 @@ T       7       72      +       - fix ship at starbase (if it needs it)
 T       15      0       +9      W
 
 T       7       72      +       - set warp factor
+
+T       7       88      +9        Burn incl. cloak fuel, e.g. "Burn: 43+24=67kt"
 
 T       15      0       +9      Shift-F9
 
@@ -1198,13 +1206,17 @@ T       7       72      +       - own Aggregator: field per warp (NU)
 
 
 
-T       15      0       +14     Left Mouse Button                              Enter
+T       15      0       +9      Left Mouse Button                              Enter
 
 T       7       144     +       is functionally equal to the       key
 
 T       15      0       +9      Right Mouse Button                              Spacebar
 
 T       7       152     +       is functionally equal to the          key
+T       7       0       +9      PHost 4 experience: the line under the ship name shows
+T       7       0       +9      the level, EP (UTIL.DAT) and e.g. "L3 ~5t" = next level
+T       7       0       +9      in about 5 turns at the growth shown above (+n).
+T       7       0       +9      Ctrl-F1: all levels and when they are reached.
 
 
 
@@ -1319,6 +1331,10 @@ T       15      0       40      ,,,
 
 T       7       72      +       - choose hull, engine and weaponry type
 
+T       7       88      +9        planets.nu: up to 255 hulls, the list scrolls
+
+T       7       88      +9        ("Hulls: 21-40 of 60"; red "+n": not listed)
+
 T       15      0       +9      PgUp,PgDn
 
 T       7       72      +       - move selection by 5 units up/down
@@ -1355,7 +1371,9 @@ T       7       72      +       - display all hull functions (PHOST)
 
 T       15      0       +9      N
 
-T       7       72      +       - show prediction of next turn available resources
+T       7       72      +       - next turn: the same hulls with the resources
+
+T       7       88      +9        of the next turn, only to look at
 
 T       15      0       +9      Alt-B
 
@@ -1462,6 +1480,7 @@ T       15      0       +9      S
 T       7       72      +       - simulate with the next random seed; without
 
 T       7       88      +9        animation N fights and their averages (í)
+T	7	88	+9	  S, W: over 74.9% the end is shown (key: stop)
 
 T       15      0       +9      Shift-S
 
@@ -1500,12 +1519,22 @@ T       7       72      +       - find worst case for ship or planet on the righ
 T       15      0       +9      +,-
 
 T       7       72      +       - on Shield: planets.nu Shield Generators
+T       15      0       +9      X,Shift-X
+T       7       72      +       - PHost 4: experience level of the unit (Lvl)
+T       7       0       +18     PHost games: the units are set up as PHost does:
+T       7       8       +9      planet damage, beams, fighters and bays from
+T       7       8       +9      defense and base; with PlanetsHaveTubes tubes and
+T       7       8       +9      torpedoes (Torp. tech, Base torps on lines 10-11);
+T       7       8       +9      Lizards fight up to 150% damage; Fed +50 kt and
+T       7       8       +9      +25% shield after the fight; ExtraFighterBays and
+T       7       8       +9      the engine shield bonus per player (ESB beside the
+T       7       8       +9      engine; E sets it for all players).
 
 
 
 T       7       0       +18     During the animated phase of simulation:
 
-T       15      0       +18     1..9,+,-
+T       15      0       +9     1..9,+,-
 
 T       7       72      +       - adjust combat animation speed
 
@@ -1680,6 +1709,9 @@ T       7       96      +       - cycle through message types (inbound,
 T       7       112     +9        outbound, VCR, host reports: PHost repairs
 
 T       7       112     +9        from UTIL.DAT)
+T       7       112     +9        Files sent in UTIL.DAT that could harm the
+T       7       112     +9        game or VPA64 (paths, programs, game files)
+T       7       112     +9        are refused (util.dat file transfer refused)
 
 T       15      0       +9      S
 
@@ -1708,6 +1740,10 @@ T       7       96      +       - edit outbound message text
 T       15      0       +9      D,Del
 
 T       7       96      +       - delete outbound message
+T       15      0       +9      C
+T       7       96      +       - PHost: command messages (allies, enemies,
+T       7       112     +9        remote, give, beamup, unload, transfer, show,
+T       7       112     +9        refit, language, filter, send config ...)
 
 T       15      0       +9      V
 
@@ -1801,7 +1837,10 @@ T       7       96      +       - in the table: advantages of the races
 
 T       15      0       +9      Alt-D
 
-T       7       96      +       - diplomacy (planets.nu; F10 there: back)
+T       7       96      +       - diplomacy (planets.nu, PHost/THost alliances)
+T       15      0       +9      U
+T       7       96      +       - PHost: score tables from UTIL.DAT (build
+T       7       112     +9        points/PAL, minefield quota, host scores)
 
 T       7       0       +18     planets.nu: the line below "Turn" shows Fight or Fail
 
@@ -1836,6 +1875,8 @@ T       7       0       +9      Value in points; your race: * = active in this g
 T       7       0       +9      grey = not chosen. Other races: B = part of the race.
 
 T       7       0       +9      Left/Right: other race, Home: your own, PgUp/PgDn: page.
+T       7       0       +18     PHost: the PAL column shows the build points of
+T       7       0       +9      UTIL.DAT record 48 (only players the host reports).
 
 
 
@@ -2002,6 +2043,16 @@ T       7       0       +9     green = both offer Safe Passage or more (peace),
 
 T       7       0       +9     cyan = allied, red = the other player blocks you.
 
+T       7       0       +9     Row of a Crystal player: the colour of his offer tells
+
+T       7       0       +9     about his web mines instead: green = no hit, no drain;
+
+T       7       0       +9     yellow = hits, no drain; red = hits and drain; white =
+
+T       7       0       +9     unknown. It follows from what he offers you and from
+
+T       7       0       +9     the settings webdiplomacylevel, webdraindiplomacylevel.
+
 T       7       0       +9     
 
 T       7       0       +9     Your own row (no levels): Enter shows
@@ -2036,6 +2087,57 @@ KEY     32      0
 
 KEY     $3B00   10
 
+; *** PHost / THost diplomacy (4.1.73: Alt-D, DipHelp in phdiplo.pas)
+PAGE    31
+F       0       0       0       479     479
+T       11      0       0       PHOST / THOST DIPLOMACY
+L       11      0       +9      182     +
+T       15      0       40      Up,Down
+T       7       104     +       - select a player
+T       15      0       +9      Left,Right
+T       7       104     +       - column: Ally, Ship, Plnt, Mine, Comb,
+T       7       120     +9        Visn, Enemy (Home/End: first/last)
+T       15      0       +9      Space,+,-,~
+T       7       104     +       - change your offer (~ = conditional: only if
+T       7       120     +9        the other player offers the same level)
+T       15      0       +9      A
+T       7       104     +       - Ally and all five levels for this player
+T       15      0       +9      R
+T       7       104     +       - new race names (PHost "race" command)
+T       15      0       +9      D
+T       7       104     +       - remote control of new ships: forbid/allow
+T       15      0       +9      C
+T       7       104     +       - PHost command messages (also C in F3):
+T       7       120     +9        Ins/N template, T type in, E edit, D delete
+T       15      0       +9      Esc
+T       7       104     +       - leave; changes go with the turn
+T       7       0       +18     PHost: left your offer, right (green) the other
+T       7       0       +9      player's offer, from UTIL.DAT (records 22 and 54).
+T       7       0       +9      Levels: Ship = no attacks, Plnt = planets, Mine =
+T       7       0       +9      minefields, Comb = combat help, Visn = vision. They
+T       7       0       +9      need the Ally offer. Enemy: PHost 4.0i+ with
+T       7       0       +9      CPEnableEnemies. Yellow = changed here; VPA64 sends
+T       7       0       +9      "allies add/drop/config" and "enemies add/drop" as
+T       7       0       +9      command messages to yourself with the turn.
+T       7       0       +9      Row of a Crystal player: the colour of his sign in the
+T       7       0       +9      column Mine tells about his web mines: green = no hit,
+T       7       0       +9      no drain; red = both; white = no alliance report. Green
+T       7       0       +9      needs Ally from both of you and Mine from him; his ~
+T       7       0       +9      counts only when you offer Mine too. Not with THost: it
+T       7       0       +9      does not report the offers of other players.
+T       7       0       +9
+T       7       0       +9      THost: no alliance commands. Space/Right chooses ffX
+T       7       0       +9      (offer or accept), FFX (also vision, Host 3.22.039+) or
+T       7       0       +9      eeX (cancel); Left back, Del/0 none. VPA64 puts the
+T       7       0       +9      codes into the turn file as friendly code changes of
+T       7       0       +9      your first ship and then restores its own code. The
+T       7       0       +9      host reports alliances in messages (F3).
+T       7       0       463     See also:
+L       7       0       +9      68      +
+T       7       88      +-9     General help screen (press Spacebar or F1)
+KEY     32      0
+KEY     $3B00   10
+
 ; *** Messages
 
 PAGE    18
@@ -2050,7 +2152,7 @@ T       15      0       40      Enter
 
 T       7       104     +       - write a message: 15 lines of 40,
 
-T       7       120     +9        Enter new line, Ctrl-Enter into outbox
+T       7       120     +9        Enter new line, Esc: save? (Y = outbox)
 
 T       15      0       +9      N
 
@@ -2250,6 +2352,14 @@ T       7       0       +18     Escape points work against an interceptor with t
 T       7       0       +9      warp. The long waypoint also breaks a tow: 25 kt fuel, two
 
 T       7       0       +9      engines, warp not below the tower's. Not for PHost.
+T	7	0	+18	Alt-Shift-E shows only the points for a two-turn escape: now
+T	7	0	+9	to the point, next turn with warp 9 into the warp well of a
+T	7	0	+9	planet at the end of the line. An interceptor stands 1 ly
+T	7	0	+9	beside you and cannot reach that well in one turn. Warp is
+T	7	0	+9	set to 9; Alt-E again brings waypoint and warp back.
+T	7	0	+18	The mass of a foreign ship is the one that was seen. C or N
+T	7	0	+9	on its screen sets fuel and cargo in kt (yellow), for the
+T	7	0	+9	burn of a tow. Empty: as seen. Until VPA is closed.
 
 T       7       0       463     See also:
 
@@ -2353,7 +2463,7 @@ T       15      0       40      +
 
 T       7       104     +       - one turn on (on the real turn it
 
-T       7       104     +9        asks first: Y starts the simulation)
+T       7       104     +9        asks every time: Y starts the simulation)
 
 T       15      0       +9      -
 
@@ -2378,6 +2488,8 @@ T       7       0       +9      structures, new ships from build orders, starbas
 T       7       0       +9      mines laid, base orders, ion storms move.
 
 T       7       0       +9      Foreign ships fly on along their seen course.
+T       7       0       +9      A ship you tow comes along. Its screen says if the tow is
+T       7       0       +9      only assumed; the towing ship's screen why a tow failed.
 
 T       7       0       +9      Give orders in a simulated turn as in a real one; the
 
@@ -2472,6 +2584,22 @@ T       7       88      +       - adjust pointer to the edge of planetary warp
 T       7       104     +9        well (planet must be selected and HCONFIG
 
 T       7       104     +9        gravity setting must be enabled)
+
+T       15      0       +9      C
+
+T       7       88      +       - cloak on/off (ships that can cloak); then
+
+T       7       104     +9        "Cloaked" stands right of the table and the
+
+T       7       104     +9        fuel includes the cloak fuel of every turn.
+
+T       7       104     +9        Grey rows: not enough fuel for that warp.
+
+T       7       104     +9        planets.nu: like its client (45+24 = 69 kt);
+
+T       7       104     +9        VPA64.INI [Interface] NuCloakFuelModel=Host:
+
+T       7       104     +9        cloak fuel first, host order (44+24 = 68 kt).
 
 T       15      0       +9      Ctrl-Enter
 
@@ -2670,13 +2798,15 @@ L       11      0       +9      182     +
 
 
 
-T       15      0       40      F1
+T       15      0       31      F1
 
 T       7       88      +       - show help screen (context-dependent)
 
 T       15      0       +9      Shift-F1
 
 T       7       88      +       - show minerals on current position next turn
+T       15      0       +9      Ctrl-F1
+T       7       88      +       - details: wormhole (PHost) or ship experience
 
 T       15      0       +9      Alt-F1
 
@@ -2746,9 +2876,13 @@ T       15      0       +9      Ctrl-F10
 
 T       7       88      +       - resource statistics
 
-T       15      0       +9      F11, Alt-F2
+T       15      0       +9      Alt-F2
 
 T       7       88     +       - goto saved turn data
+
+T       15      0       +9      F11, Alt-Enter
+
+T       7       88      +       - window / full screen (on every screen)
 
 T       15      0       +9      Ctrl-F11
 
@@ -2758,7 +2892,7 @@ T       15      0       +9      Shift-F11
 
 T       7       88      +       - show common mistakes
 
-T       15      0       +18      Alt-A
+T       15      0       +9       Alt-A
 
 T       7       88      +       - next marker filter
 
@@ -2768,9 +2902,13 @@ T       7       88      +       - Calculator (ESC - to leave)
 
 T       15      0       +9      Alt-D
 
-T       7       88      +       - Diplomacy and messages (planets.nu games)
+T       7       88      +       - Diplomacy (planets.nu, PHost and THost games)
 
-T       15      0       +9      Shift-R
+T       15      0       +9      Alt-R
+
+T       7       88      +       - planet manager: taxes, buildings, codes
+
+T       15      0       +9      q
 
 T       7       88      +       - display 6-turns range of ships
 
@@ -2786,21 +2924,21 @@ T       7       88      +9        dots: next turn, grey: turn after; NU: clouds
 
 T       15      0       +9      Ctrl-L
 
-T       7       88      +       - planet connections (Shift-B: slice homeworld)
+T       7       88      +       - planet connections (also on layer Shift-B)
 
 T       15      0       +9      Ctrl-Z
 
-T       7       88      +       - reset waypoint of all ships in the local 
-
-T       7       106     +9        warpwell and warp > 1
+T       7       88      +       - reset waypoints in local warpwells (warp>1)
 
 T       15      0       +9      Ctrl-V
 
 T       7       88      +       - Teleport-Overview
 
-T       15      0       +9      Ctrl-K
+T       15      0       +9      Ctrl-K/J/H
 
-T       7       88      +       - name the slice at the cursor (Shift-B, NU)
+T       7       88      +       - slice at cursor (NU, Shift-B): K name, J home-
+
+T	7	88	+9	  world inside its circle, H circle radius (ly)
 
 T       15      0       +9      Ctrl-S
 
@@ -3155,6 +3293,9 @@ T       7       88      +       - shows decyed minefield next turn
 T       7       88      +9        (planets.nu: no fighter sweep of hardened
 
 T       7       88      +9        Robot mines when the game has hardenedmines)
+T       7       0       +18     Map key X: minefield explosions; PHost also from
+T       7       0       +9      UTIL.DAT: red cross = ship exploded, yellow flag =
+T       7       0       +9      mine hit, grey rhombus = a minefield exploded.
 
 
 
@@ -3210,6 +3351,10 @@ T       15      0       +18      P-DA_MAX, P-Bovis, P-Detect, P-Unhappy, P-LowNT
 T       15      0       +9      P-Sweep (planets.nu)
 T       15      0       +9      P-BldBase
 T       15      0       +18      S-Chunnel, ->NoStart, ->No End, ->LowDist
+T       7       0       +9      Chunnel: PHost needs 51 kt fuel (THost 50), the mate
+T       7       0       +9      at least 1 kt, both warp 0, not towed; distance PHost
+T       7       0       +9      MinimumChunnelDistance, THost 100 ly; other owner
+T       7       0       +9      only PHost AllowAlliedChunneling + ship alliance
 T       15      0       +9      S-btm0MC, S-TowWarn, S-InWarp, S-TooSlow
 T       15      0       +9      S-HYPFuel, S-HYPDist, S-AHPFuel, S-AHPDist
 T       15      0       +9      S-LowFuel, S-NoSweep, S-NoLayM., 
@@ -3436,5 +3581,108 @@ T       14      400     +       F1
 KEY     32      0
 
 KEY     115     $1000
+
+KEY     $3B00   10
+
+; *** Planet manager (4.1.83)
+
+PAGE    24
+
+F       0       0       0       479     479
+
+T       11      0       0       PLANET MANAGER (Alt-R)
+
+L       11      0       +9      176     +
+
+T       11      0       +12     WHAT IT DOES
+
+T       7       0       +11     Taxes, buildings and codes of your planets. Every turn it
+
+T       7       0       +11     plans anew by the rules of your host: all taxes are tried
+
+T       7       0       +11     over the next turns, the best plan is taken.
+
+T       11      0       +12     AUTOMATIC AND MANUAL
+
+T       7       0       +11     Automatic (default): every new turn all planets are set once
+
+T       7       0       +11     when VPA is started. Planets by hand (K) stay as they were
+
+T       7       0       +11     last. A tax that you change yourself stays for this turn.
+
+T       7       0       +11     Manual (key A): nothing is set at the start, Enter applies.
+
+T       11      0       +12     PAGE 1 - PLANETS
+
+T       7       0       +11     "0->9": start of the turn and now or planned. Grey tick:
+
+T       7       0       +11     already set. Green tick: comes with Enter. h: you changed it
+
+T       7       0       +11     in this turn. K: by hand. The box says why.
+
+T       15      0       +11     Left/Right
+
+T       7       104     +       another tax; Tab: natives or colonists
+
+T       15      0       +11     Space
+
+T       7       104     +       take the plan or leave it out
+
+T       15      0       +11     K
+
+T       7       104     +       by hand (K yellow) / automatic (K white)
+
+T       15      0       +11     A
+
+T       7       104     +       automatic or manual for the whole game
+
+T       15      0       +11     G
+
+T       7       104     +       way to tax only for this planet
+
+T       15      0       +11     M
+
+T       7       104     +       show the planet on the map; Alt-R comes back
+
+T       15      0       +11     Enter
+
+T       7       104     +       apply green ticks, save. Esc: nothing changes
+
+T       11      0       +12     PAGES 2 TO 5 - RULES (keys 1-5, the box explains)
+
+T       15      0       +11     Money now
+
+T       7       104     +       tax at once, for the first turns of a planet
+
+T       15      0       +11     Max money
+
+T       7       104     +       the most over the turns looked ahead
+
+T       15      0       +11     Growth
+
+T       7       104     +       never under 70 while the population grows
+
+T       7       0       +11     Start phase: the first 15 turns of every new planet have a
+
+T       7       0       +11     way of their own. Tax rates, limits and assimilation of your
+
+T       7       0       +11     race are counted. Page 4: also starbase and supplies.
+
+T       7       0       +11     D: rules for new games. I: read randmax.ini again.
+
+T       11      0       +12     SHIFT-R: LAYER R - WHAT WAS CHANGED IN THIS TURN
+
+T       7       0       +11     6>16%: tax natives, c: colonists, f m d: built. Green: by
+
+T       7       0       +11     the manager, yellow: by you. Data: VPA64MGR<player>.DB.
+
+T       7       0       454     See also: Planet screen (P), General help (Spacebar, F1)
+
+L       7       0       +9      444      +
+
+
+KEY     32      0
+
+KEY     112     $0800
 
 KEY     $3B00   10
