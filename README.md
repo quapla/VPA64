@@ -1,5 +1,9 @@
 # VPA64 Suite 0.46 · window suite 0.60
 
+> **VPA64 is stale: there are no more updates here.** All further development happens in its successor
+> **GodPlanets** (VPA and suite in one program, for Windows and Linux): <https://github.com/quapla/GodPlanets/releases>
+> VPA64 stays available here as it is.
+
 **Play your planets.nu games on your own Windows PC – with VPA64, the
 classic VGA Planets Assistant in a new 64-bit version.**
 
@@ -13,18 +17,6 @@ section, `C` shows the table of contents, `F` searches, `Esc` closes.
 editor; the suite remembers the size. In Windows Terminal (Windows 11) the
 terminal does this itself: `F11` full screen, `Ctrl` + `+`/`-` text size; the
 bottom line always shows the right keys.
-
----
-
-## Outlook
-
-VPA64 is complete as a Windows program. It stays available here, and important corrections are still possible;
-new features go into its successor.
-
-The successor is a modern port of VPA64 and the suite, built with the free game engine Godot. It is meant for
-Windows and **Linux** first and brings everything together in one program. Because Godot runs on many systems, it
-could be extended later if there is demand: Steam Deck, Raspberry Pi 5, Mac, Android, iPhone/iPad, browser.
-These are possibilities, not promises, and there is no date yet.
 
 ---
 
